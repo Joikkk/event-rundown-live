@@ -1,0 +1,9 @@
+{
+  "name": "event-rundown-live",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Camvis UMN Real-Time Live Rundown Monitor & PIC Management",
+  "scripts": {
+    "build:css": "npx tailwindcss@3 -i ./src/input.css -o ./css/tailwind.css --minify"
+  }
+}

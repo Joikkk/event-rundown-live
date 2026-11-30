@@ -1,7 +1,8 @@
-const CACHE_NAME = 'rundown-live-shell-v21';
+const CACHE_NAME = 'rundown-live-shell-v22';
 const APP_SHELL = [
   './',
   './index.html',
+  './css/tailwind.css',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
