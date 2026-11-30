@@ -1003,7 +1003,8 @@
       set,
       push,
       update,
-      remove
+      remove,
+      runTransaction
     } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 
     // ==================== 1. FIREBASE INIT ====================
@@ -1033,6 +1034,8 @@
       justLoggedIn: false,
       loaded: false,
       connected: false,
+      serverTimeOffsetMs: 0,
+      serverTimeOffsetReady: false,
       view: 'monitor', // 'workspace' | 'monitor' | 'room' | 'history' | 'jadwal' | 'pic-data' | 'pic-detail'
       selectedRoomId: null,
       selectedPicId: null,
@@ -1090,20 +1093,31 @@
         .replace(/'/g, '&#39;');
     }
 
+    function serverNow() {
+      const offset = typeof state.serverTimeOffsetMs === 'number' && !Number.isNaN(state.serverTimeOffsetMs)
+        ? state.serverTimeOffsetMs
+        : 0;
+      return Date.now() + offset;
+    }
+
+    function serverDate() {
+      return new Date(serverNow());
+    }
+
     function pad2(n) {
       return String(Math.floor(Math.abs(n))).padStart(2, '0');
     }
 
-    function formatHHMMSS(date = new Date()) {
+    function formatHHMMSS(date = serverDate()) {
       return `${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}`;
     }
 
-    function formatHHMM(date = new Date()) {
+    function formatHHMM(date = serverDate()) {
       return `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
     }
 
     function todayISO() {
-      const d = new Date();
+      const d = serverDate();
       return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
     }
 
@@ -1140,7 +1154,7 @@
       return `${pad2(Math.floor(total / 60))}:${pad2(total % 60)}`;
     }
 
-    function parsePlannedTimestamp(plannedHHMM, eventDateISO = null, fallbackDate = new Date()) {
+    function parsePlannedTimestamp(plannedHHMM, eventDateISO = null, fallbackDate = serverDate()) {
       if (!plannedHHMM || !/^\d{2}:\d{2}$/.test(plannedHHMM)) return null;
       const [pH, pM] = plannedHHMM.split(':').map(Number);
       if (eventDateISO && /^\d{4}-\d{2}-\d{2}$/.test(eventDateISO)) {
@@ -1158,7 +1172,7 @@
      */
     const ON_TIME_TOLERANCE_SEC = 150; // 2 menit 30 detik
 
-    function calculateDelayMinutes(plannedHHMM, actualDate = new Date(), eventDateISO = null) {
+    function calculateDelayMinutes(plannedHHMM, actualDate = serverDate(), eventDateISO = null) {
       if (!plannedHHMM || !/^\d{2}:\d{2}$/.test(plannedHHMM)) return 0;
 
       let diffSec = 0;
@@ -1321,7 +1335,7 @@
 
     // Retroactive Auto-Start display fallback: if autoStart is ON and Cue #1 planned time has passed,
     // immediately present the room as LIVE starting from Cue #1 planned start time (even before an Admin writes it).
-    function getEffectiveRoomSnapshot(room, nowMs = Date.now()) {
+    function getEffectiveRoomSnapshot(room, nowMs = serverNow()) {
       if (!room || room.showState === 'live' || !room.autoStart || room.status === 'history') {
         return room;
       }
@@ -1355,7 +1369,7 @@
 
     // Real-time effective delay for an active session:
     // Combines start delay + mid-session overtime once remaining time goes minus past ON_TIME_TOLERANCE_SEC (150s).
-    function getLiveEffectiveDelay(item, nowMs = Date.now()) {
+    function getLiveEffectiveDelay(item, nowMs = serverNow()) {
       if (!item) {
         return {
           startDelayMin: 0,
@@ -1395,7 +1409,7 @@
 
     // Evaluates BOTH Start punctuality and Duration punctuality (using ON_TIME_TOLERANCE_SEC = 150s)
     // and computes the 3-tier row background tone: 'green' | 'neutral' | 'red' | 'pending'.
-    function evaluateSessionDualStatus(item, { isActive = false, isCompleted = false, nowMs = Date.now() } = {}) {
+    function evaluateSessionDualStatus(item, { isActive = false, isCompleted = false, nowMs = serverNow() } = {}) {
       const hasStarted = isActive || isCompleted || Boolean(item.actualStartTs) || typeof item.delayMinutes === 'number';
       if (!hasStarted) {
         return {
@@ -1525,14 +1539,14 @@
     function buildActualStartTimestamp(hhmm, referenceStartTs) {
       if (!hhmm || !/^\d{2}:\d{2}$/.test(hhmm)) return null;
       const [h, m] = hhmm.split(':').map(Number);
-      const base = referenceStartTs ? new Date(referenceStartTs) : new Date();
+      const base = referenceStartTs ? new Date(referenceStartTs) : serverDate();
       return new Date(base.getFullYear(), base.getMonth(), base.getDate(), h, m, 0, 0).getTime();
     }
 
     function buildActualEndTimestamp(hhmm, referenceStartTs) {
       if (!hhmm || !/^\d{2}:\d{2}$/.test(hhmm)) return null;
       const [h, m] = hhmm.split(':').map(Number);
-      const base = referenceStartTs ? new Date(referenceStartTs) : new Date();
+      const base = referenceStartTs ? new Date(referenceStartTs) : serverDate();
       const endDate = new Date(base.getFullYear(), base.getMonth(), base.getDate(), h, m, 0, 0);
       // Handle midnight crossover if end time is earlier than start time by > 12h
       if (referenceStartTs && endDate.getTime() < referenceStartTs - 12 * 3600 * 1000) {
@@ -1606,6 +1620,15 @@
         dot.className = 'w-2 h-2 rounded-full bg-orange-400';
         txt.textContent = 'OFFLINE';
         txt.className = 'tracking-wide uppercase text-[11px] text-orange-300 font-bold';
+      }
+    });
+
+    // Firebase Server Time Offset Sync (retains last known offset if offline so timers never jump)
+    onValue(ref(db, '.info/serverTimeOffset'), (snap) => {
+      const val = snap.val();
+      if (typeof val === 'number' && !Number.isNaN(val)) {
+        state.serverTimeOffsetMs = val;
+        state.serverTimeOffsetReady = true;
       }
     });
 
@@ -2810,7 +2833,7 @@
 
     // ---------- 7A. MASTER MONITOR RENDER ----------
     function renderMasterMonitor(activeRooms, historyRooms) {
-      const nowMs = Date.now();
+      const nowMs = serverNow();
       const effectiveRooms = activeRooms.map(r => getEffectiveRoomSnapshot(r, nowMs));
       const liveRooms = effectiveRooms.filter(r => r.showState === 'live');
       const delayedRooms = liveRooms.filter(r => {
@@ -3014,7 +3037,7 @@
 
     // ---------- 7B. ROOM DETAIL / LIVE CUE RENDER ----------
     function renderRoomDetail(activeRooms) {
-      const nowMs = Date.now();
+      const nowMs = serverNow();
       const rawRoom = state.rooms[state.selectedRoomId];
       if (!rawRoom) {
         navigateTo('monitor');
@@ -6486,8 +6509,8 @@
 
     // ==================== 8. LIVE 1-SECOND CLOCK & TIMER ENGINE ====================
     function tickLiveTimers() {
-      const now = new Date();
-      const nowMs = now.getTime();
+      const nowMs = serverNow();
+      const now = new Date(nowMs);
       document.getElementById('header-clock').textContent = formatHHMMSS(now);
 
       // Update Remaining Countdown Timers
@@ -6555,7 +6578,7 @@
     }
 
     let lastLiveUiSignature = '';
-    function syncLiveOvertimeAndRetroactiveUI(nowMs = Date.now()) {
+    function syncLiveOvertimeAndRetroactiveUI(nowMs = serverNow()) {
       if (!state.loaded || !state.authResolved) return;
       if (state.view !== 'monitor' && state.view !== 'room') {
         lastLiveUiSignature = '';
@@ -6593,7 +6616,7 @@
 
     const autoStartInFlight = new Set();
 
-    function checkAutoStartRooms(nowMs = Date.now()) {
+    function checkAutoStartRooms(nowMs = serverNow()) {
       if (!state.isAdmin || !state.loaded) return;
       const activeRooms = getActiveRoomList();
       for (const room of activeRooms) {
@@ -6645,10 +6668,14 @@
       }
       const nextVal = !Boolean(room.autoStart);
       try {
-        await update(ref(db, `rooms/${roomId}`), { autoStart: nextVal });
+        await update(ref(db, `rooms/${roomId}`), {
+          autoStart: nextVal,
+          updatedBy: state.user?.email || 'admin',
+          updatedAt: serverNow()
+        });
         if (nextVal) {
           const targetTs = parsePlannedTimestamp(items[0].startTime, room.date);
-          if (targetTs !== null && Date.now() >= targetTs) {
+          if (targetTs !== null && serverNow() >= targetTs) {
             // Scheduled day & time has already arrived -> trigger retroactively from planned start!
             showToast(`Auto Start ON — jadwal mulai sudah tiba, menjalankan Cue #1 dari jam rencana...`, 'success');
             if (!autoStartInFlight.has(roomId)) {
@@ -6671,7 +6698,7 @@
       }
     }
 
-    // Trigger NEXT CUE (or START SHOW if standby)
+    // Trigger NEXT CUE (or START SHOW if standby) — transactional to prevent multi-admin / multi-device race
     async function triggerNextCue(roomId, options = {}) {
       if (!requireAdmin()) return;
       const room = state.rooms[roomId];
@@ -6683,109 +6710,207 @@
         return;
       }
 
-      const now = new Date();
-      const nowTs = now.getTime();
-      const nowStr = formatHHMMSS(now);
       const currentIdx = items.findIndex(i => i.id === room.activeItemId);
+      if (!options.isAutoStart && room.showState === 'live' && currentIdx >= items.length - 1) {
+        confirmFinishRoom(roomId);
+        return;
+      }
 
-      const updates = {};
-      let targetItem = null;
+      const expectedCueSeq = Number(room.cueSeq || 0);
+      const expectedActiveId = room.activeItemId || null;
+      const expectedShowState = room.showState || 'standby';
+      const actorEmail = state.user?.email || 'admin';
+      const logKey = push(ref(db, `rooms/${roomId}/delayLog`)).key;
 
-      if (room.showState !== 'live' || currentIdx === -1) {
-        // Start show at Cue #1 (Retroactive Auto-Start uses exact planned start timestamp)
-        targetItem = items[0];
-        const useRetroactiveStart = Boolean(options.isAutoStart && typeof options.scheduledStartTs === 'number');
-        const effectiveStartTs = useRetroactiveStart ? options.scheduledStartTs : nowTs;
-        const effectiveStartDate = new Date(effectiveStartTs);
-        const effectiveStartStr = formatHHMMSS(effectiveStartDate);
-        const delayMin = useRetroactiveStart ? 0 : calculateDelayMinutes(targetItem.startTime, effectiveStartDate, room.date);
+      let abortReason = null;
+      let txResultMeta = null;
 
-        updates[`rooms/${roomId}/showState`] = 'live';
-        updates[`rooms/${roomId}/autoStart`] = false;
-        updates[`rooms/${roomId}/startedAt`] = room.startedAt || effectiveStartTs;
-        updates[`rooms/${roomId}/activeItemId`] = targetItem.id;
-        updates[`rooms/${roomId}/currentDelayMinutes`] = delayMin;
-        updates[`rooms/${roomId}/items/${targetItem.id}/cueState`] = 'active';
-        updates[`rooms/${roomId}/items/${targetItem.id}/actualStartTs`] = effectiveStartTs;
-        updates[`rooms/${roomId}/items/${targetItem.id}/actualStartTime`] = effectiveStartStr;
-        updates[`rooms/${roomId}/items/${targetItem.id}/actualEndTs`] = null;
-        updates[`rooms/${roomId}/items/${targetItem.id}/actualEndTime`] = null;
-        updates[`rooms/${roomId}/items/${targetItem.id}/delayMinutes`] = delayMin;
+      try {
+        const tx = await runTransaction(ref(db, `rooms/${roomId}`), (currentRoom) => {
+          if (!currentRoom || currentRoom.status === 'history' || currentRoom.showState === 'completed') {
+            abortReason = 'stale';
+            return;
+          }
+          const txItems = getSortedItems({ ...currentRoom, id: roomId });
+          if (txItems.length === 0) {
+            abortReason = 'empty';
+            return;
+          }
 
-        const logKey = push(ref(db, `rooms/${roomId}/delayLog`)).key;
-        updates[`rooms/${roomId}/delayLog/${logKey}`] = {
-          itemId: targetItem.id,
-          title: targetItem.title,
-          pic: targetItem.pic || '',
-          plannedStart: targetItem.startTime,
-          actualStart: effectiveStartStr,
-          delayMinutes: delayMin,
-          timestamp: effectiveStartTs
-        };
+          const serverSeq = Number(currentRoom.cueSeq || 0);
+          const serverActiveId = currentRoom.activeItemId || null;
+          const serverShowState = currentRoom.showState || 'standby';
+          const nowTs = serverNow();
+          const nowDate = new Date(nowTs);
+          const nowStr = formatHHMMSS(nowDate);
 
-        try {
-          await update(ref(db), updates);
-          const prefix = options.isAutoStart ? 'Auto Start' : 'Show dimulai';
+          if (!currentRoom.items) currentRoom.items = {};
+          if (!currentRoom.delayLog) currentRoom.delayLog = {};
+
+          if (options.isAutoStart) {
+            // Only the first device wins: server must still be armed & not live
+            if (serverShowState === 'live' || currentRoom.autoStart !== true) {
+              abortReason = 'autostart-claimed';
+              return;
+            }
+            const targetItem = txItems[0];
+            const useRetroactiveStart = typeof options.scheduledStartTs === 'number';
+            const effectiveStartTs = useRetroactiveStart ? options.scheduledStartTs : nowTs;
+            const effectiveStartDate = new Date(effectiveStartTs);
+            const effectiveStartStr = formatHHMMSS(effectiveStartDate);
+            const delayMin = useRetroactiveStart ? 0 : calculateDelayMinutes(targetItem.startTime, effectiveStartDate, currentRoom.date);
+
+            currentRoom.showState = 'live';
+            currentRoom.autoStart = false;
+            currentRoom.startedAt = currentRoom.startedAt || effectiveStartTs;
+            currentRoom.activeItemId = targetItem.id;
+            currentRoom.currentDelayMinutes = delayMin;
+            currentRoom.cueSeq = serverSeq + 1;
+            currentRoom.updatedBy = actorEmail;
+            currentRoom.updatedAt = nowTs;
+
+            const itemObj = currentRoom.items[targetItem.id] || {};
+            itemObj.cueState = 'active';
+            itemObj.actualStartTs = effectiveStartTs;
+            itemObj.actualStartTime = effectiveStartStr;
+            itemObj.actualEndTs = null;
+            itemObj.actualEndTime = null;
+            itemObj.delayMinutes = delayMin;
+            currentRoom.items[targetItem.id] = itemObj;
+
+            currentRoom.delayLog[logKey] = {
+              itemId: targetItem.id,
+              title: targetItem.title,
+              pic: targetItem.pic || '',
+              plannedStart: targetItem.startTime,
+              actualStart: effectiveStartStr,
+              delayMinutes: delayMin,
+              timestamp: effectiveStartTs
+            };
+
+            txResultMeta = { mode: 'autostart', title: targetItem.title, delayMin };
+            return currentRoom;
+          }
+
+          // Optimistic concurrency check: abort if another admin already mutated cue state
+          if (serverSeq !== expectedCueSeq || serverActiveId !== expectedActiveId || serverShowState !== expectedShowState) {
+            abortReason = 'stale';
+            return;
+          }
+
+          const txCurIdx = txItems.findIndex(i => i.id === serverActiveId);
+          if (serverShowState !== 'live' || txCurIdx === -1) {
+            const targetItem = txItems[0];
+            const delayMin = calculateDelayMinutes(targetItem.startTime, nowDate, currentRoom.date);
+
+            currentRoom.showState = 'live';
+            currentRoom.autoStart = false;
+            currentRoom.startedAt = currentRoom.startedAt || nowTs;
+            currentRoom.activeItemId = targetItem.id;
+            currentRoom.currentDelayMinutes = delayMin;
+            currentRoom.cueSeq = serverSeq + 1;
+            currentRoom.updatedBy = actorEmail;
+            currentRoom.updatedAt = nowTs;
+
+            const itemObj = currentRoom.items[targetItem.id] || {};
+            itemObj.cueState = 'active';
+            itemObj.actualStartTs = nowTs;
+            itemObj.actualStartTime = nowStr;
+            itemObj.actualEndTs = null;
+            itemObj.actualEndTime = null;
+            itemObj.delayMinutes = delayMin;
+            currentRoom.items[targetItem.id] = itemObj;
+
+            currentRoom.delayLog[logKey] = {
+              itemId: targetItem.id,
+              title: targetItem.title,
+              pic: targetItem.pic || '',
+              plannedStart: targetItem.startTime,
+              actualStart: nowStr,
+              delayMinutes: delayMin,
+              timestamp: nowTs
+            };
+
+            txResultMeta = { mode: 'start', title: targetItem.title, delayMin };
+            return currentRoom;
+          }
+
+          if (txCurIdx >= txItems.length - 1) {
+            abortReason = 'last-item';
+            return;
+          }
+
+          const prevItem = txItems[txCurIdx];
+          const targetItem = txItems[txCurIdx + 1];
+          const delayMin = calculateDelayMinutes(targetItem.startTime, nowDate, currentRoom.date);
+
+          const prevObj = currentRoom.items[prevItem.id] || {};
+          prevObj.cueState = 'completed';
+          prevObj.actualEndTs = nowTs;
+          prevObj.actualEndTime = nowStr;
+          currentRoom.items[prevItem.id] = prevObj;
+
+          const nextObj = currentRoom.items[targetItem.id] || {};
+          nextObj.cueState = 'active';
+          nextObj.actualStartTs = nowTs;
+          nextObj.actualStartTime = nowStr;
+          nextObj.actualEndTs = null;
+          nextObj.actualEndTime = null;
+          nextObj.delayMinutes = delayMin;
+          currentRoom.items[targetItem.id] = nextObj;
+
+          currentRoom.activeItemId = targetItem.id;
+          currentRoom.currentDelayMinutes = delayMin;
+          currentRoom.cueSeq = serverSeq + 1;
+          currentRoom.updatedBy = actorEmail;
+          currentRoom.updatedAt = nowTs;
+
+          currentRoom.delayLog[logKey] = {
+            itemId: targetItem.id,
+            title: targetItem.title,
+            pic: targetItem.pic || '',
+            plannedStart: targetItem.startTime,
+            actualStart: nowStr,
+            delayMinutes: delayMin,
+            timestamp: nowTs
+          };
+
+          txResultMeta = { mode: 'next', title: targetItem.title, delayMin };
+          return currentRoom;
+        });
+
+        if (!tx.committed) {
+          if (abortReason === 'autostart-claimed') return;
+          if (abortReason === 'last-item') {
+            confirmFinishRoom(roomId);
+            return;
+          }
+          if (abortReason === 'stale') {
+            showToast('Sudah diproses admin lain.', 'warning');
+          }
+          return;
+        }
+
+        if (txResultMeta) {
+          const { mode, title, delayMin } = txResultMeta;
           const statusTxt = delayMin > 0
             ? `DELAY +${formatDelayDuration(delayMin, false)}`
             : delayMin < 0
               ? `LEBIH CEPAT ${formatDelayDuration(delayMin, true)}`
               : 'ON TIME';
-          showToast(`${prefix}: ${targetItem.title} (${statusTxt})`, delayMin > 0 ? 'error' : 'success');
-        } catch (err) {
-          handleWriteError(err, 'Gagal memulai show.');
+          if (mode === 'next') {
+            showToast(`NEXT CUE: ${title} — ${statusTxt}`, delayMin > 0 ? 'error' : 'success');
+          } else {
+            const prefix = mode === 'autostart' ? 'Auto Start' : 'Show dimulai';
+            showToast(`${prefix}: ${title} (${statusTxt})`, delayMin > 0 ? 'error' : 'success');
+          }
         }
-        return;
-      }
-
-      // Already live -> advance to next cue
-      if (currentIdx >= items.length - 1) {
-        confirmFinishRoom(roomId);
-        return;
-      }
-
-      const prevItem = items[currentIdx];
-      targetItem = items[currentIdx + 1];
-      const delayMin = calculateDelayMinutes(targetItem.startTime, now, room.date);
-
-      updates[`rooms/${roomId}/items/${prevItem.id}/cueState`] = 'completed';
-      updates[`rooms/${roomId}/items/${prevItem.id}/actualEndTs`] = nowTs;
-      updates[`rooms/${roomId}/items/${prevItem.id}/actualEndTime`] = nowStr;
-
-      updates[`rooms/${roomId}/activeItemId`] = targetItem.id;
-      updates[`rooms/${roomId}/currentDelayMinutes`] = delayMin;
-      updates[`rooms/${roomId}/items/${targetItem.id}/cueState`] = 'active';
-      updates[`rooms/${roomId}/items/${targetItem.id}/actualStartTs`] = nowTs;
-      updates[`rooms/${roomId}/items/${targetItem.id}/actualStartTime`] = nowStr;
-      updates[`rooms/${roomId}/items/${targetItem.id}/actualEndTs`] = null;
-      updates[`rooms/${roomId}/items/${targetItem.id}/actualEndTime`] = null;
-      updates[`rooms/${roomId}/items/${targetItem.id}/delayMinutes`] = delayMin;
-
-      const logKey = push(ref(db, `rooms/${roomId}/delayLog`)).key;
-      updates[`rooms/${roomId}/delayLog/${logKey}`] = {
-        itemId: targetItem.id,
-        title: targetItem.title,
-        pic: targetItem.pic || '',
-        plannedStart: targetItem.startTime,
-        actualStart: nowStr,
-        delayMinutes: delayMin,
-        timestamp: nowTs
-      };
-
-      try {
-        await update(ref(db), updates);
-        const statusTxt = delayMin > 0
-          ? `DELAY +${formatDelayDuration(delayMin, false)}`
-          : delayMin < 0
-            ? `LEBIH CEPAT ${formatDelayDuration(delayMin, true)}`
-            : 'ON TIME';
-        showToast(`NEXT CUE: ${targetItem.title} — ${statusTxt}`, delayMin > 0 ? 'error' : 'success');
       } catch (err) {
-        handleWriteError(err, 'Gagal memindahkan ke cue berikutnya.');
+        handleWriteError(err, options.isAutoStart ? 'Gagal Auto Start.' : 'Gagal memindahkan ke cue berikutnya.');
       }
     }
 
-    // Trigger PREV CUE (Undo accidental next cue)
+    // Trigger PREV CUE (Undo accidental next cue) — transactional concurrency guard
     async function triggerPrevCue(roomId) {
       if (!requireAdmin()) return;
       const room = state.rooms[roomId];
@@ -6794,33 +6919,72 @@
       const currentIdx = items.findIndex(i => i.id === room.activeItemId);
       if (currentIdx <= 0) return;
 
-      const currentItem = items[currentIdx];
-      const prevItem = items[currentIdx - 1];
-      const updates = {};
-
-      updates[`rooms/${roomId}/items/${currentItem.id}/cueState`] = 'pending';
-      updates[`rooms/${roomId}/items/${currentItem.id}/actualStartTs`] = null;
-      updates[`rooms/${roomId}/items/${currentItem.id}/actualStartTime`] = null;
-      updates[`rooms/${roomId}/items/${currentItem.id}/actualEndTs`] = null;
-      updates[`rooms/${roomId}/items/${currentItem.id}/actualEndTime`] = null;
-      updates[`rooms/${roomId}/items/${currentItem.id}/delayMinutes`] = null;
-
-      updates[`rooms/${roomId}/items/${prevItem.id}/cueState`] = 'active';
-      updates[`rooms/${roomId}/items/${prevItem.id}/actualEndTs`] = null;
-      updates[`rooms/${roomId}/items/${prevItem.id}/actualEndTime`] = null;
-
-      updates[`rooms/${roomId}/activeItemId`] = prevItem.id;
-      updates[`rooms/${roomId}/currentDelayMinutes`] = prevItem.delayMinutes || 0;
+      const expectedCueSeq = Number(room.cueSeq || 0);
+      const expectedActiveId = room.activeItemId || null;
+      const actorEmail = state.user?.email || 'admin';
+      let abortReason = null;
+      let prevMeta = null;
 
       try {
-        await update(ref(db), updates);
-        showToast(`Kembali ke Cue #${currentIdx}: ${prevItem.title}`, 'info');
+        const tx = await runTransaction(ref(db, `rooms/${roomId}`), (currentRoom) => {
+          if (!currentRoom || currentRoom.showState !== 'live') {
+            abortReason = 'stale';
+            return;
+          }
+          const serverSeq = Number(currentRoom.cueSeq || 0);
+          if (serverSeq !== expectedCueSeq || (currentRoom.activeItemId || null) !== expectedActiveId) {
+            abortReason = 'stale';
+            return;
+          }
+          const txItems = getSortedItems({ ...currentRoom, id: roomId });
+          const txCurIdx = txItems.findIndex(i => i.id === currentRoom.activeItemId);
+          if (txCurIdx <= 0) {
+            abortReason = 'stale';
+            return;
+          }
+
+          const currentItem = txItems[txCurIdx];
+          const prevItem = txItems[txCurIdx - 1];
+          if (!currentRoom.items) currentRoom.items = {};
+
+          const curObj = currentRoom.items[currentItem.id] || {};
+          curObj.cueState = 'pending';
+          curObj.actualStartTs = null;
+          curObj.actualStartTime = null;
+          curObj.actualEndTs = null;
+          curObj.actualEndTime = null;
+          curObj.delayMinutes = null;
+          currentRoom.items[currentItem.id] = curObj;
+
+          const prevObj = currentRoom.items[prevItem.id] || {};
+          prevObj.cueState = 'active';
+          prevObj.actualEndTs = null;
+          prevObj.actualEndTime = null;
+          currentRoom.items[prevItem.id] = prevObj;
+
+          currentRoom.activeItemId = prevItem.id;
+          currentRoom.currentDelayMinutes = prevItem.delayMinutes || 0;
+          currentRoom.cueSeq = serverSeq + 1;
+          currentRoom.updatedBy = actorEmail;
+          currentRoom.updatedAt = serverNow();
+
+          prevMeta = { cueNumber: txCurIdx, title: prevItem.title };
+          return currentRoom;
+        });
+
+        if (!tx.committed) {
+          if (abortReason === 'stale') showToast('Sudah diproses admin lain.', 'warning');
+          return;
+        }
+        if (prevMeta) {
+          showToast(`Kembali ke Cue #${prevMeta.cueNumber}: ${prevMeta.title}`, 'info');
+        }
       } catch (err) {
         handleWriteError(err, 'Gagal kembali ke cue sebelumnya.');
       }
     }
 
-    // Jump directly to any specific Cue
+    // Jump directly to any specific Cue — transactional concurrency guard
     async function jumpToCue(roomId, itemId) {
       if (!requireAdmin()) return;
       const room = state.rooms[roomId];
@@ -6829,71 +6993,117 @@
       const targetIdx = items.findIndex(i => i.id === itemId);
       if (targetIdx === -1) return;
 
-      const now = new Date();
-      const nowTs = now.getTime();
-      const nowStr = formatHHMMSS(now);
-      const targetItem = items[targetIdx];
-      const delayMin = calculateDelayMinutes(targetItem.startTime, now, room.date);
-
-      const updates = {};
-      updates[`rooms/${roomId}/showState`] = 'live';
-      updates[`rooms/${roomId}/autoStart`] = false;
-      updates[`rooms/${roomId}/startedAt`] = room.startedAt || nowTs;
-      updates[`rooms/${roomId}/activeItemId`] = targetItem.id;
-      updates[`rooms/${roomId}/currentDelayMinutes`] = delayMin;
-
-      items.forEach((it, idx) => {
-        if (idx < targetIdx) {
-          updates[`rooms/${roomId}/items/${it.id}/cueState`] = 'completed';
-          if (it.id === room.activeItemId && !it.actualEndTs) {
-            updates[`rooms/${roomId}/items/${it.id}/actualEndTs`] = nowTs;
-            updates[`rooms/${roomId}/items/${it.id}/actualEndTime`] = nowStr;
-          }
-        } else if (idx === targetIdx) {
-          updates[`rooms/${roomId}/items/${it.id}/cueState`] = 'active';
-          updates[`rooms/${roomId}/items/${it.id}/actualStartTs`] = nowTs;
-          updates[`rooms/${roomId}/items/${it.id}/actualStartTime`] = nowStr;
-          updates[`rooms/${roomId}/items/${it.id}/actualEndTs`] = null;
-          updates[`rooms/${roomId}/items/${it.id}/actualEndTime`] = null;
-          updates[`rooms/${roomId}/items/${it.id}/delayMinutes`] = delayMin;
-        } else {
-          updates[`rooms/${roomId}/items/${it.id}/cueState`] = 'pending';
-          updates[`rooms/${roomId}/items/${it.id}/actualStartTs`] = null;
-          updates[`rooms/${roomId}/items/${it.id}/actualStartTime`] = null;
-          updates[`rooms/${roomId}/items/${it.id}/actualEndTs`] = null;
-          updates[`rooms/${roomId}/items/${it.id}/actualEndTime`] = null;
-          updates[`rooms/${roomId}/items/${it.id}/delayMinutes`] = null;
-        }
-      });
-
+      const expectedCueSeq = Number(room.cueSeq || 0);
+      const expectedActiveId = room.activeItemId || null;
+      const expectedShowState = room.showState || 'standby';
+      const actorEmail = state.user?.email || 'admin';
       const logKey = push(ref(db, `rooms/${roomId}/delayLog`)).key;
-      updates[`rooms/${roomId}/delayLog/${logKey}`] = {
-        itemId: targetItem.id,
-        title: targetItem.title,
-        pic: targetItem.pic || '',
-        plannedStart: targetItem.startTime,
-        actualStart: nowStr,
-        delayMinutes: delayMin,
-        timestamp: nowTs
-      };
+      let abortReason = null;
+      let jumpMeta = null;
 
       try {
-        await update(ref(db), updates);
-        showToast(
-          `Aktif: Cue #${targetIdx + 1} (${targetItem.title})${delayMin > 0 ? ` — DELAY +${delayMin} mnt` : ''}`,
-          delayMin > 0 ? 'error' : 'success'
-        );
+        const tx = await runTransaction(ref(db, `rooms/${roomId}`), (currentRoom) => {
+          if (!currentRoom || currentRoom.status === 'history' || currentRoom.showState === 'completed') {
+            abortReason = 'stale';
+            return;
+          }
+          const serverSeq = Number(currentRoom.cueSeq || 0);
+          if (
+            serverSeq !== expectedCueSeq ||
+            (currentRoom.activeItemId || null) !== expectedActiveId ||
+            (currentRoom.showState || 'standby') !== expectedShowState
+          ) {
+            abortReason = 'stale';
+            return;
+          }
+          const txItems = getSortedItems({ ...currentRoom, id: roomId });
+          const txTargetIdx = txItems.findIndex(i => i.id === itemId);
+          if (txTargetIdx === -1) {
+            abortReason = 'stale';
+            return;
+          }
+
+          const nowTs = serverNow();
+          const nowDate = new Date(nowTs);
+          const nowStr = formatHHMMSS(nowDate);
+          const targetItem = txItems[txTargetIdx];
+          const delayMin = calculateDelayMinutes(targetItem.startTime, nowDate, currentRoom.date);
+
+          if (!currentRoom.items) currentRoom.items = {};
+          if (!currentRoom.delayLog) currentRoom.delayLog = {};
+
+          const prevActiveId = currentRoom.activeItemId;
+          currentRoom.showState = 'live';
+          currentRoom.autoStart = false;
+          currentRoom.startedAt = currentRoom.startedAt || nowTs;
+          currentRoom.activeItemId = targetItem.id;
+          currentRoom.currentDelayMinutes = delayMin;
+          currentRoom.cueSeq = serverSeq + 1;
+          currentRoom.updatedBy = actorEmail;
+          currentRoom.updatedAt = nowTs;
+
+          txItems.forEach((it, idx) => {
+            const obj = currentRoom.items[it.id] || {};
+            if (idx < txTargetIdx) {
+              obj.cueState = 'completed';
+              if (it.id === prevActiveId && !obj.actualEndTs) {
+                obj.actualEndTs = nowTs;
+                obj.actualEndTime = nowStr;
+              }
+            } else if (idx === txTargetIdx) {
+              obj.cueState = 'active';
+              obj.actualStartTs = nowTs;
+              obj.actualStartTime = nowStr;
+              obj.actualEndTs = null;
+              obj.actualEndTime = null;
+              obj.delayMinutes = delayMin;
+            } else {
+              obj.cueState = 'pending';
+              obj.actualStartTs = null;
+              obj.actualStartTime = null;
+              obj.actualEndTs = null;
+              obj.actualEndTime = null;
+              obj.delayMinutes = null;
+            }
+            currentRoom.items[it.id] = obj;
+          });
+
+          currentRoom.delayLog[logKey] = {
+            itemId: targetItem.id,
+            title: targetItem.title,
+            pic: targetItem.pic || '',
+            plannedStart: targetItem.startTime,
+            actualStart: nowStr,
+            delayMinutes: delayMin,
+            timestamp: nowTs
+          };
+
+          jumpMeta = { cueNumber: txTargetIdx + 1, title: targetItem.title, delayMin };
+          return currentRoom;
+        });
+
+        if (!tx.committed) {
+          if (abortReason === 'stale') showToast('Sudah diproses admin lain.', 'warning');
+          return;
+        }
+        if (jumpMeta) {
+          showToast(
+            `Aktif: Cue #${jumpMeta.cueNumber} (${jumpMeta.title})${jumpMeta.delayMin > 0 ? ` — DELAY +${jumpMeta.delayMin} mnt` : ''}`,
+            jumpMeta.delayMin > 0 ? 'error' : 'success'
+          );
+        }
       } catch (err) {
         handleWriteError(err, 'Gagal mengaktifkan cue.');
       }
     }
 
-    // Finish Room -> Move to Protected /history (with automatic fallback to legacy /rooms if rules not yet updated)
+    // Finish Room -> Transactional completion guard + atomic move to Protected /history
     function confirmFinishRoom(roomId) {
       if (!requireAdmin()) return;
       const room = state.rooms[roomId];
       if (!room) return;
       const stats = computeRoomStats(room);
+      const actorEmail = state.user?.email || 'admin';
 
       openConfirm({
         title: 'Selesaikan Ruangan & Pindahkan ke History?',
@@ -6901,61 +7111,59 @@
         okText: 'Selesaikan & Arsipkan',
         danger: false,
         onConfirm: async () => {
-          const now = new Date();
-          const nowTs = now.getTime();
-          const nowStr = formatHHMMSS(now);
-          const historySummary = {
-            totalItems: stats.totalItems,
-            delayedCount: stats.delayedCount,
-            onTimeCount: stats.onTimeCount,
-            maxDelayMinutes: stats.maxDelay
-          };
-
-          // Build clean archived copy for protected /history node
-          const archivedRoom = JSON.parse(JSON.stringify(room));
-          if (archivedRoom.activeItemId && archivedRoom.items && archivedRoom.items[archivedRoom.activeItemId]) {
-            archivedRoom.items[archivedRoom.activeItemId].cueState = 'completed';
-            archivedRoom.items[archivedRoom.activeItemId].actualEndTs = nowTs;
-            archivedRoom.items[archivedRoom.activeItemId].actualEndTime = nowStr;
-          }
-          archivedRoom.status = 'history';
-          archivedRoom.showState = 'completed';
-          archivedRoom.activeItemId = null;
-          archivedRoom.autoStart = false;
-          archivedRoom.completedAt = nowTs;
-          archivedRoom.historySummary = historySummary;
-
-          // Build legacy fallback updates inside /rooms
-          const legacyUpdates = {};
-          if (room.activeItemId && room.items && room.items[room.activeItemId]) {
-            legacyUpdates[`rooms/${roomId}/items/${room.activeItemId}/cueState`] = 'completed';
-            legacyUpdates[`rooms/${roomId}/items/${room.activeItemId}/actualEndTs`] = nowTs;
-            legacyUpdates[`rooms/${roomId}/items/${room.activeItemId}/actualEndTime`] = nowStr;
-          }
-          legacyUpdates[`rooms/${roomId}/status`] = 'history';
-          legacyUpdates[`rooms/${roomId}/showState`] = 'completed';
-          legacyUpdates[`rooms/${roomId}/activeItemId`] = null;
-          legacyUpdates[`rooms/${roomId}/autoStart`] = false;
-          legacyUpdates[`rooms/${roomId}/completedAt`] = nowTs;
-          legacyUpdates[`rooms/${roomId}/historySummary`] = historySummary;
-
+          let abortReason = null;
           try {
-            if (state.hasSeparateHistoryAccess) {
+            // Step 1: Transactionally claim completion on rooms/{roomId} so only ONE admin can finish it
+            const tx = await runTransaction(ref(db, `rooms/${roomId}`), (currentRoom) => {
+              if (!currentRoom || currentRoom.status === 'history' || currentRoom.showState === 'completed') {
+                abortReason = 'stale';
+                return;
+              }
+              const nowTs = serverNow();
+              const nowStr = formatHHMMSS(new Date(nowTs));
+              if (currentRoom.activeItemId && currentRoom.items && currentRoom.items[currentRoom.activeItemId]) {
+                currentRoom.items[currentRoom.activeItemId].cueState = 'completed';
+                currentRoom.items[currentRoom.activeItemId].actualEndTs = nowTs;
+                currentRoom.items[currentRoom.activeItemId].actualEndTime = nowStr;
+              }
+              const liveStats = computeRoomStats({ ...currentRoom, id: roomId });
+              currentRoom.status = 'history';
+              currentRoom.showState = 'completed';
+              currentRoom.activeItemId = null;
+              currentRoom.autoStart = false;
+              currentRoom.completedAt = nowTs;
+              currentRoom.cueSeq = Number(currentRoom.cueSeq || 0) + 1;
+              currentRoom.updatedBy = actorEmail;
+              currentRoom.updatedAt = nowTs;
+              currentRoom.historySummary = {
+                totalItems: liveStats.totalItems,
+                delayedCount: liveStats.delayedCount,
+                onTimeCount: liveStats.onTimeCount,
+                maxDelayMinutes: liveStats.maxDelay
+              };
+              return currentRoom;
+            });
+
+            if (!tx.committed) {
+              if (abortReason === 'stale') showToast('Sudah diproses admin lain.', 'warning');
+              return;
+            }
+
+            // Step 2: Atomic multi-path move to protected /history node (legacy /rooms record already finalized on PERMISSION_DENIED)
+            const archivedRoom = tx.snapshot.val();
+            if (state.hasSeparateHistoryAccess && archivedRoom) {
               try {
                 await update(ref(db), {
                   [`history/${roomId}`]: archivedRoom,
                   [`rooms/${roomId}`]: null
                 });
               } catch (moveErr) {
-                if (moveErr && moveErr.code === 'PERMISSION_DENIED') {
-                  await update(ref(db), legacyUpdates);
-                } else {
+                if (!moveErr || moveErr.code !== 'PERMISSION_DENIED') {
                   throw moveErr;
                 }
               }
-            } else {
-              await update(ref(db), legacyUpdates);
             }
+
             showToast(`"${room.name}" selesai & dipindahkan ke History.`, 'success');
             if (state.view !== 'monitor') {
               navigateTo('monitor');
@@ -6972,31 +7180,42 @@
       if (!requireAdmin()) return;
       const room = state.rooms[roomId];
       if (!room) return;
+      const actorEmail = state.user?.email || 'admin';
       openConfirm({
         title: 'Reset Status Show ke Standby?',
         message: `Semua waktu aktual dan status keterlambatan di "${room.name}" akan direset ke posisi awal (Standby). Daftar item rundown tetap tersimpan.`,
         okText: 'Reset Show',
         danger: true,
         onConfirm: async () => {
-          const updates = {
-            [`rooms/${roomId}/showState`]: 'standby',
-            [`rooms/${roomId}/autoStart`]: false,
-            [`rooms/${roomId}/activeItemId`]: null,
-            [`rooms/${roomId}/currentDelayMinutes`]: 0,
-            [`rooms/${roomId}/startedAt`]: null,
-            [`rooms/${roomId}/delayLog`]: null
-          };
-          getSortedItems(room).forEach((item) => {
-            updates[`rooms/${roomId}/items/${item.id}/cueState`] = 'pending';
-            updates[`rooms/${roomId}/items/${item.id}/actualStartTs`] = null;
-            updates[`rooms/${roomId}/items/${item.id}/actualStartTime`] = null;
-            updates[`rooms/${roomId}/items/${item.id}/actualEndTs`] = null;
-            updates[`rooms/${roomId}/items/${item.id}/actualEndTime`] = null;
-            updates[`rooms/${roomId}/items/${item.id}/delayMinutes`] = null;
-          });
           try {
-            await update(ref(db), updates);
-            showToast('Show berhasil direset ke Standby.', 'info');
+            const tx = await runTransaction(ref(db, `rooms/${roomId}`), (currentRoom) => {
+              if (!currentRoom || currentRoom.status === 'history') return;
+              currentRoom.showState = 'standby';
+              currentRoom.autoStart = false;
+              currentRoom.activeItemId = null;
+              currentRoom.currentDelayMinutes = 0;
+              currentRoom.startedAt = null;
+              currentRoom.delayLog = null;
+              currentRoom.cueSeq = Number(currentRoom.cueSeq || 0) + 1;
+              currentRoom.updatedBy = actorEmail;
+              currentRoom.updatedAt = serverNow();
+              if (currentRoom.items) {
+                Object.keys(currentRoom.items).forEach((itemId) => {
+                  const it = currentRoom.items[itemId];
+                  if (!it) return;
+                  it.cueState = 'pending';
+                  it.actualStartTs = null;
+                  it.actualStartTime = null;
+                  it.actualEndTs = null;
+                  it.actualEndTime = null;
+                  it.delayMinutes = null;
+                });
+              }
+              return currentRoom;
+            });
+            if (tx.committed) {
+              showToast('Show berhasil direset ke Standby.', 'info');
+            }
           } catch (err) {
             handleWriteError(err, 'Gagal mereset show.');
           }
@@ -7729,7 +7948,8 @@
             autoStart: false,
             activeItemId: null,
             currentDelayMinutes: 0,
-            createdAt: Date.now(),
+            cueSeq: 0,
+            createdAt: serverNow(),
             createdBy: state.user?.email || 'admin'
           };
           if (validRows.length > 0) {
