@@ -1,8 +1,20 @@
-const CACHE_NAME = 'rundown-live-shell-v22';
+const CACHE_NAME = 'rundown-live-shell-v23';
 const APP_SHELL = [
   './',
   './index.html',
   './css/tailwind.css',
+  './css/app.css',
+  './js/firebase.js',
+  './js/state.js',
+  './js/utils.js',
+  './js/history.js',
+  './js/cropper.js',
+  './js/pic-import.js',
+  './js/pic.js',
+  './js/monitor.js',
+  './js/room-detail.js',
+  './js/ai.js',
+  './js/main.js',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',

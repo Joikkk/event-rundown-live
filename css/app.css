@@ -1,0 +1,87 @@
+:root {
+  color-scheme: dark;
+}
+
+body {
+  background-color: #090B0E;
+  color: #F8FAFC;
+  font-family: 'Inter', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle dark scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #090B0E;
+}
+::-webkit-scrollbar-thumb {
+  background: #252E3D;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #3B4960;
+}
+
+/* Live indicator pulse */
+@keyframes livePulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.88); }
+}
+.animate-live-dot {
+  animation: livePulse 1.6s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* Delay alert pulse (subtle border/bg attention without harsh strobe) */
+@keyframes delayPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.72; }
+}
+.animate-delay-badge {
+  animation: delayPulse 2s ease-in-out infinite;
+}
+
+/* Custom time input icon visibility in dark mode */
+input[type="time"]::-webkit-calendar-picker-indicator,
+input[type="date"]::-webkit-calendar-picker-indicator {
+  filter: invert(0.85);
+  cursor: pointer;
+}
+
+/* Modal transitions */
+.modal-backdrop {
+  background-color: rgba(4, 6, 9, 0.82);
+  backdrop-filter: blur(6px);
+}
+
+/* Row evaluation highlights (Dual Status: Start & Durasi) */
+.cue-row-eval-green {
+  background: linear-gradient(90deg, rgba(16, 185, 129, 0.14) 0%, rgba(16, 185, 129, 0.05) 75%, rgba(17, 21, 28, 0.2) 100%);
+}
+.cue-row-eval-red {
+  background: linear-gradient(90deg, rgba(239, 68, 68, 0.18) 0%, rgba(239, 68, 68, 0.06) 75%, rgba(17, 21, 28, 0.2) 100%);
+}
+.cue-row-active-ok {
+  background: linear-gradient(90deg, rgba(16, 185, 129, 0.16) 0%, rgba(16, 185, 129, 0.05) 65%, rgba(17, 21, 28, 0.4) 100%);
+  box-shadow: inset 4px 0 0 #10B981;
+}
+.cue-row-active-mixed {
+  background: transparent;
+  box-shadow: inset 4px 0 0 #02C3F9;
+}
+.cue-row-active-delay {
+  background: linear-gradient(90deg, rgba(239, 68, 68, 0.22) 0%, rgba(239, 68, 68, 0.08) 70%, rgba(17, 21, 28, 0.4) 100%);
+  box-shadow: inset 4px 0 0 #EF4444;
+}
+
+/* Deterministic JS visibility toggle (never conflicts with Tailwind flex/inline-flex) */
+.d-none {
+  display: none !important;
+}

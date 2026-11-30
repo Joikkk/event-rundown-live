@@ -1,0 +1,395 @@
+import {
+  db,
+  onValue,
+  ref,
+  remove,
+  update
+} from './firebase.js';
+import {
+  navigateTo,
+  renderAll
+} from './main.js';
+import {
+  state
+} from './state.js';
+import {
+  closeModal,
+  computeRoomStats,
+  escapeHtml,
+  evaluateSessionDualStatus,
+  findHistoryRoomById,
+  formatDateTimeReadable,
+  getHistoryRoomList,
+  getSortedItems,
+  handleWriteError,
+  openConfirm,
+  renderDualStatusBadges,
+  renderFixedTimeBadge,
+  requireAdmin,
+  showToast
+} from './utils.js';
+
+// Admin-Only History Subscription (/history) — NEVER subscribed for Guests
+function unsubscribeAdminHistory() {
+  if (typeof state.historyUnsub === 'function') {
+    try {
+      state.historyUnsub();
+    } catch (_) {}
+    state.historyUnsub = null;
+  }
+  state.historyRooms = {};
+  state.hasSeparateHistoryAccess = false;
+}
+
+function subscribeAdminHistory() {
+  unsubscribeAdminHistory();
+  if (!state.isAdmin) return;
+  state.historyUnsub = onValue(
+    ref(db, 'history'),
+    (snapshot) => {
+      state.hasSeparateHistoryAccess = true;
+      state.historyRooms = snapshot.val() || {};
+      renderAll();
+    },
+    (error) => {
+      // Graceful fallback if /history node is not yet enabled in database rules
+      state.hasSeparateHistoryAccess = false;
+      state.historyRooms = {};
+      if (error && error.code !== 'PERMISSION_DENIED') {
+        console.warn('History node read fallback:', error.message);
+      }
+    }
+  );
+}
+
+
+// ---------- 7C. HISTORY VIEW RENDER (ADMIN ONLY, DYNAMIC DOM) ----------
+function unmountHistoryView() {
+  const viewEl = document.getElementById('view-history');
+  if (!viewEl) return;
+  viewEl.innerHTML = '';
+  viewEl.classList.add('d-none');
+}
+
+function ensureHistoryViewMounted() {
+  const viewEl = document.getElementById('view-history');
+  if (!viewEl || !state.isAdmin) return false;
+  viewEl.classList.remove('d-none');
+
+  if (!document.getElementById('history-list')) {
+    viewEl.innerHTML = `
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">History Event &amp; Riwayat Keterlambatan</h1>
+          <p class="text-sm text-slate-400 mt-1">Arsip ruangan dan rundown yang telah selesai lengkap dengan catatan waktu aktual dan delay per sesi.</p>
+        </div>
+
+        <div class="w-full sm:w-72">
+          <div class="relative">
+            <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input id="history-search" type="search" value="${escapeHtml(state.historySearch)}" placeholder="Cari ruangan atau event..." class="w-full pl-9 pr-3 py-2 rounded-lg bg-surface border border-line focus:border-brand focus:outline-none text-sm text-white placeholder-slate-500" />
+          </div>
+        </div>
+      </div>
+
+      <div id="history-list" class="space-y-4"></div>
+
+      <div id="history-empty" class="d-none bg-surface border border-line rounded-2xl p-12 text-center">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-elevated border border-line flex items-center justify-center text-slate-400 mb-4">
+          <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <circle cx="12" cy="12" r="10"></circle>
+            <polyline points="12 6 12 12 16 14"></polyline>
+          </svg>
+        </div>
+        <h2 class="text-lg font-bold text-white">Belum Ada Riwayat Event</h2>
+        <p class="text-sm text-slate-400 max-w-md mx-auto mt-1.5">
+          Ruangan yang telah selesai akan otomatis dipindahkan ke halaman ini beserta seluruh catatan keterlambatannya.
+        </p>
+      </div>
+    `;
+
+    const searchInput = document.getElementById('history-search');
+    if (searchInput) {
+      searchInput.addEventListener('input', (e) => {
+        state.historySearch = e.target.value;
+        renderHistoryView(getHistoryRoomList());
+      });
+    }
+  }
+  return true;
+}
+
+function renderHistoryView(historyRooms) {
+  if (!state.isAdmin || state.view !== 'history') {
+    unmountHistoryView();
+    return;
+  }
+
+  if (!ensureHistoryViewMounted()) return;
+
+  const listEl = document.getElementById('history-list');
+  const emptyEl = document.getElementById('history-empty');
+  if (!listEl || !emptyEl) return;
+
+  if (historyRooms.length === 0) {
+    listEl.innerHTML = '';
+    emptyEl.classList.remove('d-none');
+    return;
+  }
+
+  emptyEl.classList.add('d-none');
+  listEl.innerHTML = historyRooms.map(room => {
+    const stats = computeRoomStats(room);
+    const hasAnyDelay = stats.delayedCount > 0;
+    const onTimeRate = stats.triggeredCount > 0
+      ? Math.round((stats.onTimeCount / stats.triggeredCount) * 100)
+      : 100;
+
+    return `
+      <article class="bg-surface border ${hasAnyDelay ? 'border-red-800/70' : 'border-line'} rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div class="space-y-1.5 min-w-0">
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <h2 class="text-lg font-extrabold text-white truncate">${escapeHtml(room.name)}</h2>
+            <span class="px-2 py-0.5 rounded bg-elevated border border-line text-[11px] font-bold uppercase tracking-wider text-slate-300">SELESAI</span>
+            ${hasAnyDelay
+              ? `<span class="px-2.5 py-0.5 rounded bg-red-600 text-white font-mono text-xs font-bold">MAX DELAY +${stats.maxDelay} MNT</span>`
+              : `<span class="px-2.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-mono text-xs font-bold">ALL ON TIME</span>`
+            }
+          </div>
+          <p class="text-sm text-slate-400">
+            ${escapeHtml(room.eventTitle || 'Event')}${room.location ? ` &bull; ${escapeHtml(room.location)}` : ''} &bull; Selesai: <span class="text-slate-300 font-medium">${formatDateTimeReadable(room.completedAt)}</span>
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3 sm:gap-5 shrink-0">
+          <div class="flex items-center gap-4 px-4 py-2.5 rounded-xl bg-canvas border border-line font-mono text-xs">
+            <div>
+              <span class="text-slate-500 block text-[10px]">SESI</span>
+              <strong class="text-white text-sm">${stats.totalItems}</strong>
+            </div>
+            <div class="w-px h-7 bg-line"></div>
+            <div>
+              <span class="text-slate-500 block text-[10px]">ON TIME</span>
+              <strong class="text-emerald-400 text-sm">${onTimeRate}%</strong>
+            </div>
+            <div class="w-px h-7 bg-line"></div>
+            <div>
+              <span class="text-slate-500 block text-[10px]">DELAYED</span>
+              <strong class="${hasAnyDelay ? 'text-red-400' : 'text-slate-300'} text-sm">${stats.delayedCount} sesi</strong>
+            </div>
+          </div>
+
+          <button type="button" data-action="open-history-detail" data-room-id="${escapeHtml(room.id)}" class="px-4 py-2.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-xs sm:text-sm font-semibold text-white transition-colors">
+            Lihat Riwayat Delay
+          </button>
+        </div>
+      </article>
+    `;
+  }).join('');
+}
+
+function renderHistoryDetailModal(roomId) {
+  if (!state.isAdmin) {
+    closeModal('modal-history-detail');
+    return;
+  }
+  const room = findHistoryRoomById(roomId);
+  if (!room) {
+    closeModal('modal-history-detail');
+    return;
+  }
+  state.historyDetailRoomId = roomId;
+  const stats = computeRoomStats(room);
+
+  document.getElementById('history-modal-title').textContent = room.name;
+  document.getElementById('history-modal-subtitle').textContent =
+    `${room.eventTitle || 'Event'}${room.location ? ` • ${room.location}` : ''} • Selesai ${formatDateTimeReadable(room.completedAt)}`;
+
+  const body = document.getElementById('history-modal-body');
+  body.innerHTML = `
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div class="p-3.5 rounded-xl bg-canvas border border-line">
+        <div class="text-[11px] font-semibold uppercase text-slate-400">Total Sesi</div>
+        <div class="font-mono text-xl font-extrabold text-white mt-0.5">${stats.totalItems}</div>
+      </div>
+      <div class="p-3.5 rounded-xl bg-canvas border border-line">
+        <div class="text-[11px] font-semibold uppercase text-slate-400">Sesi On Time</div>
+        <div class="font-mono text-xl font-extrabold text-emerald-400 mt-0.5">${stats.onTimeCount}</div>
+      </div>
+      <div class="p-3.5 rounded-xl ${stats.delayedCount > 0 ? 'bg-red-950/50 border-red-700/80' : 'bg-canvas border-line'} border">
+        <div class="text-[11px] font-semibold uppercase text-slate-400">Sesi Delay</div>
+        <div class="font-mono text-xl font-extrabold ${stats.delayedCount > 0 ? 'text-red-400' : 'text-slate-300'} mt-0.5">${stats.delayedCount}</div>
+      </div>
+      <div class="p-3.5 rounded-xl ${stats.maxDelay > 0 ? 'bg-red-950/50 border-red-700/80' : 'bg-canvas border-line'} border">
+        <div class="text-[11px] font-semibold uppercase text-slate-400">Delay Terlama</div>
+        <div class="font-mono text-xl font-extrabold ${stats.maxDelay > 0 ? 'text-red-400' : 'text-emerald-400'} mt-0.5">${stats.maxDelay > 0 ? `+${stats.maxDelay} mnt` : '0 mnt'}</div>
+      </div>
+    </div>
+
+    <div class="border border-line rounded-xl overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse min-w-[640px] text-xs sm:text-sm">
+          <thead>
+            <tr class="bg-elevated/80 border-b border-line text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              <th class="py-3 pl-4 pr-2 w-10">#</th>
+              <th class="py-3 px-3">Rencana</th>
+              <th class="py-3 px-3">Aktual</th>
+              <th class="py-3 px-3">Nama Sesi</th>
+              <th class="py-3 px-3">PIC</th>
+              <th class="py-3 pl-3 pr-4 text-right">Status Keterlambatan</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-line/70">
+            ${stats.items.map((item, idx) => {
+              const evalInfo = evaluateSessionDualStatus(item, { isActive: false, isCompleted: true });
+              const rowBg = evalInfo.rowTone === 'green'
+                ? 'cue-row-eval-green'
+                : evalInfo.rowTone === 'red'
+                  ? 'cue-row-eval-red'
+                  : '';
+              const actStart = item.actualStartTime ? item.actualStartTime.slice(0, 5) : '-';
+              const actEnd = item.actualEndTime ? ` – ${item.actualEndTime.slice(0, 5)}` : '';
+              return `
+                <tr class="${rowBg}">
+                  <td class="py-3 pl-4 pr-2 font-mono text-slate-400">${idx + 1}</td>
+                  <td class="py-3 px-3 font-mono text-slate-200">${escapeHtml(item.startTime)} <span class="text-slate-500">(${item.duration}m)</span></td>
+                  <td class="py-3 px-3 font-mono ${evalInfo.rowTone === 'red' ? 'text-red-300 font-bold' : 'text-slate-300'}">${escapeHtml(actStart + actEnd)}</td>
+                  <td class="py-3 px-3 font-semibold text-white">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span>${escapeHtml(item.title)}</span>
+                      ${item.hardTime ? renderFixedTimeBadge() : ''}
+                    </div>
+                  </td>
+                  <td class="py-3 px-3 text-slate-300">${escapeHtml(item.pic || '-')}</td>
+                  <td class="py-3 pl-3 pr-4 text-right">${renderDualStatusBadges(evalInfo, 'right')}</td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+
+  const adminActions = document.getElementById('history-modal-admin-actions');
+  if (state.isAdmin) {
+    adminActions.innerHTML = `
+      <button type="button" data-action="restore-room" data-room-id="${escapeHtml(roomId)}" class="px-3.5 py-2 rounded-lg bg-surface hover:bg-elevated border border-line-strong text-xs font-semibold text-slate-200 transition-colors">
+        Aktifkan Kembali
+      </button>
+      <button type="button" data-action="purge-history-room" data-room-id="${escapeHtml(roomId)}" class="px-3.5 py-2 rounded-lg bg-red-950/70 hover:bg-red-900 border border-red-800 text-xs font-semibold text-red-200 transition-colors">
+        Hapus Permanen
+      </button>
+    `;
+  } else {
+    adminActions.innerHTML = '';
+  }
+}
+
+
+// Restore room from History back to Active
+async function restoreHistoryRoom(roomId) {
+  if (!requireAdmin()) return;
+  const histRoom = findHistoryRoomById(roomId);
+  if (!histRoom) return;
+  try {
+    if (histRoom._historySource === 'history') {
+      const restored = JSON.parse(JSON.stringify(histRoom));
+      delete restored.id;
+      delete restored._historySource;
+      restored.status = 'active';
+      restored.showState = 'standby';
+      restored.completedAt = null;
+      await update(ref(db), {
+        [`rooms/${roomId}`]: restored,
+        [`history/${roomId}`]: null
+      });
+    } else {
+      await update(ref(db), {
+        [`rooms/${roomId}/status`]: 'active',
+        [`rooms/${roomId}/showState`]: 'standby',
+        [`rooms/${roomId}/completedAt`]: null
+      });
+    }
+    closeModal('modal-history-detail');
+    showToast('Ruangan dipulihkan ke Rundown Monitor.', 'success');
+    navigateTo('room', roomId);
+  } catch (err) {
+    handleWriteError(err, 'Gagal memulihkan ruangan.');
+  }
+}
+
+
+// Permanently delete room from History
+function confirmPurgeHistoryRoom(roomId) {
+  if (!requireAdmin()) return;
+  const room = findHistoryRoomById(roomId);
+  if (!room) return;
+  openConfirm({
+    title: 'Hapus Permanen dari History?',
+    message: `Data arsip dan riwayat keterlambatan "${room.name}" akan dihapus permanen dari server. Tindakan ini tidak dapat dibatalkan.`,
+    okText: 'Hapus Permanen',
+    danger: true,
+    onConfirm: async () => {
+      try {
+        const targetPath = room._historySource === 'history' ? `history/${roomId}` : `rooms/${roomId}`;
+        await remove(ref(db, targetPath));
+        closeModal('modal-history-detail');
+        showToast('Riwayat ruangan dihapus permanen.', 'info');
+      } catch (err) {
+        handleWriteError(err, 'Gagal menghapus riwayat.');
+      }
+    }
+  });
+}
+
+// Reorder Item Up / Down with Automatic Time Recalculation & Hard Time Warning
+
+// Export History Room to CSV (Admin Only)
+function exportHistoryCSV(roomId) {
+  if (!requireAdmin()) return;
+  const room = findHistoryRoomById(roomId);
+  if (!room) return;
+  const items = getSortedItems(room);
+  const header = ['No', 'Jam Rencana', 'Durasi (Mnt)', 'Fixed Time', 'Mulai Aktual', 'Selesai Aktual', 'Status/Delay (Mnt)', 'Nama Sesi', 'PIC', 'Catatan'];
+  const rows = items.map((it, idx) => {
+    const d = typeof it.delayMinutes === 'number'
+      ? (it.delayMinutes > 0 ? `DELAY +${it.delayMinutes}` : it.delayMinutes < 0 ? `EARLY ${it.delayMinutes}` : 'ON TIME')
+      : '-';
+    return [
+      idx + 1,
+      it.startTime || '',
+      it.duration || '',
+      it.hardTime ? 'Ya' : 'Tidak',
+      it.actualStartTime || '-',
+      it.actualEndTime || '-',
+      d,
+      it.title || '',
+      it.pic || '',
+      it.notes || ''
+    ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(',');
+  });
+
+  const csv = [header.join(','), ...rows].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `rundown-history-${(room.name || 'event').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export {
+  confirmPurgeHistoryRoom,
+  exportHistoryCSV,
+  renderHistoryDetailModal,
+  renderHistoryView,
+  restoreHistoryRoom,
+  subscribeAdminHistory,
+  unmountHistoryView,
+  unsubscribeAdminHistory
+};
