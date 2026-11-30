@@ -1,0 +1,143 @@
+{
+  "rules": {
+    "rooms": {
+      ".read": true,
+      ".write": "auth != null && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')",
+      ".indexOn": ["status", "completedAt", "date"],
+      "$roomId": {
+        ".validate": "newData.hasChildren(['name'])",
+        "name": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 120"
+        },
+        "eventTitle": {
+          ".validate": "newData.isString() && newData.val().length <= 160"
+        },
+        "location": {
+          ".validate": "newData.isString() && newData.val().length <= 120"
+        },
+        "date": {
+          ".validate": "newData.isString() && (newData.val() === '' || newData.val().matches(/^\\d{4}-\\d{2}-\\d{2}$/))"
+        },
+        "status": {
+          ".validate": "newData.isString() && (newData.val() === 'active' || newData.val() === 'history')"
+        },
+        "showState": {
+          ".validate": "newData.isString() && (newData.val() === 'standby' || newData.val() === 'idle' || newData.val() === 'live' || newData.val() === 'completed')"
+        },
+        "autoStart": {
+          ".validate": "newData.isBoolean()"
+        },
+        "cueSeq": {
+          ".validate": "newData.isNumber() && newData.val() >= 0"
+        },
+        "currentDelayMinutes": {
+          ".validate": "newData.isNumber()"
+        },
+        "items": {
+          "$itemId": {
+            "title": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 200"
+            },
+            "startTime": {
+              ".validate": "newData.isString() && (newData.val() === '' || newData.val().matches(/^([01]\\d|2[0-3]):[0-5]\\d$/))"
+            },
+            "endTime": {
+              ".validate": "newData.isString() && (newData.val() === '' || newData.val().matches(/^([01]\\d|2[0-3]):[0-5]\\d$/))"
+            },
+            "duration": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1440"
+            },
+            "pic": {
+              ".validate": "newData.isString() && newData.val().length <= 120"
+            },
+            "notes": {
+              ".validate": "newData.isString() && newData.val().length <= 500"
+            },
+            "hardTime": {
+              ".validate": "newData.isBoolean()"
+            },
+            "cueState": {
+              ".validate": "newData.isString() && (newData.val() === 'pending' || newData.val() === 'active' || newData.val() === 'completed')"
+            }
+          }
+        }
+      }
+    },
+    "history": {
+      ".read": "auth != null && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')",
+      ".write": "auth != null && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')",
+      ".indexOn": ["completedAt", "date"],
+      "$roomId": {
+        ".validate": "newData.hasChildren(['name'])",
+        "name": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 120"
+        },
+        "completedAt": {
+          ".validate": "newData.isNumber()"
+        }
+      }
+    },
+    "adminSecrets": {
+      ".read": "auth != null && auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2'",
+      ".write": "auth != null && auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2'",
+      "geminiApiKey": {
+        ".validate": "newData.isString() && newData.val().length <= 256"
+      }
+    },
+    "pics": {
+      ".read": "auth != null && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')",
+      ".write": "auth != null && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')",
+      ".indexOn": ["name", "major", "createdAt"],
+      "$picId": {
+        ".validate": "newData.hasChildren(['name'])",
+        "name": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 100"
+        },
+        "major": {
+          ".validate": "newData.isString() && newData.val().matches(/^(|IF|SI|TF|TE|TK|AI|SC|JR|MAN|AKUN|DKV|FILM|ARSI|HTL)$/)"
+        },
+        "active": {
+          ".validate": "newData.isBoolean()"
+        }
+      }
+    },
+    "picSchedules": {
+      ".read": "auth != null && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')",
+      ".write": "auth != null && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')"
+    },
+    "picProfiles": {
+      ".read": "auth != null && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')",
+      ".write": "auth != null && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')",
+      "$picId": {
+        "major": {
+          ".validate": "newData.isString() && newData.val().matches(/^(|IF|SI|TF|TE|TK|AI|SC|JR|MAN|AKUN|DKV|FILM|ARSI|HTL)$/)"
+        },
+        "phone": {
+          ".validate": "newData.isString() && newData.val().matches(/^[0-9]{0,20}$/)"
+        },
+        "personalEmail": {
+          ".validate": "newData.isString() && newData.val().length <= 120"
+        },
+        "studentEmail": {
+          ".validate": "newData.isString() && newData.val().length <= 120"
+        },
+        "bankName": {
+          ".validate": "newData.isString() && newData.val().length <= 60"
+        },
+        "bankAccount": {
+          ".validate": "newData.isString() && newData.val().length <= 60"
+        },
+        "notes": {
+          ".validate": "newData.isString() && newData.val().length <= 500"
+        },
+        "photoDataUrl": {
+          ".validate": "newData.isString() && (newData.val().length === 0 || (newData.val().beginsWith('data:image/') && newData.val().length <= 60000))"
+        }
+      }
+    },
+    "picAttendance": {
+      ".read": "auth != null && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')",
+      ".write": "auth != null && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')"
+    }
+  }
+}

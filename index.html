@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://cdn.sheetjs.com https://cdn.tailwindcss.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://*.firebaseio.com wss://*.firebaseio.com https://*.firebasedatabase.app wss://*.firebasedatabase.app https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://generativelanguage.googleapis.com https://www.googleapis.com; frame-src 'self' https://*.firebaseio.com https://*.firebasedatabase.app; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <title>Camvis — Real-Time Live Rundown Monitor</title>
   <meta name="description" content="Sistem monitoring rundown event real-time multi-ruangan Camvis UMN dengan live cue, kalkulasi keterlambatan otomatis, dan riwayat event." />
 
@@ -24,7 +26,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700;800&display=swap" rel="stylesheet" />
 
   <!-- SheetJS CDN (untuk baca file Excel .xlsx/.xls/.csv secara lokal & instan) -->
-  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT" crossorigin="anonymous" defer></script>
 
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -988,6 +990,7 @@
 
   <!-- ==================== APPLICATION SCRIPT (FIREBASE v10 MODULAR SDK) ==================== -->
   <script type="module">
+    // Firebase Modular SDK pinned to exact version 10.14.1 (static ESM CDN imports do not support <script integrity> universally across browsers)
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
     import {
       getAuth,
@@ -1008,6 +1011,13 @@
     } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 
     // ==================== 1. FIREBASE INIT ====================
+    // UI-layer admin UID allowlist (real access control is strictly enforced by Firebase Realtime Database Rules)
+    const ADMIN_UIDS = [
+      'mVgLQUPGr3dIDaD79y9yjRSUR4q2',
+      'rHKvYGdKw6RghtgYocwRizkKWCb2',
+      'Xven0pVDIVYzkgAbpj564T1vzi22'
+    ];
+
     const firebaseConfig = {
       apiKey: "AIzaSyA-p0t3-CQflp79SqIkZLN1re6Sj5cCvoQ",
       authDomain: "event-rundown-live.firebaseapp.com",
@@ -1091,6 +1101,41 @@
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
+    }
+
+    const MAX_PHOTO_DATA_URL_LEN = 60000;
+    const SAFE_RENDER_PHOTO_RE = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+    const SAFE_UPLOAD_PHOTO_RE = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
+
+    function clampText(raw, maxLen) {
+      return String(raw ?? '').trim().slice(0, maxLen);
+    }
+
+    function isValidHHMM(str) {
+      if (typeof str !== 'string' || !/^\d{2}:\d{2}$/.test(str)) return false;
+      const [h, m] = str.split(':').map(Number);
+      return h >= 0 && h <= 23 && m >= 0 && m <= 59;
+    }
+
+    function sanitizeDurationMinutes(raw, fallback = 15) {
+      const n = parseInt(raw, 10);
+      if (Number.isNaN(n) || n < 1) return fallback;
+      return Math.min(1440, n);
+    }
+
+    function getSafePhotoDataUrl(raw) {
+      if (typeof raw !== 'string') return '';
+      const trimmed = raw.trim();
+      if (!trimmed || trimmed.length > 180000) return '';
+      return SAFE_RENDER_PHOTO_RE.test(trimmed) ? trimmed : '';
+    }
+
+    function sanitizePhotoDataUrlForWrite(raw) {
+      if (typeof raw !== 'string') return '';
+      const trimmed = raw.trim();
+      if (!trimmed) return '';
+      if (!SAFE_UPLOAD_PHOTO_RE.test(trimmed) || trimmed.length > MAX_PHOTO_DATA_URL_LEN) return null;
+      return trimmed;
     }
 
     function serverNow() {
@@ -1982,6 +2027,29 @@
       state.justLoggedIn = false;
 
       if (user) {
+        // UI-layer allowlist check (real authorization is enforced server-side by Firebase RTDB Rules)
+        if (!ADMIN_UIDS.includes(user.uid)) {
+          stopAdminIdleMonitor();
+          clearAdminActivity();
+          unsubscribeAdminHistory();
+          unsubscribeAdminPics();
+          state.user = null;
+          state.isAdmin = false;
+          state.authResolved = true;
+          state.geminiApiKey = '';
+          purgeProtectedDOM();
+          resetLoginFormFields();
+          guardAndResolveRoute({ silentRedirect: true });
+          updateAuthUI();
+          renderAll();
+          try {
+            await signOut(auth);
+          } catch (err) {
+            console.error('Unauthorized UID signOut error:', err);
+          }
+          showToast('Akun ini tidak memiliki akses admin.', 'error');
+          return;
+        }
         const storedTs = getStoredAdminActivity();
         if (storedTs && Date.now() - storedTs >= ADMIN_IDLE_TIMEOUT_MS) {
           stopAdminIdleMonitor();
@@ -2005,7 +2073,7 @@
           return;
         }
         state.user = user;
-        state.isAdmin = true;
+        state.isAdmin = Boolean(user && ADMIN_UIDS.includes(user.uid));
         state.authResolved = true;
         if (!storedTs) {
           recordAdminActivity(true);
@@ -4622,7 +4690,7 @@
 
       emptyEl.classList.add('d-none');
       rowsEl.innerHTML = filtered.map((pic) => {
-        const photoUrl = state.picProfilesCache[pic.id]?.photoDataUrl || '';
+        const photoUrl = getSafePhotoDataUrl(state.picProfilesCache[pic.id]?.photoDataUrl);
         const avatarHtml = photoUrl
           ? `<div class="w-11 h-11 rounded-full overflow-hidden border border-brand/60 group-hover:border-brand bg-brand/10 shrink-0 transition-colors">
                <img src="${escapeHtml(photoUrl)}" alt="Foto ${escapeHtml(pic.name)}" class="w-full h-full object-cover" loading="lazy" />
@@ -4823,8 +4891,8 @@
           <div class="flex flex-col sm:flex-row sm:items-center gap-5 sm:gap-7 min-w-0 flex-1">
             <!-- Avatar Circle -->
             <div class="w-20 h-20 rounded-full bg-brand/10 border-2 border-brand flex items-center justify-center text-brand-soft shrink-0 overflow-hidden shadow-[0_0_24px_rgba(2,195,249,0.16)]">
-              ${profile.photoDataUrl
-                ? `<img src="${escapeHtml(profile.photoDataUrl)}" alt="Foto ${escapeHtml(pic.name)}" class="w-full h-full object-cover" />`
+              ${getSafePhotoDataUrl(profile.photoDataUrl)
+                ? `<img src="${escapeHtml(getSafePhotoDataUrl(profile.photoDataUrl))}" alt="Foto ${escapeHtml(pic.name)}" class="w-full h-full object-cover" />`
                 : `<svg class="w-11 h-11" viewBox="0 0 24 24" fill="currentColor">
                      <circle cx="12" cy="8" r="4.2"></circle>
                      <path d="M4.5 20.5c0-3.9 3.4-6.5 7.5-6.5s7.5 2.6 7.5 6.5" opacity="0.9"></path>
@@ -5631,8 +5699,8 @@
             <div class="flex items-center gap-4 p-3.5 rounded-xl bg-canvas border border-line">
               <div class="relative shrink-0">
                 <button type="button" data-action="pic-trigger-photo" class="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-brand/10 border-2 border-brand/70 hover:border-brand flex items-center justify-center text-brand-soft overflow-hidden group transition-colors" title="Upload Foto Profil PIC">
-                  ${draft.photoDataUrl
-                    ? `<img src="${escapeHtml(draft.photoDataUrl)}" alt="Preview Foto PIC" class="w-full h-full object-cover" />`
+                  ${getSafePhotoDataUrl(draft.photoDataUrl)
+                    ? `<img src="${escapeHtml(getSafePhotoDataUrl(draft.photoDataUrl))}" alt="Preview Foto PIC" class="w-full h-full object-cover" />`
                     : `<svg class="w-9 h-9 sm:w-10 sm:h-10" viewBox="0 0 24 24" fill="currentColor">
                          <circle cx="12" cy="8" r="4.2"></circle>
                          <path d="M4.5 20.5c0-3.9 3.4-6.5 7.5-6.5s7.5 2.6 7.5 6.5" opacity="0.9"></path>
@@ -5796,7 +5864,7 @@
       const saveBtn = document.getElementById('btn-save-pic-form');
       if (errBox) errBox.classList.add('d-none');
 
-      const name = draft.name.trim();
+      const name = clampText(draft.name, 100);
       if (!name) {
         if (errBox) {
           errBox.textContent = 'Nama Lengkap PIC wajib diisi.';
@@ -5805,8 +5873,8 @@
         return;
       }
 
-      const personalEmail = String(draft.personalEmail || '').trim();
-      const studentEmail = String(draft.studentEmail || '').trim();
+      const personalEmail = clampText(draft.personalEmail, 120);
+      const studentEmail = clampText(draft.studentEmail, 120);
       const basicEmailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       if (personalEmail && !basicEmailRe.test(personalEmail)) {
         if (errBox) {
@@ -5823,8 +5891,17 @@
         return;
       }
 
-      const normalizedPhone = normalizePicPhoneForStorage(draft.phone);
+      const normalizedPhone = normalizePicPhoneForStorage(draft.phone).replace(/\D+/g, '').slice(0, 20);
       const majorCode = resolvePicMajorCode(draft.major);
+
+      const safePhotoForWrite = sanitizePhotoDataUrlForWrite(draft.photoDataUrl);
+      if (safePhotoForWrite === null) {
+        if (errBox) {
+          errBox.textContent = 'Format atau ukuran foto profil tidak valid (maks. 60 KB JPEG). Silakan crop ulang foto.';
+          errBox.classList.remove('d-none');
+        }
+        return;
+      }
 
       // Validate & clean weekly slots
       const cleanSchedule = {};
@@ -5844,7 +5921,7 @@
           dayClean.push({
             start: minutesToHHMM(sm),
             end: minutesToHHMM(em),
-            label: String(slot.label || '').trim()
+            label: clampText(slot.label, 120)
           });
         }
         dayClean.sort((a, b) => timeToMinutes(a.start) - timeToMinutes(b.start));
@@ -5861,10 +5938,10 @@
         phone: normalizedPhone,
         personalEmail,
         studentEmail,
-        bankName: draft.bankName.trim() || 'BCA',
-        bankAccount: draft.bankAccount.trim(),
-        notes: draft.notes.trim(),
-        photoDataUrl: draft.photoDataUrl || '',
+        bankName: clampText(draft.bankName, 60) || 'BCA',
+        bankAccount: clampText(draft.bankAccount, 60),
+        notes: clampText(draft.notes, 500),
+        photoDataUrl: safePhotoForWrite,
         updatedAt: nowTs
       };
 
@@ -6463,20 +6540,20 @@
           const createdAt = existingPic.createdAt ? Number(existingPic.createdAt) : (nowTs + i);
 
           const profilePayload = {
-            major: row.major || '',
-            phone: row.phone || '',
-            personalEmail: row.personalEmail || '',
-            studentEmail: row.studentEmail || '',
-            bankName: row.bankName || 'BCA',
-            bankAccount: row.bankAccount || '',
-            notes: row.notes || '',
-            photoDataUrl: existingProfile.photoDataUrl || '',
+            major: resolvePicMajorCode(row.major),
+            phone: String(row.phone || '').replace(/\D+/g, '').slice(0, 20),
+            personalEmail: clampText(row.personalEmail, 120),
+            studentEmail: clampText(row.studentEmail, 120),
+            bankName: clampText(row.bankName, 60) || 'BCA',
+            bankAccount: clampText(row.bankAccount, 60),
+            notes: clampText(row.notes, 500),
+            photoDataUrl: getSafePhotoDataUrl(existingProfile.photoDataUrl),
             updatedAt: nowTs
           };
 
           atomicUpdates[`pics/${picId}`] = {
-            name: row.name,
-            major: row.major || '',
+            name: clampText(row.name, 100),
+            major: profilePayload.major,
             active: true,
             createdAt,
             updatedAt: nowTs
@@ -7855,10 +7932,11 @@
       if (!requireAdmin()) return;
 
       const existingId = document.getElementById('room-form-id').value;
-      const name = document.getElementById('room-input-name').value.trim();
-      const eventTitle = document.getElementById('room-input-event').value.trim();
-      const location = document.getElementById('room-input-location').value.trim();
-      const date = document.getElementById('room-input-date').value || todayISO();
+      const name = clampText(document.getElementById('room-input-name').value, 120);
+      const eventTitle = clampText(document.getElementById('room-input-event').value, 160);
+      const location = clampText(document.getElementById('room-input-location').value, 120);
+      const rawDate = document.getElementById('room-input-date').value || todayISO();
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : todayISO();
 
       if (!name || !eventTitle) return;
 
@@ -7903,8 +7981,8 @@
         );
         for (let i = 0; i < nonEmptyRows.length; i++) {
           const r = nonEmptyRows[i];
-          if (!r.startTime || !(r.title || '').trim() || !(r.pic || '').trim()) {
-            showToast(`Lengkapi Jam Mulai, Nama Sesi, dan PIC pada baris rundown #${i + 1}.`, 'warning');
+          if (!isValidHHMM(r.startTime) || !(r.title || '').trim() || !(r.pic || '').trim()) {
+            showToast(`Lengkapi Jam Mulai (HH:MM), Nama Sesi, dan PIC pada baris rundown #${i + 1}.`, 'warning');
             return;
           }
           if (i > 0 && !r.hardTime) {
@@ -7928,10 +8006,10 @@
               id: itemRef.key,
               order: idx,
               startTime: r.startTime,
-              duration: Math.max(1, parseInt(r.duration, 10) || 15),
-              title: r.title.trim(),
-              pic: r.pic.trim(),
-              notes: (r.notes || '').trim(),
+              duration: sanitizeDurationMinutes(r.duration, 15),
+              title: clampText(r.title, 200),
+              pic: clampText(r.pic, 120),
+              notes: clampText(r.notes, 500),
               hardTime: Boolean(r.hardTime),
               cueState: 'pending'
             };
@@ -7996,16 +8074,19 @@
 
       const existingId = document.getElementById('item-form-id').value;
       const startTime = document.getElementById('item-input-start').value;
-      const duration = Math.max(1, parseInt(document.getElementById('item-input-duration').value, 10) || 15);
-      const title = document.getElementById('item-input-title').value.trim();
-      const pic = document.getElementById('item-input-pic').value.trim();
-      const notes = document.getElementById('item-input-notes').value.trim();
+      const duration = sanitizeDurationMinutes(document.getElementById('item-input-duration').value, 15);
+      const title = clampText(document.getElementById('item-input-title').value, 200);
+      const pic = clampText(document.getElementById('item-input-pic').value, 120);
+      const notes = clampText(document.getElementById('item-input-notes').value, 500);
       const hardTime = document.getElementById('item-input-hardtime').checked;
       const shouldCascade = document.getElementById('item-input-cascade').checked;
       const actualStartHHMM = document.getElementById('item-input-actual-start').value;
       const actualEndHHMM = document.getElementById('item-input-actual-end').value;
 
-      if (!startTime || !title || !pic) return;
+      if (!isValidHHMM(startTime) || !title || !pic) {
+        showToast('Pastikan Jam Mulai (HH:MM), Nama Sesi, dan PIC terisi valid.', 'warning');
+        return;
+      }
 
       const saveItemChanges = async () => {
         try {
@@ -8548,7 +8629,8 @@
     });
 
     // ==================== 12. SMART RUNDOWN IMPORTER (AI VISION + EXCEL/CSV + PASTE) ====================
-    const LOCAL_GEMINI_KEY_FALLBACK = 'rundown_admin_gemini_key_fallback';
+    // One-time cleanup of legacy localStorage Gemini key fallback (key is now memory + /adminSecrets only)
+    try { localStorage.removeItem('rundown_admin_gemini_key_fallback'); } catch (_) {}
 
     function updateApiKeyStatusUI() {
       const pill = document.getElementById('import-ai-status-pill');
@@ -8569,8 +8651,8 @@
     }
 
     async function loadAdminGeminiApiKey() {
+      state.geminiApiKey = '';
       if (!state.isAdmin) {
-        state.geminiApiKey = '';
         updateApiKeyStatusUI();
         return;
       }
@@ -8579,16 +8661,10 @@
         const val = snap.val();
         if (val && typeof val === 'string') {
           state.geminiApiKey = val.trim();
-          updateApiKeyStatusUI();
-          return;
         }
       } catch (err) {
         console.warn('Could not read /adminSecrets/geminiApiKey from Firebase:', err.code || err.message);
       }
-      try {
-        const localKey = localStorage.getItem(LOCAL_GEMINI_KEY_FALLBACK);
-        if (localKey) state.geminiApiKey = localKey.trim();
-      } catch (_) {}
       updateApiKeyStatusUI();
     }
 
@@ -8600,36 +8676,37 @@
         showToast('Masukkan Gemini API Key terlebih dahulu.', 'warning');
         return;
       }
-      state.geminiApiKey = key;
       try {
         await set(ref(db, 'adminSecrets/geminiApiKey'), key);
-        try { localStorage.removeItem(LOCAL_GEMINI_KEY_FALLBACK); } catch (_) {}
+        state.geminiApiKey = key;
         input.value = '';
         updateApiKeyStatusUI();
         document.getElementById('import-apikey-panel').classList.add('d-none');
         showToast('Gemini API Key berhasil disimpan aman di server khusus Admin.', 'success');
       } catch (err) {
-        // Fallback to localStorage if server Rules restrict root /adminSecrets
-        try {
-          localStorage.setItem(LOCAL_GEMINI_KEY_FALLBACK, key);
-          input.value = '';
-          updateApiKeyStatusUI();
-          document.getElementById('import-apikey-panel').classList.add('d-none');
-          showToast('API Key disimpan di browser ini (sinkronisasi server tidak tersedia untuk path ini).', 'warning');
-        } catch (_) {
-          handleWriteError(err, 'Gagal menyimpan API Key.');
+        if (err && err.code === 'PERMISSION_DENIED') {
+          showToast('Gagal menyimpan API Key: hanya Admin utama yang memiliki izin mengubah /adminSecrets.', 'error');
+        } else {
+          handleWriteError(err, 'Gagal menyimpan Gemini API Key ke server.');
         }
       }
     }
 
     async function clearAdminGeminiApiKey() {
       if (!requireAdmin()) return;
-      state.geminiApiKey = '';
-      try { await remove(ref(db, 'adminSecrets/geminiApiKey')); } catch (_) {}
-      try { localStorage.removeItem(LOCAL_GEMINI_KEY_FALLBACK); } catch (_) {}
-      document.getElementById('import-apikey-input').value = '';
-      updateApiKeyStatusUI();
-      showToast('Gemini API Key dihapus.', 'info');
+      try {
+        await remove(ref(db, 'adminSecrets/geminiApiKey'));
+        state.geminiApiKey = '';
+        document.getElementById('import-apikey-input').value = '';
+        updateApiKeyStatusUI();
+        showToast('Gemini API Key dihapus dari server.', 'info');
+      } catch (err) {
+        if (err && err.code === 'PERMISSION_DENIED') {
+          showToast('Gagal menghapus API Key: hanya Admin utama yang memiliki izin mengubah /adminSecrets.', 'error');
+        } else {
+          handleWriteError(err, 'Gagal menghapus Gemini API Key.');
+        }
+      }
     }
 
     // ---- Time & Table Normalization Helpers ----
@@ -8940,7 +9017,9 @@
         'gemini-1.5-flash'
       ];
       try {
-        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+        const resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
+          headers: { 'x-goog-api-key': apiKey }
+        });
         if (!resp.ok) {
           const errData = await resp.json().catch(() => ({}));
           const errMsg = errData?.error?.message || `HTTP ${resp.status}`;
@@ -9035,14 +9114,17 @@ Aturan wajib:
       let rateLimitedCount = 0;
 
       for (const model of models) {
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
         const callModel = async (useJsonMime) => {
           const genCfg = useJsonMime
             ? { temperature: 0.1, responseMimeType: 'application/json' }
             : { temperature: 0.1 };
           return fetch(endpoint, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': apiKey
+            },
             body: JSON.stringify({
               contents: [{
                 parts: [
