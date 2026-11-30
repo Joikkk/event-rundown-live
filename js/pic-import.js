@@ -22,6 +22,7 @@ import {
 import {
   clampText,
   closeModal,
+  ensureSheetJsLoaded,
   escapeHtml,
   getSafePhotoDataUrl,
   handleWriteError,
@@ -259,16 +260,16 @@ async function handlePicBulkFile(file) {
       const text = await file.text();
       matrix = parsePicBulkTsvText(text);
     } else {
-      if (typeof XLSX === 'undefined') {
-        showToast('Library pembaca Excel belum selesai dimuat. Coba lagi sebentar.', 'error');
-        return;
+      if (typeof window.XLSX === 'undefined') {
+        showToast('Memuat library Excel...', 'info');
       }
+      const xlsxLib = await ensureSheetJsLoaded();
       const buf = await file.arrayBuffer();
-      const wb = XLSX.read(buf, { type: 'array', raw: false });
+      const wb = xlsxLib.read(buf, { type: 'array', raw: false });
       // Prefer "Data PIC" sheet from official template; fallback to first sheet
       const sheetName = wb.SheetNames.find((n) => n.trim().toLowerCase() === 'data pic') || wb.SheetNames[0];
       const sheet = wb.Sheets[sheetName];
-      matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: false });
+      matrix = xlsxLib.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: false });
     }
 
     const rows = parsePicBulkMatrix(matrix);
@@ -293,6 +294,7 @@ function openPicBulkModal() {
   state.picBulkDuplicateMode = 'update';
   renderPicBulkModal();
   openModal('modal-pic-bulk');
+  ensureSheetJsLoaded().catch(() => {});
   setTimeout(() => {
     const dz = document.getElementById('pic-bulk-dropzone');
     if (dz) dz.focus();

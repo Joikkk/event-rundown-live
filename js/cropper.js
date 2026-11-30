@@ -545,7 +545,7 @@ function applyPicCrop() {
     return;
   }
 
-  const outSize = 300;
+  const outSize = 256;
   const ratio = outSize / session.cropSize;
   const { scale } = getPicCropMetrics(session);
 
@@ -562,7 +562,7 @@ function applyPicCrop() {
   octx.scale(scale * ratio, scale * ratio);
   octx.drawImage(session.img, -session.img.naturalWidth / 2, -session.img.naturalHeight / 2);
 
-  const croppedDataUrl = outCanvas.toDataURL('image/jpeg', 0.85);
+  const croppedDataUrl = outCanvas.toDataURL('image/jpeg', 0.8);
   state.picEditDraft.photoDataUrl = croppedDataUrl;
   closePicCropModal();
   renderPicFormModal();

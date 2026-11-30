@@ -17,8 +17,12 @@ const state = {
   historyDetailRoomId: null,
   historySearch: '',
   rooms: {}, // active (and legacy history) rooms from /rooms
-  historyRooms: {}, // protected admin-only history archive from /history
+  historyRooms: {}, // protected admin-only history archive from /history (lazy paginated)
   historyUnsub: null,
+  historyLimit: 50,
+  historyHasMore: false,
+  historyLoading: false,
+  historySubscribed: false,
   hasSeparateHistoryAccess: false,
   // Modular PIC Nodes (Admin Only, separated to avoid cross-module bloat)
   pics: {}, // /pics/<picId> -> { name, major, active, createdAt, updatedAt }

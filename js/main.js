@@ -27,11 +27,12 @@ import {
 } from './firebase.js';
 import {
   confirmPurgeHistoryRoom,
+  ensureHistorySubscribed,
   exportHistoryCSV,
+  loadMoreHistory,
   renderHistoryDetailModal,
   renderHistoryView,
   restoreHistoryRoom,
-  subscribeAdminHistory,
   unmountHistoryView,
   unsubscribeAdminHistory
 } from './history.js';
@@ -145,7 +146,7 @@ onValue(
     state.rooms = snapshot.val() || {};
     state.loaded = true;
     hideGlobalAlert();
-    renderAll();
+    scheduleRender();
   },
   (error) => {
     state.loaded = true;
@@ -157,7 +158,7 @@ onValue(
     } else {
       showGlobalAlert(`Gagal memuat data dari server: ${escapeHtml(error.message)}`);
     }
-    renderAll();
+    scheduleRender();
   }
 );
 
@@ -403,9 +404,11 @@ onAuthStateChanged(auth, async (user) => {
     }
     startAdminIdleMonitor();
     loadAdminGeminiApiKey();
-    subscribeAdminHistory();
     subscribeAdminPics();
     guardAndResolveRoute({ isPostLogin: wasJustLoggedIn });
+    if (state.view === 'history') {
+      ensureHistorySubscribed();
+    }
   } else {
     stopAdminIdleMonitor();
     clearAdminActivity();
@@ -792,7 +795,25 @@ function openComingSoonModal(featureKey) {
 }
 
 // ==================== 7. RENDERING ENGINE ====================
+let renderRafId = null;
+
+function scheduleRender() {
+  if (renderRafId !== null) return;
+  if (typeof requestAnimationFrame === 'function') {
+    renderRafId = requestAnimationFrame(() => {
+      renderRafId = null;
+      renderAll();
+    });
+  } else {
+    renderAll();
+  }
+}
+
 function renderAll() {
+  if (renderRafId !== null && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(renderRafId);
+    renderRafId = null;
+  }
   // Gate rendering until BOTH Firebase Auth status and initial room data are resolved
   if (!state.loaded || !state.authResolved) return;
 
@@ -811,8 +832,9 @@ function renderAll() {
   const isRundownModule = state.view === 'monitor' || state.view === 'room' || isHistoryActive;
 
   const activeRooms = getActiveRoomList();
-  const historyRooms = getHistoryRoomList();
-  const picCount = state.isAdmin ? Object.keys(state.pics || {}).length : 0;
+  const historyRooms = (isHistoryActive || state.view === 'monitor' || state.historySubscribed)
+    ? getHistoryRoomList()
+    : [];
 
   // Desktop Main Nav Visibility (hidden on Workspace)
   const desktopNav = document.getElementById('desktop-main-nav');
@@ -833,10 +855,13 @@ function renderAll() {
   // Update Nav Badges
   const activeBadge = document.getElementById('badge-active-count');
   if (activeBadge) activeBadge.textContent = activeRooms.length;
+  const histLabel = state.historySubscribed
+    ? (state.historyHasMore ? `${historyRooms.length}+` : String(historyRooms.length))
+    : (historyRooms.length > 0 ? String(historyRooms.length) : '•');
   const histBadge = document.getElementById('badge-history-count');
-  if (histBadge) histBadge.textContent = historyRooms.length;
+  if (histBadge) histBadge.textContent = histLabel;
   document.getElementById('badge-active-count-mobile').textContent = activeRooms.length;
-  document.getElementById('badge-history-count-mobile').textContent = historyRooms.length;
+  document.getElementById('badge-history-count-mobile').textContent = histLabel;
 
   // Update Nav Active Styling
   const isMonitorTab = state.view === 'monitor' || state.view === 'room';
@@ -1718,6 +1743,9 @@ document.addEventListener('click', (e) => {
       }
       break;
     }
+    case 'history-load-more':
+      loadMoreHistory();
+      break;
     case 'open-history-detail':
       if (!state.isAdmin) {
         promptUnauthorizedRedirect();
@@ -1806,5 +1834,6 @@ export {
   isMobileOrStandalone,
   navigateTo,
   renderAll,
+  scheduleRender,
   unmountProtectedView
 };

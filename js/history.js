@@ -1,13 +1,17 @@
 import {
   db,
+  limitToLast,
   onValue,
+  orderByChild,
+  query,
   ref,
   remove,
   update
 } from './firebase.js';
 import {
   navigateTo,
-  renderAll
+  renderAll,
+  scheduleRender
 } from './main.js';
 import {
   state
@@ -29,7 +33,7 @@ import {
   showToast
 } from './utils.js';
 
-// Admin-Only History Subscription (/history) — NEVER subscribed for Guests
+// Admin-Only Lazy Paginated History Subscription (/history) — NEVER subscribed for Guests or until History is opened
 function unsubscribeAdminHistory() {
   if (typeof state.historyUnsub === 'function') {
     try {
@@ -39,27 +43,64 @@ function unsubscribeAdminHistory() {
   }
   state.historyRooms = {};
   state.hasSeparateHistoryAccess = false;
+  state.historySubscribed = false;
+  state.historyLoading = false;
+  state.historyHasMore = false;
+  state.historyLimit = 50;
 }
 
-function subscribeAdminHistory() {
-  unsubscribeAdminHistory();
+function subscribeAdminHistory(limitCount = state.historyLimit || 50) {
+  if (typeof state.historyUnsub === 'function') {
+    try {
+      state.historyUnsub();
+    } catch (_) {}
+    state.historyUnsub = null;
+  }
   if (!state.isAdmin) return;
-  state.historyUnsub = onValue(
+  state.historyLimit = limitCount;
+  state.historySubscribed = true;
+  state.historyLoading = true;
+  const histQuery = query(
     ref(db, 'history'),
+    orderByChild('completedAt'),
+    limitToLast(limitCount)
+  );
+  state.historyUnsub = onValue(
+    histQuery,
     (snapshot) => {
       state.hasSeparateHistoryAccess = true;
-      state.historyRooms = snapshot.val() || {};
-      renderAll();
+      const val = snapshot.val() || {};
+      state.historyRooms = val;
+      state.historyLoading = false;
+      state.historyHasMore = Object.keys(val).length >= state.historyLimit;
+      scheduleRender();
     },
     (error) => {
       // Graceful fallback if /history node is not yet enabled in database rules
       state.hasSeparateHistoryAccess = false;
       state.historyRooms = {};
+      state.historyLoading = false;
+      state.historyHasMore = false;
       if (error && error.code !== 'PERMISSION_DENIED') {
         console.warn('History node read fallback:', error.message);
       }
+      scheduleRender();
     }
   );
+}
+
+function ensureHistorySubscribed() {
+  if (!state.isAdmin) return;
+  if (!state.historySubscribed) {
+    subscribeAdminHistory(state.historyLimit || 50);
+  }
+}
+
+function loadMoreHistory() {
+  if (!state.isAdmin || state.historyLoading) return;
+  const nextLimit = (state.historyLimit || 50) + 50;
+  subscribeAdminHistory(nextLimit);
+  renderHistoryView(getHistoryRoomList());
 }
 
 
@@ -97,6 +138,12 @@ function ensureHistoryViewMounted() {
 
       <div id="history-list" class="space-y-4"></div>
 
+      <div id="history-pagination" class="d-none flex justify-center pt-2">
+        <button type="button" data-action="history-load-more" class="px-5 py-2.5 rounded-xl bg-surface hover:bg-elevated border border-line-strong text-xs sm:text-sm font-bold text-slate-200 transition-colors">
+          Muat lebih banyak
+        </button>
+      </div>
+
       <div id="history-empty" class="d-none bg-surface border border-line rounded-2xl p-12 text-center">
         <div class="w-14 h-14 mx-auto rounded-2xl bg-elevated border border-line flex items-center justify-center text-slate-400 mb-4">
           <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -128,15 +175,25 @@ function renderHistoryView(historyRooms) {
     return;
   }
 
+  ensureHistorySubscribed();
   if (!ensureHistoryViewMounted()) return;
 
   const listEl = document.getElementById('history-list');
   const emptyEl = document.getElementById('history-empty');
+  const pagEl = document.getElementById('history-pagination');
   if (!listEl || !emptyEl) return;
+
+  if (state.historyLoading && historyRooms.length === 0) {
+    emptyEl.classList.add('d-none');
+    if (pagEl) pagEl.classList.add('d-none');
+    listEl.innerHTML = `<div class="bg-surface border border-line rounded-2xl p-8 text-center text-sm text-slate-400">Memuat riwayat event...</div>`;
+    return;
+  }
 
   if (historyRooms.length === 0) {
     listEl.innerHTML = '';
     emptyEl.classList.remove('d-none');
+    if (pagEl) pagEl.classList.add('d-none');
     return;
   }
 
@@ -189,6 +246,15 @@ function renderHistoryView(historyRooms) {
       </article>
     `;
   }).join('');
+
+  if (pagEl) {
+    pagEl.classList.toggle('d-none', !state.historyHasMore);
+    const loadBtn = pagEl.querySelector('[data-action="history-load-more"]');
+    if (loadBtn) {
+      loadBtn.disabled = state.historyLoading;
+      loadBtn.textContent = state.historyLoading ? 'Memuat...' : 'Muat lebih banyak';
+    }
+  }
 }
 
 function renderHistoryDetailModal(roomId) {
@@ -385,7 +451,9 @@ function exportHistoryCSV(roomId) {
 
 export {
   confirmPurgeHistoryRoom,
+  ensureHistorySubscribed,
   exportHistoryCSV,
+  loadMoreHistory,
   renderHistoryDetailModal,
   renderHistoryView,
   restoreHistoryRoom,

@@ -581,6 +581,39 @@ function handleWriteError(err, fallbackMsg) {
   }
 }
 
+const SHEETJS_URL = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+const SHEETJS_SRI = 'sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT';
+let sheetJsLoadPromise = null;
+
+function ensureSheetJsLoaded() {
+  if (typeof window !== 'undefined' && typeof window.XLSX !== 'undefined') {
+    return Promise.resolve(window.XLSX);
+  }
+  if (sheetJsLoadPromise) return sheetJsLoadPromise;
+  sheetJsLoadPromise = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = SHEETJS_URL;
+    script.integrity = SHEETJS_SRI;
+    script.crossOrigin = 'anonymous';
+    script.async = true;
+    script.onload = () => {
+      if (typeof window.XLSX !== 'undefined') {
+        resolve(window.XLSX);
+      } else {
+        sheetJsLoadPromise = null;
+        reject(new Error('Library Excel selesai dimuat tetapi tidak tersedia.'));
+      }
+    };
+    script.onerror = () => {
+      sheetJsLoadPromise = null;
+      script.remove();
+      reject(new Error('Gagal memuat library Excel. Periksa koneksi internet Anda lalu coba lagi.'));
+    };
+    document.head.appendChild(script);
+  });
+  return sheetJsLoadPromise;
+}
+
 export {
   addMinutesToHHMM,
   buildActualEndTimestamp,
@@ -590,6 +623,7 @@ export {
   clampText,
   closeModal,
   computeRoomStats,
+  ensureSheetJsLoaded,
   escapeHtml,
   evaluateSessionDualStatus,
   findHistoryRoomById,

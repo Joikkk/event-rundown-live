@@ -25,12 +25,12 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700;800&display=swap" rel="stylesheet" />
 
-  <!-- SheetJS CDN (untuk baca file Excel .xlsx/.xls/.csv secara lokal & instan) -->
-  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT" crossorigin="anonymous" defer></script>
+  <!-- Preload critical stylesheets (SheetJS is lazy-loaded only when Import Excel modal opens) -->
+  <link rel="preload" href="./css/tailwind.css" as="style" />
+  <link rel="preload" href="./css/app.css" as="style" />
 
-  <!-- Prebuilt Tailwind CSS (v3 minified) -->
+  <!-- Prebuilt Tailwind CSS (v3 minified) & App Styles -->
   <link rel="stylesheet" href="./css/tailwind.css" />
-
   <link rel="stylesheet" href="./css/app.css" />
 </head>
 <body class="min-h-screen bg-canvas text-slate-100 flex flex-col selection:bg-brand selection:text-slate-950">

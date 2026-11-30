@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rundown-live-shell-v23';
+const CACHE_NAME = 'rundown-live-shell-v24';
 const APP_SHELL = [
   './',
   './index.html',
@@ -18,6 +18,8 @@ const APP_SHELL = [
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
+  './icon-192-maskable.png',
+  './icon-512-maskable.png',
   './umn-twin-towers.webp'
 ];
 

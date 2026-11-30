@@ -210,7 +210,7 @@ function renderWorkspaceView(shouldRender) {
               <circle cx="536" cy="252" r="3.4" fill="#38BDF8"/>
 
               <!-- Glowing Cyan UMN Building Blueprint (Enlarged Hero Scale) -->
-              <image href="./umn-twin-towers.webp?v=2" x="78" y="28" width="444" height="460" preserveAspectRatio="xMidYMid meet" />
+              <image href="./umn-twin-towers.webp?v=3" x="78" y="28" width="444" height="460" preserveAspectRatio="xMidYMid meet" />
 
               <!-- Floating Tile 1: Top-Left Cyan Rundown Monitor -->
               <g>
@@ -658,8 +658,32 @@ function checkAutoStartRooms(nowMs = serverNow()) {
 }
 
 
+let liveTimerIntervalId = null;
+
 function startLiveTimerEngine() {
-  setInterval(tickLiveTimers, 1000);
+  const startInterval = () => {
+    if (liveTimerIntervalId !== null) return;
+    liveTimerIntervalId = setInterval(tickLiveTimers, 1000);
+  };
+  const stopInterval = () => {
+    if (liveTimerIntervalId !== null) {
+      clearInterval(liveTimerIntervalId);
+      liveTimerIntervalId = null;
+    }
+  };
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      stopInterval();
+    } else {
+      tickLiveTimers();
+      startInterval();
+    }
+  });
+
+  if (document.visibilityState !== 'hidden') {
+    startInterval();
+  }
   tickLiveTimers();
 }
 
@@ -1157,12 +1181,13 @@ function confirmFinishRoom(roomId) {
 
         // Step 2: Atomic multi-path move to protected /history node (legacy /rooms record already finalized on PERMISSION_DENIED)
         const archivedRoom = tx.snapshot.val();
-        if (state.hasSeparateHistoryAccess && archivedRoom) {
+        if (archivedRoom) {
           try {
             await update(ref(db), {
               [`history/${roomId}`]: archivedRoom,
               [`rooms/${roomId}`]: null
             });
+            state.hasSeparateHistoryAccess = true;
           } catch (moveErr) {
             if (!moveErr || moveErr.code !== 'PERMISSION_DENIED') {
               throw moveErr;

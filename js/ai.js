@@ -27,6 +27,7 @@ import {
 import {
   addMinutesToHHMM,
   closeModal,
+  ensureSheetJsLoaded,
   escapeHtml,
   formatHHMM,
   getSortedItems,
@@ -331,14 +332,15 @@ function parseTableMatrixToItems(matrix) {
 }
 
 async function parseSpreadsheetFile(file) {
-  if (typeof XLSX === 'undefined') {
-    throw new Error('Library pembaca Excel (SheetJS) belum selesai dimuat. Periksa koneksi internet dan coba lagi.');
+  if (typeof window.XLSX === 'undefined') {
+    setImportLoading(true, 'Memuat library Excel...');
   }
+  const xlsxLib = await ensureSheetJsLoaded();
   const buffer = await file.arrayBuffer();
-  const workbook = XLSX.read(buffer, { type: 'array' });
+  const workbook = xlsxLib.read(buffer, { type: 'array' });
   const firstSheetName = workbook.SheetNames[0];
   const ws = workbook.Sheets[firstSheetName];
-  const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
+  const matrix = xlsxLib.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
 
   // Expand merged cells so values like merged LOKASI ("LH") propagate to every spanned row
   if (Array.isArray(ws['!merges'])) {
@@ -662,6 +664,7 @@ function openImportModal(target = 'room') {
   document.getElementById('btn-apply-import').textContent =
     target === 'draft' ? 'Masukkan ke Tabel Rundown Awal' : 'Simpan ke Rundown Ruangan';
   openModal('modal-import');
+  ensureSheetJsLoaded().catch(() => {});
   setTimeout(() => document.getElementById('import-dropzone').focus(), 40);
 }
 

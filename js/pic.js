@@ -12,6 +12,7 @@ import {
 import {
   navigateTo,
   renderAll,
+  scheduleRender,
   unmountProtectedView
 } from './main.js';
 import {
@@ -67,14 +68,14 @@ function subscribeAdminPics() {
     (snapshot) => {
       state.picAccessError = false;
       state.pics = snapshot.val() || {};
-      renderAll();
+      scheduleRender();
     },
     (error) => {
       if (error && error.code === 'PERMISSION_DENIED') {
         state.picAccessError = true;
       }
       state.pics = {};
-      renderAll();
+      scheduleRender();
     }
   );
 
@@ -82,34 +83,45 @@ function subscribeAdminPics() {
     ref(db, 'picSchedules'),
     (snapshot) => {
       state.picSchedules = snapshot.val() || {};
-      renderAll();
+      scheduleRender();
     },
     (error) => {
       if (error && error.code === 'PERMISSION_DENIED') {
         state.picAccessError = true;
       }
       state.picSchedules = {};
-      renderAll();
+      scheduleRender();
     }
   );
 }
+
+const picProfileInFlight = new Map();
 
 async function loadPicProfileOnDemand(picId, forceRefresh = false) {
   if (!state.isAdmin || !picId) return null;
   if (!forceRefresh && state.picProfilesCache[picId]) {
     return state.picProfilesCache[picId];
   }
-  try {
-    const snap = await get(ref(db, `picProfiles/${picId}`));
-    const val = snap.val() || {};
-    state.picProfilesCache[picId] = val;
-    return val;
-  } catch (err) {
-    if (err && err.code === 'PERMISSION_DENIED') {
-      state.picAccessError = true;
-    }
-    return state.picProfilesCache[picId] || {};
+  if (!forceRefresh && picProfileInFlight.has(picId)) {
+    return picProfileInFlight.get(picId);
   }
+  const req = (async () => {
+    try {
+      const snap = await get(ref(db, `picProfiles/${picId}`));
+      const val = snap.val() || {};
+      state.picProfilesCache[picId] = val;
+      return val;
+    } catch (err) {
+      if (err && err.code === 'PERMISSION_DENIED') {
+        state.picAccessError = true;
+      }
+      return state.picProfilesCache[picId] || {};
+    } finally {
+      picProfileInFlight.delete(picId);
+    }
+  })();
+  picProfileInFlight.set(picId, req);
+  return req;
 }
 
 // Lazily fetch /picProfiles once when Admin opens Daftar PIC (#pic-data),
@@ -1028,15 +1040,69 @@ function renderPicMajorFilterUI() {
   }
 }
 
+let picAvatarObserver = null;
+
+function disconnectPicAvatarObserver() {
+  if (picAvatarObserver) {
+    picAvatarObserver.disconnect();
+    picAvatarObserver = null;
+  }
+}
+
+function renderPicAvatarInnerHtml(photoUrl, picName) {
+  if (photoUrl) {
+    return `<div class="w-11 h-11 rounded-full overflow-hidden border border-brand/60 group-hover:border-brand bg-brand/10 shrink-0 transition-colors">
+      <img src="${escapeHtml(photoUrl)}" alt="Foto ${escapeHtml(picName)}" class="w-full h-full object-cover" loading="lazy" decoding="async" />
+    </div>`;
+  }
+  return `<div class="w-11 h-11 rounded-full bg-elevated border border-line-strong text-slate-300 group-hover:border-brand/50 group-hover:text-brand flex items-center justify-center shrink-0 transition-colors">
+    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+      <circle cx="12" cy="7" r="4"></circle>
+    </svg>
+  </div>`;
+}
+
+function observeVisiblePicAvatars(rowsEl) {
+  disconnectPicAvatarObserver();
+  const slots = rowsEl.querySelectorAll('[data-pic-avatar-pending="1"]');
+  if (slots.length === 0) return;
+
+  const hydrateSlot = async (slotEl) => {
+    const picId = slotEl.dataset.picAvatarId;
+    const picName = slotEl.dataset.picAvatarName || '';
+    if (!picId || !slotEl.isConnected) return;
+    delete slotEl.dataset.picAvatarPending;
+    const prof = await loadPicProfileOnDemand(picId);
+    if (!slotEl.isConnected) return;
+    const safeUrl = getSafePhotoDataUrl(prof?.photoDataUrl);
+    if (safeUrl) {
+      slotEl.innerHTML = renderPicAvatarInnerHtml(safeUrl, picName);
+    }
+  };
+
+  if (typeof IntersectionObserver !== 'undefined') {
+    picAvatarObserver = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        const target = entry.target;
+        if (picAvatarObserver) picAvatarObserver.unobserve(target);
+        hydrateSlot(target);
+      });
+    }, { rootMargin: '120px 0px' });
+    slots.forEach((el) => picAvatarObserver.observe(el));
+  } else {
+    Array.from(slots).slice(0, 20).forEach((el) => hydrateSlot(el));
+  }
+}
+
 function renderPicDataView() {
   if (!state.isAdmin || state.view !== 'pic-data') {
+    disconnectPicAvatarObserver();
     unmountProtectedView('view-pic-data');
     return;
   }
   if (!ensurePicDataViewMounted()) return;
-
-  // Lazy-load PIC profile photos once when opening Daftar PIC (keeps #jadwal lightweight)
-  ensurePicListProfilesLoaded();
 
   const banner = document.getElementById('pic-data-rules-banner');
   if (banner) banner.innerHTML = renderPicRulesAlertBanner();
@@ -1053,6 +1119,7 @@ function renderPicDataView() {
   if (!rowsEl || !emptyEl) return;
 
   if (filtered.length === 0) {
+    disconnectPicAvatarObserver();
     rowsEl.innerHTML = '';
     emptyEl.classList.remove('d-none');
     const emptyTitle = document.getElementById('pic-data-empty-title');
@@ -1073,17 +1140,10 @@ function renderPicDataView() {
 
   emptyEl.classList.add('d-none');
   rowsEl.innerHTML = filtered.map((pic) => {
-    const photoUrl = getSafePhotoDataUrl(state.picProfilesCache[pic.id]?.photoDataUrl);
-    const avatarHtml = photoUrl
-      ? `<div class="w-11 h-11 rounded-full overflow-hidden border border-brand/60 group-hover:border-brand bg-brand/10 shrink-0 transition-colors">
-           <img src="${escapeHtml(photoUrl)}" alt="Foto ${escapeHtml(pic.name)}" class="w-full h-full object-cover" loading="lazy" />
-         </div>`
-      : `<div class="w-11 h-11 rounded-full bg-elevated border border-line-strong text-slate-300 group-hover:border-brand/50 group-hover:text-brand flex items-center justify-center shrink-0 transition-colors">
-           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-             <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-             <circle cx="12" cy="7" r="4"></circle>
-           </svg>
-         </div>`;
+    const cachedProf = state.picProfilesCache[pic.id];
+    const photoUrl = getSafePhotoDataUrl(cachedProf?.photoDataUrl);
+    const pendingAttr = !cachedProf ? ` data-pic-avatar-pending="1"` : '';
+    const avatarHtml = `<div data-pic-avatar-id="${escapeHtml(pic.id)}" data-pic-avatar-name="${escapeHtml(pic.name)}"${pendingAttr} class="shrink-0">${renderPicAvatarInnerHtml(photoUrl, pic.name)}</div>`;
     const majorSubtitle = pic.majorName
       ? `<div class="text-xs text-slate-400 truncate">${escapeHtml(pic.majorName)}</div>`
       : `<div class="text-xs text-slate-500 italic">Jurusan belum diatur</div>`;
@@ -1105,6 +1165,8 @@ function renderPicDataView() {
     </div>
   `;
   }).join('');
+
+  observeVisiblePicAvatars(rowsEl);
 
   if (footerEl) {
     footerEl.textContent = `Menampilkan 1–${filtered.length} dari ${totalAll} PIC`;
@@ -1275,7 +1337,7 @@ function renderPicDetailView() {
         <!-- Avatar Circle -->
         <div class="w-20 h-20 rounded-full bg-brand/10 border-2 border-brand flex items-center justify-center text-brand-soft shrink-0 overflow-hidden shadow-[0_0_24px_rgba(2,195,249,0.16)]">
           ${getSafePhotoDataUrl(profile.photoDataUrl)
-            ? `<img src="${escapeHtml(getSafePhotoDataUrl(profile.photoDataUrl))}" alt="Foto ${escapeHtml(pic.name)}" class="w-full h-full object-cover" />`
+            ? `<img src="${escapeHtml(getSafePhotoDataUrl(profile.photoDataUrl))}" alt="Foto ${escapeHtml(pic.name)}" class="w-full h-full object-cover" loading="lazy" decoding="async" />`
             : `<svg class="w-11 h-11" viewBox="0 0 24 24" fill="currentColor">
                  <circle cx="12" cy="8" r="4.2"></circle>
                  <path d="M4.5 20.5c0-3.9 3.4-6.5 7.5-6.5s7.5 2.6 7.5 6.5" opacity="0.9"></path>
@@ -1527,7 +1589,7 @@ function renderPicFormModal() {
           <div class="relative shrink-0">
             <button type="button" data-action="pic-trigger-photo" class="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-brand/10 border-2 border-brand/70 hover:border-brand flex items-center justify-center text-brand-soft overflow-hidden group transition-colors" title="Upload Foto Profil PIC">
               ${getSafePhotoDataUrl(draft.photoDataUrl)
-                ? `<img src="${escapeHtml(getSafePhotoDataUrl(draft.photoDataUrl))}" alt="Preview Foto PIC" class="w-full h-full object-cover" />`
+                ? `<img src="${escapeHtml(getSafePhotoDataUrl(draft.photoDataUrl))}" alt="Preview Foto PIC" class="w-full h-full object-cover" loading="lazy" decoding="async" />`
                 : `<svg class="w-9 h-9 sm:w-10 sm:h-10" viewBox="0 0 24 24" fill="currentColor">
                      <circle cx="12" cy="8" r="4.2"></circle>
                      <path d="M4.5 20.5c0-3.9 3.4-6.5 7.5-6.5s7.5 2.6 7.5 6.5" opacity="0.9"></path>
