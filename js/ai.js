@@ -102,10 +102,10 @@ async function saveAdminGeminiApiKey() {
       detail: 'Memperbarui Gemini API Key di /adminSecrets',
       target: 'adminSecrets/geminiApiKey'
     });
-    showToast('Gemini API Key berhasil disimpan aman di server khusus Admin.', 'success');
+    showToast('Gemini API Key berhasil disimpan aman di server.', 'success');
   } catch (err) {
     if (err && err.code === 'PERMISSION_DENIED') {
-      showToast('Gagal menyimpan API Key: akun Anda tidak memiliki izin mengubah /adminSecrets.', 'error');
+      showToast('Gagal menyimpan API Key: akun Anda tidak memiliki izin mengubah API Key.', 'error');
     } else {
       handleWriteError(err, 'Gagal menyimpan Gemini API Key ke server.');
     }
@@ -113,7 +113,7 @@ async function saveAdminGeminiApiKey() {
 }
 
 async function clearAdminGeminiApiKey() {
-  if (!requirePermission('adminSecretsWrite', 'Akun Anda tidak memiliki izin untuk menghapus Admin Secrets.')) return;
+  if (!requirePermission('adminSecretsWrite', 'Akun Anda tidak memiliki izin untuk menghapus API Key.')) return;
   try {
     await remove(ref(db, 'adminSecrets/geminiApiKey'));
     state.geminiApiKey = '';
