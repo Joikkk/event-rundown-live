@@ -807,6 +807,7 @@ function updateAuthUI() {
     const canHistoryRead = hasPermission('historyRead');
     const canJadwalRead = hasPermission('picSchedulesRead');
     const canPicsRead = hasPermission('picsRead');
+    const canSecretsWrite = hasPermission('adminSecretsWrite');
 
     toggleByPerm('btn-add-room', canRoomsWrite);
     toggleByPerm('btn-empty-add-room', canRoomsWrite);
@@ -822,6 +823,16 @@ function updateAuthUI() {
     toggleByPerm('nav-jadwal-mobile', canJadwalRead);
     toggleByPerm('nav-pic-data', canPicsRead);
     toggleByPerm('nav-pic-data-mobile', canPicsRead);
+    toggleByPerm('btn-toggle-apikey', canSecretsWrite);
+    if (!canSecretsWrite) {
+      const apiKeyPanel = document.getElementById('import-apikey-panel');
+      if (apiKeyPanel) apiKeyPanel.classList.add('d-none');
+    }
+  } else {
+    const toggleKeyBtn = document.getElementById('btn-toggle-apikey');
+    if (toggleKeyBtn) toggleKeyBtn.classList.add('d-none');
+    const apiKeyPanel = document.getElementById('import-apikey-panel');
+    if (apiKeyPanel) apiKeyPanel.classList.add('d-none');
   }
 }
 

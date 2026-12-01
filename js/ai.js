@@ -50,6 +50,11 @@ function updateApiKeyStatusUI() {
   const pill = document.getElementById('import-ai-status-pill');
   const hint = document.getElementById('import-apikey-hint');
   const input = document.getElementById('import-apikey-input');
+  const toggleBtn = document.getElementById('btn-toggle-apikey');
+  const panel = document.getElementById('import-apikey-panel');
+  const canManageKey = hasPermission('adminSecretsWrite');
+  if (toggleBtn) toggleBtn.classList.toggle('d-none', !canManageKey);
+  if (panel && !canManageKey) panel.classList.add('d-none');
   if (!pill) return;
   if (state.geminiApiKey) {
     pill.textContent = 'AI READY';
@@ -508,8 +513,11 @@ async function discoverGeminiModels(apiKey) {
 async function parseWithGeminiAI(file) {
   const apiKey = (state.geminiApiKey || '').trim();
   if (!apiKey) {
-    document.getElementById('import-apikey-panel').classList.remove('d-none');
-    throw new Error('Gemini API Key belum diisi. Silakan masukkan API Key gratis Anda di kotak "Pengaturan Gemini API Key" di atas lalu klik Simpan Key.');
+    if (hasPermission('adminSecretsWrite')) {
+      document.getElementById('import-apikey-panel').classList.remove('d-none');
+      throw new Error('Gemini API Key belum diisi. Silakan masukkan API Key gratis Anda di kotak "Pengaturan Gemini API Key" di atas lalu klik Simpan Key.');
+    }
+    throw new Error('Gemini API Key belum tersedia di server atau akun Anda tidak memiliki izin menggunakan AI. Hubungi Master Admin.');
   }
 
   const inlinePart = await prepareFileForGemini(file);
@@ -802,7 +810,7 @@ async function handleSelectedImportFile(file, autoRun = false) {
   runBtn.classList.remove('d-none');
   if (autoRun && state.geminiApiKey) {
     await runAiImportParse();
-  } else if (!state.geminiApiKey) {
+  } else if (!state.geminiApiKey && hasPermission('adminSecretsWrite')) {
     document.getElementById('import-apikey-panel').classList.remove('d-none');
   }
 }
@@ -904,6 +912,7 @@ function initImportModalListeners() {
   document.getElementById('btn-import-draft').addEventListener('click', () => openImportModal('draft'));
   document.getElementById('btn-import-room').addEventListener('click', () => openImportModal('room'));
   document.getElementById('btn-toggle-apikey').addEventListener('click', () => {
+    if (!requirePermission('adminSecretsWrite', 'Akun Anda tidak memiliki izin untuk mengelola API Key AI.')) return;
     document.getElementById('import-apikey-panel').classList.toggle('d-none');
   });
   document.getElementById('btn-save-apikey').addEventListener('click', saveAdminGeminiApiKey);
