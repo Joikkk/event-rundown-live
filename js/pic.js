@@ -1435,13 +1435,7 @@ function renderPicDetailView() {
                 </div>
               ` : ''}
             </div>
-          ` : `
-            <div class="sm:col-span-1 xl:col-span-2 sm:border-l sm:border-line sm:pl-6 flex items-center">
-              <div class="rounded-xl bg-canvas/80 border border-line px-4 py-3 text-xs text-slate-400 leading-relaxed">
-                Informasi detail sensitif (Nomor HP, Email, Rekening Bank, &amp; Catatan) disembunyikan karena akun Anda tidak memiliki izin <strong class="text-slate-200">Lihat Profil PIC</strong>.
-              </div>
-            </div>
-          `}
+          ` : ''}
         </div>
       </div>
 
