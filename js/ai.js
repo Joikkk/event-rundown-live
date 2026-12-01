@@ -526,17 +526,22 @@ function getSelectedAiProvider(apiKey) {
   return 'google';
 }
 
+let cachedOpenAiModels = null;
+let cachedOpenAiModelsCacheKey = null;
+
 function getOpenAICompatibleConfig(provider) {
   if (provider === 'helipod') {
     return {
-      url: 'https://api.helipod.io/v1/chat/completions',
-      models: ['gemini-2.5-flash', 'gemini-2.0-flash', 'gpt-4o-mini'],
+      url: 'https://ai.helipod.io/v1/chat/completions',
+      modelsUrl: 'https://ai.helipod.io/v1/models',
+      models: ['gemini-2.5-flash', 'gemini-2.0-flash', 'gpt-4o-mini', 'gpt-4.1-mini'],
       label: 'Helipod'
     };
   }
   if (provider === 'openrouter') {
     return {
       url: 'https://openrouter.ai/api/v1/chat/completions',
+      modelsUrl: null,
       models: ['google/gemini-2.5-flash', 'google/gemini-2.0-flash-001', 'openai/gpt-4o-mini'],
       label: 'OpenRouter'
     };
@@ -544,7 +549,8 @@ function getOpenAICompatibleConfig(provider) {
   if (provider === 'openai') {
     return {
       url: 'https://api.openai.com/v1/chat/completions',
-      models: ['gpt-4o-mini', 'gpt-4o'],
+      modelsUrl: 'https://api.openai.com/v1/models',
+      models: ['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-4o'],
       label: 'OpenAI'
     };
   }
@@ -552,11 +558,93 @@ function getOpenAICompatibleConfig(provider) {
   try {
     customUrl = (localStorage.getItem(AI_CUSTOM_URL_KEY) || '').trim();
   } catch (_) {}
+  const customModelsUrl = customUrl.endsWith('/chat/completions')
+    ? customUrl.replace(/\/chat\/completions$/, '/models')
+    : null;
   return {
     url: customUrl,
+    modelsUrl: customModelsUrl,
     models: ['gemini-2.5-flash', 'gemini-2.0-flash', 'gpt-4o-mini'],
     label: 'Custom Endpoint'
   };
+}
+
+async function discoverOpenAICompatibleModels(apiKey, provider, cfg) {
+  if (!cfg.modelsUrl) return cfg.models;
+  const cacheKey = `${provider}:${cfg.modelsUrl}:${apiKey}`;
+  if (cachedOpenAiModels && cachedOpenAiModelsCacheKey === cacheKey) {
+    return cachedOpenAiModels;
+  }
+
+  try {
+    const resp = await fetch(cfg.modelsUrl, {
+      method: 'GET',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`
+      }
+    });
+    if (resp.status === 401 || resp.status === 403) {
+      const errData = await resp.json().catch(() => ({}));
+      throw new Error(`API Key ditolak oleh ${cfg.label} (${errData?.error?.message || resp.status}). Periksa kembali API Key Anda.`);
+    }
+    if (!resp.ok) return cfg.models;
+
+    const data = await resp.json().catch(() => ({}));
+    const list = Array.isArray(data?.data) ? data.data : [];
+    const usable = list
+      .map(m => (m?.id || '').trim())
+      .filter(id => {
+        if (!id) return false;
+        const n = id.toLowerCase();
+        return (
+          !n.includes('embedding') &&
+          !n.includes('whisper') &&
+          !n.includes('tts') &&
+          !n.includes('audio') &&
+          !n.includes('dall-e') &&
+          !n.includes('imagen') &&
+          !n.includes('veo') &&
+          !n.includes('moderation') &&
+          !n.includes('rerank') &&
+          !n.includes('bge') &&
+          !n.includes('speech') &&
+          !n.includes('realtime') &&
+          !n.includes('transcribe') &&
+          !n.includes('codex') &&
+          !n.includes('image-gen') &&
+          !n.includes('music') &&
+          !n.includes('video')
+        );
+      });
+
+    if (usable.length === 0) return cfg.models;
+
+    const scoreModel = (id) => {
+      const n = id.toLowerCase();
+      let s = 0;
+      if (n.includes('gemini') && n.includes('flash')) s += 150;
+      else if (n.includes('gpt-4o-mini') || n.includes('gpt-4.1-mini') || n.includes('gpt-5-mini')) s += 135;
+      else if (n.includes('gpt-4o') || n.includes('gpt-4.1') || n.includes('gpt-5') || n.includes('gpt-6')) s += 115;
+      else if (n.includes('gemini') && n.includes('pro')) s += 105;
+      else if (n.includes('claude') && n.includes('haiku')) s += 95;
+      else if (n.includes('claude') && n.includes('sonnet')) s += 85;
+      else if ((n.includes('qwen') && n.includes('vl')) || (n.includes('glm') && n.includes('flash'))) s += 80;
+      else if (n.includes('vision') || n.includes('-vl')) s += 70;
+      if (n.includes('flash') || n.includes('mini')) s += 15;
+      if (n.includes('lite')) s -= 5;
+      if (n.includes('thinking') || n.includes('reasoner') || n.includes('preview') || n.includes('exp')) s -= 15;
+      return s;
+    };
+
+    usable.sort((a, b) => scoreModel(b) - scoreModel(a));
+    const ranked = [...new Set([...usable.slice(0, 8), ...cfg.models])].slice(0, 10);
+    cachedOpenAiModels = ranked;
+    cachedOpenAiModelsCacheKey = cacheKey;
+    return ranked;
+  } catch (err) {
+    if (err.message && err.message.includes('API Key ditolak')) throw err;
+    return cfg.models;
+  }
 }
 
 async function parseWithOpenAICompatibleAI(apiKey, provider, prompt, inlinePart) {
@@ -568,37 +656,46 @@ async function parseWithOpenAICompatibleAI(apiKey, provider, prompt, inlinePart)
     throw new Error('URL Endpoint Custom belum diisi atau tidak valid (harus diawali https://).');
   }
 
+  const candidateModels = await discoverOpenAICompatibleModels(apiKey, provider, cfg);
   const dataUri = `data:${inlinePart.mimeType};base64,${inlinePart.data}`;
   let lastError = null;
 
-  for (const model of cfg.models) {
-    const resp = await fetch(cfg.url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${apiKey}`
-      },
-      body: JSON.stringify({
-        model,
-        temperature: 0.1,
-        messages: [
-          {
-            role: 'user',
-            content: [
-              { type: 'text', text: prompt },
-              { type: 'image_url', image_url: { url: dataUri } }
-            ]
-          }
-        ]
-      })
-    });
+  for (const model of candidateModels) {
+    let resp;
+    try {
+      resp = await fetch(cfg.url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${apiKey}`
+        },
+        body: JSON.stringify({
+          model,
+          temperature: 0.1,
+          messages: [
+            {
+              role: 'user',
+              content: [
+                { type: 'text', text: prompt },
+                { type: 'image_url', image_url: { url: dataUri } }
+              ]
+            }
+          ]
+        })
+      });
+    } catch (_) {
+      throw new Error(`Tidak dapat terhubung ke server ${cfg.label} (${cfg.url}). Periksa koneksi internet atau URL endpoint.`);
+    }
 
     const data = await resp.json().catch(() => ({}));
     if (resp.status === 401 || resp.status === 403) {
       throw new Error(`API Key ditolak oleh ${cfg.label} (${data?.error?.message || resp.status}). Periksa kembali API Key atau saldo Anda.`);
     }
-    if (resp.status === 404 || resp.status === 400) {
-      lastError = new Error(data?.error?.message || `Model ${model} tidak tersedia di ${cfg.label}.`);
+    if (resp.status === 402) {
+      throw new Error(`Saldo / kredit ${cfg.label} tidak mencukupi (${data?.error?.message || '402'}). Silakan top-up saldo terlebih dahulu.`);
+    }
+    if (resp.status === 404 || resp.status === 400 || resp.status === 422) {
+      lastError = new Error(data?.error?.message || `Model ${model} tidak tersedia atau tidak mendukung gambar di ${cfg.label}.`);
       continue;
     }
     if (!resp.ok) {
@@ -606,15 +703,23 @@ async function parseWithOpenAICompatibleAI(apiKey, provider, prompt, inlinePart)
       continue;
     }
 
-    const rawText = data?.choices?.[0]?.message?.content || '';
+    const rawContent = data?.choices?.[0]?.message?.content;
+    const rawText = Array.isArray(rawContent)
+      ? rawContent.map(part => (typeof part === 'string' ? part : (part?.text || ''))).join('\n')
+      : (rawContent || '');
     if (!rawText) {
       lastError = new Error(`${cfg.label} tidak mengembalikan teks.`);
       continue;
     }
 
-    const parsed = parseAiJsonText(rawText);
-    const items = Array.isArray(parsed?.items) ? parsed.items : (Array.isArray(parsed) ? parsed : []);
-    return normalizeImportedItems(items);
+    try {
+      const parsed = parseAiJsonText(rawText);
+      const items = Array.isArray(parsed?.items) ? parsed.items : (Array.isArray(parsed) ? parsed : []);
+      return normalizeImportedItems(items);
+    } catch (parseErr) {
+      lastError = parseErr;
+      continue;
+    }
   }
 
   throw lastError || new Error(`Gagal membaca gambar menggunakan ${cfg.label}.`);
