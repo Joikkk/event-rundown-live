@@ -83,7 +83,7 @@ async function loadAdminGeminiApiKey() {
 }
 
 async function saveAdminGeminiApiKey() {
-  if (!requirePermission('adminSecretsWrite', 'Akun Anda tidak memiliki izin untuk mengubah Admin Secrets.')) return;
+  if (!requirePermission('adminSecretsWrite', 'Akun Anda tidak memiliki izin untuk mengubah API Key.')) return;
   const input = document.getElementById('import-apikey-input');
   const key = (input.value || '').trim();
   if (!key) {
