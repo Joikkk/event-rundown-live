@@ -46,6 +46,7 @@ import {
   renderMasterMonitor,
   renderMobileBottomNav,
   renderWorkspaceView,
+  scheduleAutoStartCheck,
   startLiveTimerEngine,
   tickLiveTimers,
   toggleAutoStart,
@@ -146,6 +147,7 @@ onValue(
     state.rooms = snapshot.val() || {};
     state.loaded = true;
     hideGlobalAlert();
+    scheduleAutoStartCheck();
     scheduleRender();
   },
   (error) => {
@@ -409,6 +411,7 @@ onAuthStateChanged(auth, async (user) => {
     if (state.view === 'history') {
       ensureHistorySubscribed();
     }
+    scheduleAutoStartCheck();
   } else {
     stopAdminIdleMonitor();
     clearAdminActivity();
@@ -416,6 +419,7 @@ onAuthStateChanged(auth, async (user) => {
     unsubscribeAdminPics();
     state.user = null;
     state.isAdmin = false;
+    scheduleAutoStartCheck();
     state.authResolved = true;
     state.geminiApiKey = '';
     purgeProtectedDOM();
@@ -855,13 +859,7 @@ function renderAll() {
   // Update Nav Badges
   const activeBadge = document.getElementById('badge-active-count');
   if (activeBadge) activeBadge.textContent = activeRooms.length;
-  const histLabel = state.historySubscribed
-    ? (state.historyHasMore ? `${historyRooms.length}+` : String(historyRooms.length))
-    : (historyRooms.length > 0 ? String(historyRooms.length) : '•');
-  const histBadge = document.getElementById('badge-history-count');
-  if (histBadge) histBadge.textContent = histLabel;
   document.getElementById('badge-active-count-mobile').textContent = activeRooms.length;
-  document.getElementById('badge-history-count-mobile').textContent = histLabel;
 
   // Update Nav Active Styling
   const isMonitorTab = state.view === 'monitor' || state.view === 'room';
@@ -880,13 +878,9 @@ function renderAll() {
   }
   const statsGrid = document.getElementById('monitor-stats');
   if (statsGrid) {
-    if (mobileMode) {
-      statsGrid.className = 'd-none';
-    } else {
-      statsGrid.className = state.isAdmin
-        ? 'hidden md:grid grid-cols-4 gap-3 sm:gap-4'
-        : 'hidden md:grid grid-cols-3 gap-3 sm:gap-4';
-    }
+    statsGrid.className = mobileMode
+      ? 'd-none'
+      : 'hidden md:grid grid-cols-3 gap-3 sm:gap-4';
   }
 
   // Toggle Public Views

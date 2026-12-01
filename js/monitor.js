@@ -337,7 +337,6 @@ function renderMasterMonitor(activeRooms, historyRooms) {
 
   document.getElementById('stat-total-rooms').textContent = effectiveRooms.length;
   document.getElementById('stat-live-rooms').textContent = liveRooms.length;
-  document.getElementById('stat-history-rooms').textContent = historyRooms.length;
 
   const delayValEl = document.getElementById('stat-delayed-rooms');
   const delayCardEl = document.getElementById('stat-delay-card');
@@ -637,6 +636,55 @@ function syncLiveOvertimeAndRetroactiveUI(nowMs = serverNow()) {
 }
 
 const autoStartInFlight = new Set();
+let autoStartTimeoutId = null;
+
+function scheduleAutoStartCheck() {
+  if (autoStartTimeoutId !== null) {
+    clearTimeout(autoStartTimeoutId);
+    autoStartTimeoutId = null;
+  }
+  if (!state.isAdmin || !state.loaded) return;
+
+  const nowMs = serverNow();
+  const activeRooms = getActiveRoomList();
+  let nearestDelayMs = null;
+
+  for (const room of activeRooms) {
+    if (!room.autoStart || room.showState === 'live') continue;
+    const items = getSortedItems(room);
+    if (items.length === 0 || !items[0].startTime) continue;
+
+    const targetTs = parsePlannedTimestamp(items[0].startTime, room.date);
+    if (targetTs === null) continue;
+
+    const remainingMs = targetTs - nowMs;
+    if (remainingMs <= 0) {
+      if (!autoStartInFlight.has(room.id)) {
+        autoStartInFlight.add(room.id);
+        triggerNextCue(room.id, { isAutoStart: true, scheduledStartTs: targetTs }).finally(() => {
+          setTimeout(() => {
+            autoStartInFlight.delete(room.id);
+            scheduleAutoStartCheck();
+          }, 3000);
+        });
+      }
+      continue;
+    }
+
+    if (nearestDelayMs === null || remainingMs < nearestDelayMs) {
+      nearestDelayMs = remainingMs;
+    }
+  }
+
+  if (nearestDelayMs !== null) {
+    // Re-check at exact scheduled start (capped at 60s to survive OS sleep/clock drift)
+    const waitMs = Math.min(Math.max(250, nearestDelayMs + 50), 60000);
+    autoStartTimeoutId = setTimeout(() => {
+      autoStartTimeoutId = null;
+      checkAutoStartRooms(serverNow());
+    }, waitMs);
+  }
+}
 
 function checkAutoStartRooms(nowMs = serverNow()) {
   if (!state.isAdmin || !state.loaded) return;
@@ -651,10 +699,14 @@ function checkAutoStartRooms(nowMs = serverNow()) {
     if (targetTs !== null && nowMs >= targetTs) {
       autoStartInFlight.add(room.id);
       triggerNextCue(room.id, { isAutoStart: true, scheduledStartTs: targetTs }).finally(() => {
-        setTimeout(() => autoStartInFlight.delete(room.id), 3000);
+        setTimeout(() => {
+          autoStartInFlight.delete(room.id);
+          scheduleAutoStartCheck();
+        }, 3000);
       });
     }
   }
+  scheduleAutoStartCheck();
 }
 
 
@@ -675,6 +727,7 @@ function startLiveTimerEngine() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
       stopInterval();
+      scheduleAutoStartCheck();
     } else {
       tickLiveTimers();
       startInterval();
@@ -683,6 +736,8 @@ function startLiveTimerEngine() {
 
   if (document.visibilityState !== 'hidden') {
     startInterval();
+  } else {
+    scheduleAutoStartCheck();
   }
   tickLiveTimers();
 }
@@ -1411,6 +1466,7 @@ export {
   renderMasterMonitor,
   renderMobileBottomNav,
   renderWorkspaceView,
+  scheduleAutoStartCheck,
   startLiveTimerEngine,
   tickLiveTimers,
   toggleAutoStart,
