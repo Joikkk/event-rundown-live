@@ -221,7 +221,7 @@ function renderAccountsView() {
           <p class="text-sm font-bold text-white">${allAccounts.length === 0 ? 'Belum Ada Akun Terdaftar' : 'Tidak Ada Akun yang Cocok'}</p>
           <p class="text-xs text-slate-400 mt-1.5">
             ${allAccounts.length === 0
-              ? 'Tambahkan akun baru menggunakan tombol "+ Tambah Akun Baru" atau sinkronkan akun eksisting.'
+              ? 'Tambahkan akun baru menggunakan tombol "Tambah Akun Baru" atau sinkronkan akun eksisting.'
               : 'Coba ubah kata kunci pencarian Anda.'}
           </p>
         </div>
@@ -294,7 +294,7 @@ function renderAccountsView() {
               <line x1="12" y1="5" x2="12" y2="19"></line>
               <line x1="5" y1="12" x2="19" y2="12"></line>
             </svg>
-            <span>+ Tambah Akun Baru</span>
+            <span>Tambah Akun Baru</span>
           </button>
 
           <button type="button" data-action="open-account-logs"
