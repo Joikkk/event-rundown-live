@@ -76,6 +76,12 @@ const firebaseConfig = {
   measurementId: "G-Q9QT66XC7B"
 };
 
+// Clear stale RTDB WebSocket failure flag so every page load starts fast via WebSocket
+// (if a network genuinely blocks WebSockets, RTDB still falls back cleanly to Long-Polling)
+try {
+  localStorage.removeItem('firebase:previous_websocket_failure');
+} catch (_) {}
+
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getDatabase(app);

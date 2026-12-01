@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://cdn.sheetjs.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://*.firebaseio.com wss://*.firebaseio.com https://*.firebasedatabase.app wss://*.firebasedatabase.app https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://generativelanguage.googleapis.com https://www.googleapis.com; frame-src 'self' https://*.firebaseio.com https://*.firebasedatabase.app; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://cdn.sheetjs.com https://*.firebasedatabase.app https://*.firebaseio.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://*.firebaseio.com wss://*.firebaseio.com https://*.firebasedatabase.app wss://*.firebasedatabase.app https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://generativelanguage.googleapis.com https://www.googleapis.com; frame-src 'self' https://*.firebaseio.com https://*.firebasedatabase.app; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <title>Camvis — Real-Time Live Rundown Monitor</title>
   <meta name="description" content="Sistem monitoring rundown event real-time multi-ruangan Camvis UMN dengan live cue, kalkulasi keterlambatan otomatis, dan riwayat event." />
 
@@ -186,6 +186,12 @@
     <div id="view-loading" class="py-24 flex flex-col items-center justify-center gap-4 text-slate-400 text-center">
       <div class="w-10 h-10 rounded-full border-2 border-line-strong border-t-brand animate-spin"></div>
       <p class="text-sm font-medium tracking-wide">Menghubungkan ke Server...</p>
+      <div id="loading-slow-hint" class="d-none mt-2 flex flex-col items-center gap-2.5 max-w-xs">
+        <p class="text-xs text-slate-400 leading-relaxed">Koneksi ke server membutuhkan waktu lebih lama dari biasanya. Periksa jaringan internet Anda.</p>
+        <button id="btn-loading-retry" type="button" class="px-4 py-2 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-xs font-semibold text-white transition-colors">
+          Muat Ulang
+        </button>
+      </div>
     </div>
 
     <!-- ==================== VIEW 0: DESKTOP WORKSPACE (ADMIN ONLY, DYNAMIC MOUNT) ==================== -->

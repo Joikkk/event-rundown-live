@@ -540,12 +540,21 @@ onAuthStateChanged(auth, async (user) => {
     }
 
     // ---- REGULAR ADMIN / DYNAMIC RBAC ACCOUNT ----
+    const withTimeout = (promise, ms) => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('RTDB_TIMEOUT')), ms);
+      promise.then(
+        (val) => { clearTimeout(timer); resolve(val); },
+        (err) => { clearTimeout(timer); reject(err); }
+      );
+    });
+
     const [accRes, permRes] = await Promise.allSettled([
-      get(ref(db, `userAccounts/${user.uid}`)),
-      get(ref(db, `userPermissions/${user.uid}`))
+      withTimeout(get(ref(db, `userAccounts/${user.uid}`)), 6000),
+      withTimeout(get(ref(db, `userPermissions/${user.uid}`)), 6000)
     ]);
     if (seq !== authEventSeq) return;
 
+    const accTimedOut = accRes.status === 'rejected' && accRes.reason?.message === 'RTDB_TIMEOUT';
     const accVal = accRes.status === 'fulfilled' ? accRes.value.val() : null;
     const permVal = permRes.status === 'fulfilled' ? permRes.value.val() : null;
     const isLegacy = LEGACY_ADMIN_UIDS.includes(user.uid);
@@ -553,7 +562,6 @@ onAuthStateChanged(auth, async (user) => {
 
     if (!isKnownAccount) {
       stopAdminIdleMonitor();
-      clearAdminActivity();
       unsubscribeAdminHistory();
       unsubscribeAdminPics();
       state.user = null;
@@ -568,6 +576,14 @@ onAuthStateChanged(auth, async (user) => {
       guardAndResolveRoute({ silentRedirect: true });
       updateAuthUI();
       renderAll();
+
+      if (accTimedOut) {
+        showGlobalAlert('<strong>Koneksi ke server lambat saat memverifikasi akun.</strong> Periksa jaringan Anda lalu muat ulang halaman.');
+        showToast('Koneksi lambat saat memverifikasi akun. Silakan muat ulang halaman.', 'warning');
+        return;
+      }
+
+      clearAdminActivity();
       try {
         await signOut(auth);
       } catch (err) {
@@ -1285,6 +1301,14 @@ function scheduleRender() {
   }
 }
 
+let loadingWatchdogTimer = setTimeout(() => {
+  const loadingEl = document.getElementById('view-loading');
+  const slowHint = document.getElementById('loading-slow-hint');
+  if (loadingEl && !loadingEl.classList.contains('d-none') && slowHint) {
+    slowHint.classList.remove('d-none');
+  }
+}, 8000);
+
 function renderAll() {
   if (renderRafId !== null && typeof cancelAnimationFrame === 'function') {
     cancelAnimationFrame(renderRafId);
@@ -1293,6 +1317,10 @@ function renderAll() {
   // Gate rendering until BOTH Firebase Auth status and initial room data are resolved
   if (!state.loaded || !state.authResolved) return;
 
+  if (loadingWatchdogTimer !== null) {
+    clearTimeout(loadingWatchdogTimer);
+    loadingWatchdogTimer = null;
+  }
   document.getElementById('view-loading').classList.add('d-none');
 
   // Re-verify active route against live auth & data state before touching DOM
@@ -1465,6 +1493,10 @@ document.getElementById('nav-jadwal-mobile').addEventListener('click', () => nav
 document.getElementById('nav-pic-data-mobile').addEventListener('click', () => navigateTo('pic-data'));
 document.getElementById('btn-back-monitor').addEventListener('click', () => navigateTo('monitor'));
 document.getElementById('btn-close-alert').addEventListener('click', hideGlobalAlert);
+const retryLoadBtn = document.getElementById('btn-loading-retry');
+if (retryLoadBtn) {
+  retryLoadBtn.addEventListener('click', () => window.location.reload());
+}
 document.getElementById('btn-master-accounts').addEventListener('click', () => {
   if (isMasterUser()) navigateTo('accounts');
 });

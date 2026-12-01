@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rundown-live-shell-v26';
+const CACHE_NAME = 'rundown-live-shell-v27';
 const APP_SHELL = [
   './',
   './index.html',
@@ -25,6 +25,8 @@ const APP_SHELL = [
   './umn-twin-towers.webp'
 ];
 
+const NETWORK_TIMEOUT_MS = 5000;
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
@@ -45,6 +47,16 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+function fetchWithTimeout(req, timeoutMs) {
+  if (typeof AbortController === 'undefined') {
+    return fetch(req, { cache: 'no-cache' });
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  return fetch(req, { cache: 'no-cache', signal: controller.signal })
+    .finally(() => clearTimeout(timer));
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
 
@@ -57,10 +69,12 @@ self.addEventListener('fetch', (event) => {
   // so real-time live rundown sync is 100% untouched.
   if (url.origin !== self.location.origin) return;
 
-  // Network-first for same-origin app shell: always gets newest deploy when online,
-  // falls back to cache only if offline.
+  const isNavigate = req.mode === 'navigate' || (req.headers.get('accept') || '').includes('text/html');
+
+  // Network-first with revalidation (cache: 'no-cache') & 5s timeout so HTML + all 13 ES modules
+  // stay in sync after deploys and stalled mobile networks fall back cleanly to cache.
   event.respondWith(
-    fetch(req)
+    fetchWithTimeout(req, NETWORK_TIMEOUT_MS)
       .then((networkResp) => {
         if (networkResp && networkResp.status === 200 && networkResp.type === 'basic') {
           const clone = networkResp.clone();
@@ -68,6 +82,15 @@ self.addEventListener('fetch', (event) => {
         }
         return networkResp;
       })
-      .catch(() => caches.match(req).then((cached) => cached || caches.match('./index.html')))
+      .catch(async () => {
+        const cached = await caches.match(req, { ignoreSearch: true });
+        if (cached) return cached;
+        // NEVER return index.html for .js/.css/image requests (avoids ES module MIME type errors)
+        if (isNavigate) {
+          const fallbackHtml = await caches.match('./index.html');
+          if (fallbackHtml) return fallbackHtml;
+        }
+        return new Response('Offline', { status: 503, statusText: 'Service Unavailable' });
+      })
   );
 });
