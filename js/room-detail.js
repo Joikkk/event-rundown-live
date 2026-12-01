@@ -2,6 +2,9 @@ import {
   navigateTo
 } from './main.js';
 import {
+  hasPermission
+} from './permissions.js';
+import {
   state
 } from './state.js';
 import {
@@ -19,7 +22,7 @@ import {
   renderDelayBadge,
   renderDualStatusBadges,
   renderFixedTimeBadge,
-  requireAdmin,
+  requirePermission,
   serverNow,
   todayISO
 } from './utils.js';
@@ -94,7 +97,7 @@ function renderRoomDetail(activeRooms) {
 
   // Big Admin Action Control
   let adminCueControlHtml = '';
-  if (state.isAdmin) {
+  if (hasPermission('roomsWrite')) {
     if (stats.totalItems === 0) {
       adminCueControlHtml = `
         <div class="rounded-xl border border-dashed border-line-strong bg-canvas/60 p-4 text-center">
@@ -381,7 +384,8 @@ function renderRoomDetail(activeRooms) {
            </div>`
         : `<span class="font-mono text-xs font-bold text-slate-400">${idx + 1}</span>`;
 
-    const canEditActual = state.isAdmin && (isActive || isCompleted);
+    const canWriteRooms = hasPermission('roomsWrite');
+    const canEditActual = canWriteRooms && (isActive || isCompleted);
     const actualEndDisplay = item.actualEndTime ? escapeHtml(item.actualEndTime.slice(0, 5)) : '';
     const actualCell = (isActive || isCompleted) && item.actualStartTime
       ? `<div class="space-y-1.5">
@@ -396,7 +400,7 @@ function renderRoomDetail(activeRooms) {
          </div>`
       : `<span class="font-mono text-xs text-slate-500">&mdash;</span>`;
 
-    const adminActionsCell = state.isAdmin
+    const adminActionsCell = canWriteRooms
       ? `<td class="py-3.5 pl-2 pr-4 text-right whitespace-nowrap">
            <div class="inline-flex items-center gap-1">
              ${!isActive ? `
@@ -555,7 +559,7 @@ function updateDraftRundownVisibility() {
 }
 
 function openRoomModal(roomId = null) {
-  if (!requireAdmin()) return;
+  if (!requirePermission('roomsWrite', 'Akun Anda tidak memiliki izin untuk mengelola Rooms.')) return;
   const isEdit = Boolean(roomId && state.rooms[roomId]);
   document.getElementById('modal-room-title').textContent = isEdit ? 'Edit Informasi Ruangan' : 'Tambah Ruangan Baru';
   document.getElementById('room-form-id').value = isEdit ? roomId : '';
@@ -606,7 +610,7 @@ function updateItemGapWarningUI() {
 }
 
 function openItemModal(itemId = null, focusActualTime = false) {
-  if (!requireAdmin()) return;
+  if (!requirePermission('roomsWrite', 'Akun Anda tidak memiliki izin untuk mengelola Rooms.')) return;
   const room = state.rooms[state.selectedRoomId];
   if (!room) return;
 

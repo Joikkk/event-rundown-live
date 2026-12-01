@@ -14,6 +14,10 @@ import {
   scheduleRender
 } from './main.js';
 import {
+  hasPermission,
+  logAccountActivity
+} from './permissions.js';
+import {
   state
 } from './state.js';
 import {
@@ -29,7 +33,7 @@ import {
   openConfirm,
   renderDualStatusBadges,
   renderFixedTimeBadge,
-  requireAdmin,
+  requirePermission,
   showToast
 } from './utils.js';
 
@@ -56,7 +60,7 @@ function subscribeAdminHistory(limitCount = state.historyLimit || 50) {
     } catch (_) {}
     state.historyUnsub = null;
   }
-  if (!state.isAdmin) return;
+  if (!hasPermission('historyRead')) return;
   state.historyLimit = limitCount;
   state.historySubscribed = true;
   state.historyLoading = true;
@@ -90,14 +94,14 @@ function subscribeAdminHistory(limitCount = state.historyLimit || 50) {
 }
 
 function ensureHistorySubscribed() {
-  if (!state.isAdmin) return;
+  if (!hasPermission('historyRead')) return;
   if (!state.historySubscribed) {
     subscribeAdminHistory(state.historyLimit || 50);
   }
 }
 
 function loadMoreHistory() {
-  if (!state.isAdmin || state.historyLoading) return;
+  if (!hasPermission('historyRead') || state.historyLoading) return;
   const nextLimit = (state.historyLimit || 50) + 50;
   subscribeAdminHistory(nextLimit);
   renderHistoryView(getHistoryRoomList());
@@ -341,7 +345,7 @@ function renderHistoryDetailModal(roomId) {
   `;
 
   const adminActions = document.getElementById('history-modal-admin-actions');
-  if (state.isAdmin) {
+  if (hasPermission('historyWrite')) {
     adminActions.innerHTML = `
       <button type="button" data-action="restore-room" data-room-id="${escapeHtml(roomId)}" class="px-3.5 py-2 rounded-lg bg-surface hover:bg-elevated border border-line-strong text-xs font-semibold text-slate-200 transition-colors">
         Aktifkan Kembali
@@ -358,7 +362,7 @@ function renderHistoryDetailModal(roomId) {
 
 // Restore room from History back to Active
 async function restoreHistoryRoom(roomId) {
-  if (!requireAdmin()) return;
+  if (!requirePermission('historyWrite', 'Akun Anda tidak memiliki izin untuk mengelola History.')) return;
   const histRoom = findHistoryRoomById(roomId);
   if (!histRoom) return;
   try {
@@ -380,6 +384,12 @@ async function restoreHistoryRoom(roomId) {
         [`rooms/${roomId}/completedAt`]: null
       });
     }
+    logAccountActivity({
+      action: 'history_restore',
+      category: 'rundown',
+      detail: `Mengembalikan ruangan "${histRoom.name}" dari History ke Monitor`,
+      target: roomId
+    });
     closeModal('modal-history-detail');
     showToast('Ruangan dipulihkan ke Rundown Monitor.', 'success');
     navigateTo('room', roomId);
@@ -391,7 +401,7 @@ async function restoreHistoryRoom(roomId) {
 
 // Permanently delete room from History
 function confirmPurgeHistoryRoom(roomId) {
-  if (!requireAdmin()) return;
+  if (!requirePermission('historyWrite', 'Akun Anda tidak memiliki izin untuk menghapus History.')) return;
   const room = findHistoryRoomById(roomId);
   if (!room) return;
   openConfirm({
@@ -403,6 +413,12 @@ function confirmPurgeHistoryRoom(roomId) {
       try {
         const targetPath = room._historySource === 'history' ? `history/${roomId}` : `rooms/${roomId}`;
         await remove(ref(db, targetPath));
+        logAccountActivity({
+          action: 'history_delete',
+          category: 'rundown',
+          detail: `Menghapus permanen arsip History "${room.name}"`,
+          target: roomId
+        });
         closeModal('modal-history-detail');
         showToast('Riwayat ruangan dihapus permanen.', 'info');
       } catch (err) {
@@ -416,7 +432,7 @@ function confirmPurgeHistoryRoom(roomId) {
 
 // Export History Room to CSV (Admin Only)
 function exportHistoryCSV(roomId) {
-  if (!requireAdmin()) return;
+  if (!requirePermission('historyRead', 'Akun Anda tidak memiliki izin untuk export History.')) return;
   const room = findHistoryRoomById(roomId);
   if (!room) return;
   const items = getSortedItems(room);

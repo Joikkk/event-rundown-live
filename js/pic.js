@@ -16,6 +16,10 @@ import {
   unmountProtectedView
 } from './main.js';
 import {
+  hasPermission,
+  logAccountActivity
+} from './permissions.js';
+import {
   state
 } from './state.js';
 import {
@@ -27,7 +31,7 @@ import {
   openConfirm,
   openModal,
   pad2,
-  requireAdmin,
+  requirePermission,
   sanitizePhotoDataUrlForWrite,
   showToast,
   todayISO
@@ -63,42 +67,46 @@ function subscribeAdminPics() {
   unsubscribeAdminPics();
   if (!state.isAdmin) return;
 
-  state.picsUnsub = onValue(
-    ref(db, 'pics'),
-    (snapshot) => {
-      state.picAccessError = false;
-      state.pics = snapshot.val() || {};
-      scheduleRender();
-    },
-    (error) => {
-      if (error && error.code === 'PERMISSION_DENIED') {
-        state.picAccessError = true;
+  if (hasPermission('picsRead')) {
+    state.picsUnsub = onValue(
+      ref(db, 'pics'),
+      (snapshot) => {
+        state.picAccessError = false;
+        state.pics = snapshot.val() || {};
+        scheduleRender();
+      },
+      (error) => {
+        if (error && error.code === 'PERMISSION_DENIED') {
+          state.picAccessError = true;
+        }
+        state.pics = {};
+        scheduleRender();
       }
-      state.pics = {};
-      scheduleRender();
-    }
-  );
+    );
+  }
 
-  state.picSchedulesUnsub = onValue(
-    ref(db, 'picSchedules'),
-    (snapshot) => {
-      state.picSchedules = snapshot.val() || {};
-      scheduleRender();
-    },
-    (error) => {
-      if (error && error.code === 'PERMISSION_DENIED') {
-        state.picAccessError = true;
+  if (hasPermission('picSchedulesRead')) {
+    state.picSchedulesUnsub = onValue(
+      ref(db, 'picSchedules'),
+      (snapshot) => {
+        state.picSchedules = snapshot.val() || {};
+        scheduleRender();
+      },
+      (error) => {
+        if (error && error.code === 'PERMISSION_DENIED') {
+          state.picAccessError = true;
+        }
+        state.picSchedules = {};
+        scheduleRender();
       }
-      state.picSchedules = {};
-      scheduleRender();
-    }
-  );
+    );
+  }
 }
 
 const picProfileInFlight = new Map();
 
 async function loadPicProfileOnDemand(picId, forceRefresh = false) {
-  if (!state.isAdmin || !picId) return null;
+  if (!hasPermission('picProfilesRead') || !picId) return null;
   if (!forceRefresh && state.picProfilesCache[picId]) {
     return state.picProfilesCache[picId];
   }
@@ -127,7 +135,7 @@ async function loadPicProfileOnDemand(picId, forceRefresh = false) {
 // Lazily fetch /picProfiles once when Admin opens Daftar PIC (#pic-data),
 // keeping Cek Jadwal PIC (#jadwal) lightweight without profile images.
 async function ensurePicListProfilesLoaded(forceRefresh = false) {
-  if (!state.isAdmin) return;
+  if (!hasPermission('picProfilesRead')) return;
   if (!forceRefresh && (state.picProfilesAllLoaded || state.picProfilesLoading)) return;
   state.picProfilesLoading = true;
   try {
@@ -1452,7 +1460,7 @@ function normalizePicPhoneForStorage(raw) {
 }
 
 async function openPicFormModal(picId = null) {
-  if (!requireAdmin()) return;
+  if (!requirePermission('picsWrite', 'Akun Anda tidak memiliki izin untuk mengelola Data PIC.')) return;
 
   const isEdit = Boolean(picId && state.pics[picId]);
   let profile = {};
@@ -1745,7 +1753,7 @@ function renderPicFormModal() {
 }
 
 async function savePicForm() {
-  if (!requireAdmin() || !state.picEditDraft) return;
+  if (!requirePermission('picsWrite', 'Akun Anda tidak memiliki izin untuk menyimpan Data PIC.') || !state.picEditDraft) return;
   syncPicDraftFromDom();
 
   const draft = state.picEditDraft;
@@ -1841,10 +1849,14 @@ async function savePicForm() {
       active: true,
       createdAt: existingCreatedAt,
       updatedAt: nowTs
-    },
-    [`picSchedules/${picId}`]: cleanSchedule,
-    [`picProfiles/${picId}`]: profilePayload
+    }
   };
+  if (hasPermission('picSchedulesWrite')) {
+    atomicUpdates[`picSchedules/${picId}`] = cleanSchedule;
+  }
+  if (hasPermission('picProfilesWrite')) {
+    atomicUpdates[`picProfiles/${picId}`] = profilePayload;
+  }
 
   if (saveBtn) {
     saveBtn.disabled = true;
@@ -1853,7 +1865,15 @@ async function savePicForm() {
 
   try {
     await update(ref(db), atomicUpdates);
-    state.picProfilesCache[picId] = profilePayload;
+    if (hasPermission('picProfilesWrite')) {
+      state.picProfilesCache[picId] = profilePayload;
+    }
+    logAccountActivity({
+      action: isEdit ? 'pic_edit' : 'pic_create',
+      category: 'pic',
+      detail: isEdit ? `Memperbarui data PIC "${name}"` : `Menambahkan PIC baru "${name}"`,
+      target: picId
+    });
     state.picEditDraft = null;
     closeModal('modal-pic-form');
     showToast(isEdit ? `Data PIC "${name}" berhasil diperbarui.` : `PIC "${name}" berhasil ditambahkan.`, 'success');
@@ -1873,7 +1893,7 @@ async function savePicForm() {
 }
 
 function confirmDeletePic(picId) {
-  if (!requireAdmin()) return;
+  if (!requirePermission('picsWrite', 'Akun Anda tidak memiliki izin untuk menghapus Data PIC.')) return;
   const pic = state.pics[picId];
   if (!pic) return;
 
@@ -1885,12 +1905,17 @@ function confirmDeletePic(picId) {
     danger: true,
     onConfirm: async () => {
       try {
-        await update(ref(db), {
-          [`pics/${picId}`]: null,
-          [`picSchedules/${picId}`]: null,
-          [`picProfiles/${picId}`]: null
-        });
+        const delUpdates = { [`pics/${picId}`]: null };
+        if (hasPermission('picSchedulesWrite')) delUpdates[`picSchedules/${picId}`] = null;
+        if (hasPermission('picProfilesWrite')) delUpdates[`picProfiles/${picId}`] = null;
+        await update(ref(db), delUpdates);
         delete state.picProfilesCache[picId];
+        logAccountActivity({
+          action: 'pic_delete',
+          category: 'pic',
+          detail: `Menghapus data PIC "${pic.name}"`,
+          target: picId
+        });
         showToast(`Data PIC "${pic.name}" berhasil dihapus.`, 'info');
         navigateTo('pic-data');
       } catch (err) {

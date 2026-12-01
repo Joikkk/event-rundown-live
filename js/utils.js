@@ -1,6 +1,9 @@
 import {
   state
 } from './state.js';
+import {
+  hasPermission
+} from './permissions.js';
 
 // ==================== 3. UTILITY FUNCTIONS ====================
 function escapeHtml(str) {
@@ -572,10 +575,19 @@ function requireAdmin() {
   return true;
 }
 
+function requirePermission(permKey, message = 'Akun Anda tidak memiliki izin untuk melakukan tindakan ini.') {
+  if (!requireAdmin()) return false;
+  if (!hasPermission(permKey)) {
+    showToast(message, 'error');
+    return false;
+  }
+  return true;
+}
+
 function handleWriteError(err, fallbackMsg) {
   console.error(err);
   if (err && err.code === 'PERMISSION_DENIED') {
-    showToast('Izin ditolak oleh server. Pastikan Anda login dengan akun Admin yang sah.', 'error');
+    showToast('Izin ditolak oleh server. Pastikan akun Anda aktif dan memiliki hak akses yang sesuai.', 'error');
   } else {
     showToast(fallbackMsg || err.message || 'Terjadi kesalahan saat menyimpan.', 'error');
   }
@@ -650,6 +662,7 @@ export {
   renderDualStatusBadges,
   renderFixedTimeBadge,
   requireAdmin,
+  requirePermission,
   sanitizeDurationMinutes,
   sanitizePhotoDataUrlForWrite,
   serverNow,

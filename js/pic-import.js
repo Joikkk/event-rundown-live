@@ -8,6 +8,10 @@ import {
   renderAll
 } from './main.js';
 import {
+  hasPermission,
+  logAccountActivity
+} from './permissions.js';
+import {
   PIC_DAYS,
   ensurePicListProfilesLoaded,
   getPicMajorFullName,
@@ -27,7 +31,7 @@ import {
   getSafePhotoDataUrl,
   handleWriteError,
   openModal,
-  requireAdmin,
+  requirePermission,
   showToast
 } from './utils.js';
 
@@ -288,7 +292,7 @@ async function handlePicBulkFile(file) {
 }
 
 function openPicBulkModal() {
-  if (!requireAdmin()) return;
+  if (!requirePermission('picsWrite', 'Akun Anda tidak memiliki izin untuk Import Bulk PIC.')) return;
   state.picBulkRows = [];
   state.picBulkSourceName = '';
   state.picBulkDuplicateMode = 'update';
@@ -512,7 +516,7 @@ function renderPicBulkModal() {
 }
 
 async function savePicBulkImport() {
-  if (!requireAdmin()) return;
+  if (!requirePermission('picsWrite', 'Akun Anda tidak memiliki izin untuk menyimpan Import Bulk PIC.')) return;
   const validRows = (state.picBulkRows || []).filter((r) => r.errors.length === 0);
   const rowsToImport = state.picBulkDuplicateMode === 'skip'
     ? validRows.filter((r) => !r.existingPicId)
@@ -531,7 +535,7 @@ async function savePicBulkImport() {
 
   try {
     // Ensure existing profiles are loaded so updating existing PICs NEVER wipes their uploaded profile photo
-    if (rowsToImport.some((r) => r.existingPicId)) {
+    if (rowsToImport.some((r) => r.existingPicId) && hasPermission('picProfilesRead')) {
       await ensurePicListProfilesLoaded();
     }
 
@@ -540,6 +544,8 @@ async function savePicBulkImport() {
     const cacheUpdates = {};
     let newCount = 0;
     let updatedCount = 0;
+    const canWriteSchedules = hasPermission('picSchedulesWrite');
+    const canWriteProfiles = hasPermission('picProfilesWrite');
 
     // Deduplicate within the same import batch by lowercase name (later row wins)
     const batchNameToId = new Map();
@@ -579,14 +585,25 @@ async function savePicBulkImport() {
         createdAt,
         updatedAt: nowTs
       };
-      atomicUpdates[`picSchedules/${picId}`] = row.schedule;
-      atomicUpdates[`picProfiles/${picId}`] = profilePayload;
-      cacheUpdates[picId] = profilePayload;
+      if (canWriteSchedules) {
+        atomicUpdates[`picSchedules/${picId}`] = row.schedule;
+      }
+      if (canWriteProfiles) {
+        atomicUpdates[`picProfiles/${picId}`] = profilePayload;
+        cacheUpdates[picId] = profilePayload;
+      }
     });
 
     await update(ref(db), atomicUpdates);
     Object.entries(cacheUpdates).forEach(([pid, prof]) => {
       state.picProfilesCache[pid] = prof;
+    });
+
+    logAccountActivity({
+      action: 'pic_bulk_import',
+      category: 'pic',
+      detail: `Import Bulk PIC: ${newCount} baru, ${updatedCount} diperbarui`,
+      target: state.picBulkSourceName || 'bulk'
     });
 
     closePicBulkModal();

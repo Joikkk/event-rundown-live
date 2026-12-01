@@ -11,6 +11,11 @@ import {
   navigateTo
 } from './main.js';
 import {
+  getActorLabel,
+  hasPermission,
+  logAccountActivity
+} from './permissions.js';
+import {
   renderRoomDetail
 } from './room-detail.js';
 import {
@@ -34,7 +39,7 @@ import {
   openConfirm,
   parsePlannedTimestamp,
   renderDelayBadge,
-  requireAdmin,
+  requirePermission,
   serverNow,
   showToast
 } from './utils.js';
@@ -52,10 +57,14 @@ function renderWorkspaceView(shouldRender) {
   }
 
   wsEl.classList.remove('d-none');
+  const canJadwal = hasPermission('picSchedulesRead');
+  const canAbsensi = hasPermission('picAttendanceRead');
+  const canPics = hasPermission('picsRead');
+  const permSig = `${canJadwal ? 1 : 0}${canAbsensi ? 1 : 0}${canPics ? 1 : 0}`;
   const totalPics = Object.keys(state.pics || {}).length;
   const picCountEl = document.getElementById('ws-pic-count-pill');
-  if (wsEl.dataset.mounted === 'true' && wsEl.children.length > 0 && picCountEl) {
-    picCountEl.textContent = `${totalPics} PIC`;
+  if (wsEl.dataset.mounted === 'true' && wsEl.dataset.permSig === permSig && wsEl.children.length > 0) {
+    if (picCountEl) picCountEl.textContent = `${totalPics} PIC`;
     return;
   }
 
@@ -103,6 +112,7 @@ function renderWorkspaceView(shouldRender) {
               </svg>
             </button>
 
+            ${canJadwal ? `
             <!-- Card 2: Jadwal PIC (Dalam Pengembangan — Clickable for Trial & Testing) -->
             <button type="button" data-action="workspace-open-jadwal" class="w-full text-left group bg-surface hover:bg-elevated/80 border border-line hover:border-orange-500/55 rounded-2xl p-5 flex items-center justify-between gap-4 transition-all duration-200 shadow-sm hover:shadow-[0_10px_30px_rgba(251,146,60,0.08)]">
               <div class="flex items-center gap-4 min-w-0">
@@ -126,8 +136,9 @@ function renderWorkspaceView(shouldRender) {
               <svg class="w-5 h-5 text-brand shrink-0 group-hover:translate-x-1 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="9 18 15 12 9 6"></polyline>
               </svg>
-            </button>
+            </button>` : ''}
 
+            ${canAbsensi ? `
             <!-- Card 3: Absensi PIC (Soon — Next Project) -->
             <button type="button" data-action="open-coming-soon" data-feature="absensi" class="w-full text-left group bg-surface hover:bg-elevated/70 border border-line hover:border-emerald-500/45 rounded-2xl p-5 flex items-center justify-between gap-4 transition-all duration-200">
               <div class="flex items-center gap-4 min-w-0">
@@ -149,8 +160,9 @@ function renderWorkspaceView(shouldRender) {
               <svg class="w-5 h-5 text-brand/75 group-hover:text-brand shrink-0 group-hover:translate-x-1 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="9 18 15 12 9 6"></polyline>
               </svg>
-            </button>
+            </button>` : ''}
 
+            ${canPics ? `
             <!-- Bottom Centralized Master Data Access: Data PIC -->
             <div class="pt-2">
               <button type="button" data-action="workspace-open-pic-data" class="w-full text-left group bg-canvas/90 hover:bg-surface border border-line hover:border-brand/50 rounded-xl px-4 py-3.5 flex items-center justify-between gap-3 transition-all">
@@ -175,7 +187,7 @@ function renderWorkspaceView(shouldRender) {
                   </svg>
                 </div>
               </button>
-            </div>
+            </div>` : ''}
           </div>
         </div>
 
@@ -248,6 +260,7 @@ function renderWorkspaceView(shouldRender) {
     </div>
   `;
   wsEl.dataset.mounted = 'true';
+  wsEl.dataset.permSig = permSig;
 }
 
 // ---------- 7.0B. MOBILE BOTTOM NAVIGATION BAR (ADMIN + MOBILE/APK ONLY, DYNAMIC DOM) ----------
@@ -469,7 +482,8 @@ function renderMasterMonitor(activeRooms, historyRooms) {
         : '';
 
     // Quick Admin Cue Button on Master Monitor card
-    const quickCueBtn = state.isAdmin && stats.totalItems > 0
+    const canWriteRooms = hasPermission('roomsWrite');
+    const quickCueBtn = canWriteRooms && stats.totalItems > 0
       ? isLastCue
         ? `<button type="button" data-action="finish-room" data-room-id="${escapeHtml(room.id)}" class="px-3.5 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold uppercase tracking-wide transition-colors shrink-0">
              Selesai &rarr; History
@@ -496,7 +510,7 @@ function renderMasterMonitor(activeRooms, historyRooms) {
             </div>
             <div class="flex items-center gap-2 shrink-0">
               <span class="font-mono text-xs font-semibold text-slate-400">${stats.completedCount}/${stats.totalItems}</span>
-              ${state.isAdmin && room.showState !== 'live' ? `
+              ${canWriteRooms && room.showState !== 'live' ? `
                 <button type="button" data-action="delete-room" data-room-id="${escapeHtml(room.id)}" class="p-1.5 rounded-lg bg-elevated hover:bg-red-950 hover:border-red-700 hover:text-red-300 text-slate-400 border border-line transition-colors" title="Hapus Event / Ruangan">
                   <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <polyline points="3 6 5 6 21 6"></polyline>
@@ -643,7 +657,7 @@ function scheduleAutoStartCheck() {
     clearTimeout(autoStartTimeoutId);
     autoStartTimeoutId = null;
   }
-  if (!state.isAdmin || !state.loaded) return;
+  if (!hasPermission('roomsWrite') || !state.loaded) return;
 
   const nowMs = serverNow();
   const activeRooms = getActiveRoomList();
@@ -687,7 +701,7 @@ function scheduleAutoStartCheck() {
 }
 
 function checkAutoStartRooms(nowMs = serverNow()) {
-  if (!state.isAdmin || !state.loaded) return;
+  if (!hasPermission('roomsWrite') || !state.loaded) return;
   const activeRooms = getActiveRoomList();
   for (const room of activeRooms) {
     if (!room.autoStart || room.showState === 'live') continue;
@@ -743,7 +757,7 @@ function startLiveTimerEngine() {
 }
 
 async function toggleAutoStart(roomId) {
-  if (!requireAdmin()) return;
+  if (!requirePermission('roomsWrite', 'Akun Anda tidak memiliki izin untuk mengelola Rooms.')) return;
   const room = state.rooms[roomId];
   if (!room || room.showState === 'live') return;
   const items = getSortedItems(room);
@@ -755,7 +769,7 @@ async function toggleAutoStart(roomId) {
   try {
     await update(ref(db, `rooms/${roomId}`), {
       autoStart: nextVal,
-      updatedBy: state.user?.email || 'admin',
+      updatedBy: getActorLabel(),
       updatedAt: serverNow()
     });
     if (nextVal) {
@@ -785,7 +799,7 @@ async function toggleAutoStart(roomId) {
 
 // Trigger NEXT CUE (or START SHOW if standby) — transactional to prevent multi-admin / multi-device race
 async function triggerNextCue(roomId, options = {}) {
-  if (!requireAdmin()) return;
+  if (!requirePermission('roomsWrite', 'Akun Anda tidak memiliki izin untuk mengelola Rooms.')) return;
   const room = state.rooms[roomId];
   if (!room) return;
 
@@ -804,7 +818,7 @@ async function triggerNextCue(roomId, options = {}) {
   const expectedCueSeq = Number(room.cueSeq || 0);
   const expectedActiveId = room.activeItemId || null;
   const expectedShowState = room.showState || 'standby';
-  const actorEmail = state.user?.email || 'admin';
+  const actorEmail = getActorLabel();
   const logKey = push(ref(db, `rooms/${roomId}/delayLog`)).key;
 
   let abortReason = null;
@@ -989,6 +1003,12 @@ async function triggerNextCue(roomId, options = {}) {
         const prefix = mode === 'autostart' ? 'Auto Start' : 'Show dimulai';
         showToast(`${prefix}: ${title} (${statusTxt})`, delayMin > 0 ? 'error' : 'success');
       }
+      logAccountActivity({
+        action: mode === 'next' ? 'cue_next' : 'show_start',
+        category: 'rundown',
+        detail: `${mode === 'next' ? 'Next Cue' : (mode === 'autostart' ? 'Auto Start' : 'Mulai Show')} di "${room.name}" → ${title} (${statusTxt})`,
+        target: roomId
+      });
     }
   } catch (err) {
     handleWriteError(err, options.isAutoStart ? 'Gagal Auto Start.' : 'Gagal memindahkan ke cue berikutnya.');
@@ -997,7 +1017,7 @@ async function triggerNextCue(roomId, options = {}) {
 
 // Trigger PREV CUE (Undo accidental next cue) — transactional concurrency guard
 async function triggerPrevCue(roomId) {
-  if (!requireAdmin()) return;
+  if (!requirePermission('roomsWrite', 'Akun Anda tidak memiliki izin untuk mengelola Rooms.')) return;
   const room = state.rooms[roomId];
   if (!room) return;
   const items = getSortedItems(room);
@@ -1006,7 +1026,7 @@ async function triggerPrevCue(roomId) {
 
   const expectedCueSeq = Number(room.cueSeq || 0);
   const expectedActiveId = room.activeItemId || null;
-  const actorEmail = state.user?.email || 'admin';
+  const actorEmail = getActorLabel();
   let abortReason = null;
   let prevMeta = null;
 
@@ -1071,7 +1091,7 @@ async function triggerPrevCue(roomId) {
 
 // Jump directly to any specific Cue — transactional concurrency guard
 async function jumpToCue(roomId, itemId) {
-  if (!requireAdmin()) return;
+  if (!requirePermission('roomsWrite', 'Akun Anda tidak memiliki izin untuk mengelola Rooms.')) return;
   const room = state.rooms[roomId];
   if (!room) return;
   const items = getSortedItems(room);
@@ -1081,7 +1101,7 @@ async function jumpToCue(roomId, itemId) {
   const expectedCueSeq = Number(room.cueSeq || 0);
   const expectedActiveId = room.activeItemId || null;
   const expectedShowState = room.showState || 'standby';
-  const actorEmail = state.user?.email || 'admin';
+  const actorEmail = getActorLabel();
   const logKey = push(ref(db, `rooms/${roomId}/delayLog`)).key;
   let abortReason = null;
   let jumpMeta = null;
@@ -1184,11 +1204,11 @@ async function jumpToCue(roomId, itemId) {
 
 // Finish Room -> Transactional completion guard + atomic move to Protected /history
 function confirmFinishRoom(roomId) {
-  if (!requireAdmin()) return;
+  if (!requirePermission('roomsWrite', 'Akun Anda tidak memiliki izin untuk mengelola Rooms.')) return;
   const room = state.rooms[roomId];
   if (!room) return;
   const stats = computeRoomStats(room);
-  const actorEmail = state.user?.email || 'admin';
+  const actorEmail = getActorLabel();
 
   openConfirm({
     title: 'Selesaikan Ruangan & Pindahkan ke History?',
@@ -1250,6 +1270,12 @@ function confirmFinishRoom(roomId) {
           }
         }
 
+        logAccountActivity({
+          action: 'room_finish',
+          category: 'rundown',
+          detail: `Menyelesaikan & mengarsipkan ruangan "${room.name}" ke History`,
+          target: roomId
+        });
         showToast(`"${room.name}" selesai & dipindahkan ke History.`, 'success');
         if (state.view !== 'monitor') {
           navigateTo('monitor');
@@ -1263,10 +1289,10 @@ function confirmFinishRoom(roomId) {
 
 // Reset Show back to Standby
 function confirmResetRoom(roomId) {
-  if (!requireAdmin()) return;
+  if (!requirePermission('roomsWrite', 'Akun Anda tidak memiliki izin untuk mengelola Rooms.')) return;
   const room = state.rooms[roomId];
   if (!room) return;
-  const actorEmail = state.user?.email || 'admin';
+  const actorEmail = getActorLabel();
   openConfirm({
     title: 'Reset Status Show ke Standby?',
     message: `Semua waktu aktual dan status keterlambatan di "${room.name}" akan direset ke posisi awal (Standby). Daftar item rundown tetap tersimpan.`,
@@ -1300,6 +1326,12 @@ function confirmResetRoom(roomId) {
           return currentRoom;
         });
         if (tx.committed) {
+          logAccountActivity({
+            action: 'room_reset',
+            category: 'rundown',
+            detail: `Mereset status show "${room.name}" kembali ke Standby`,
+            target: roomId
+          });
           showToast('Show berhasil direset ke Standby.', 'info');
         }
       } catch (err) {
@@ -1312,7 +1344,7 @@ function confirmResetRoom(roomId) {
 
 // Delete active room / event with confirmation (Admin Only, blocked while LIVE/running)
 function confirmDeleteRoom(roomId) {
-  if (!requireAdmin()) return;
+  if (!requirePermission('roomsWrite', 'Akun Anda tidak memiliki izin untuk mengelola Rooms.')) return;
   const room = state.rooms[roomId];
   if (!room) return;
   if (room.showState === 'live') {
@@ -1333,6 +1365,12 @@ function confirmDeleteRoom(roomId) {
       }
       try {
         await remove(ref(db, `rooms/${roomId}`));
+        logAccountActivity({
+          action: 'room_delete',
+          category: 'rundown',
+          detail: `Menghapus ruangan "${room.name}"`,
+          target: roomId
+        });
         if (state.selectedRoomId === roomId) {
           navigateTo('monitor');
         }
@@ -1399,7 +1437,7 @@ async function executeMoveItem(roomId, items, idx, swapIdx) {
 }
 
 function moveItem(roomId, itemId, direction) {
-  if (!requireAdmin()) return;
+  if (!requirePermission('roomsWrite', 'Akun Anda tidak memiliki izin untuk mengelola Rooms.')) return;
   const room = state.rooms[roomId];
   if (!room) return;
   const items = getSortedItems(room);
@@ -1427,7 +1465,7 @@ function moveItem(roomId, itemId, direction) {
 
 // Delete Rundown Item
 function confirmDeleteItem(roomId, itemId) {
-  if (!requireAdmin()) return;
+  if (!requirePermission('roomsWrite', 'Akun Anda tidak memiliki izin untuk mengelola Rooms.')) return;
   const room = state.rooms[roomId];
   const item = room?.items?.[itemId];
   if (!item) return;

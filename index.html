@@ -88,7 +88,16 @@
       <!-- Right: Mode Status, Sync Status, Live Wall Clock, Auth -->
       <div class="flex items-center gap-1.5 sm:gap-3 shrink-0">
 
-        <!-- Mode Status Pill (Viewer / Admin) -->
+        <!-- Master-Only Account Management Button (directly left of Mode Master pill) -->
+        <button id="btn-master-accounts" type="button" class="master-only d-none flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-300 text-[11px] sm:text-xs font-bold transition-colors whitespace-nowrap" title="Account Management (Mode Master)">
+          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+          </svg>
+          <span class="hidden md:inline">Account Management</span>
+          <span class="md:hidden">Accounts</span>
+        </button>
+
+        <!-- Mode Status Pill (Viewer / Admin / Master) -->
         <div id="header-mode-pill" class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-elevated border border-line text-[11px] font-bold tracking-wide uppercase text-slate-300" title="Mode Akses Saat Ini">
           <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
           <span>Mode Viewer</span>
@@ -366,6 +375,9 @@
 
     <!-- ==================== VIEW 6: DETAIL / EDIT PIC (ADMIN ONLY, DYNAMIC MOUNT) ==================== -->
     <section id="view-pic-detail" class="d-none space-y-6"></section>
+
+    <!-- ==================== VIEW 7: ACCOUNT MANAGEMENT (MASTER ONLY, DYNAMIC MOUNT) ==================== -->
+    <section id="view-accounts" class="d-none space-y-6"></section>
 
   </main>
 
@@ -844,6 +856,9 @@
   <div id="modal-pic-bulk" class="d-none fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-4">
     <div id="pic-bulk-mount" class="bg-surface border border-line-strong rounded-2xl max-w-5xl w-full max-h-[92vh] shadow-2xl flex flex-col overflow-hidden"></div>
   </div>
+
+  <!-- Modal 5F: Add Account (Master Only, Dynamic Mount) -->
+  <div id="modal-add-account-root"></div>
 
   <!-- Modal 6: Confirm Action -->
   <div id="modal-confirm" class="d-none fixed inset-0 z-[70] modal-backdrop flex items-center justify-center p-4">

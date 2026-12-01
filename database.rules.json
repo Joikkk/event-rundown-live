@@ -2,7 +2,7 @@
   "rules": {
     "rooms": {
       ".read": true,
-      ".write": "auth != null && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')",
+      ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('roomsWrite').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))",
       ".indexOn": ["status", "completedAt", "date"],
       "$roomId": {
         ".validate": "newData.hasChildren(['name'])",
@@ -64,8 +64,8 @@
       }
     },
     "history": {
-      ".read": "auth != null && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')",
-      ".write": "auth != null && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')",
+      ".read": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('historyRead').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))",
+      ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('historyWrite').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))",
       ".indexOn": ["completedAt", "date"],
       "$roomId": {
         ".validate": "newData.hasChildren(['name'])",
@@ -78,15 +78,15 @@
       }
     },
     "adminSecrets": {
-      ".read": "auth != null && auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2'",
-      ".write": "auth != null && auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2'",
+      ".read": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('adminSecretsRead').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2'))))",
+      ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('adminSecretsWrite').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2'))))",
       "geminiApiKey": {
         ".validate": "newData.isString() && newData.val().length <= 256"
       }
     },
     "pics": {
-      ".read": "auth != null && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')",
-      ".write": "auth != null && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')",
+      ".read": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('picsRead').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))",
+      ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('picsWrite').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))",
       ".indexOn": ["name", "major", "createdAt"],
       "$picId": {
         ".validate": "newData.hasChildren(['name'])",
@@ -102,12 +102,12 @@
       }
     },
     "picSchedules": {
-      ".read": "auth != null && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')",
-      ".write": "auth != null && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')"
+      ".read": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('picSchedulesRead').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))",
+      ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('picSchedulesWrite').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))"
     },
     "picProfiles": {
-      ".read": "auth != null && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')",
-      ".write": "auth != null && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')",
+      ".read": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('picProfilesRead').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))",
+      ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('picProfilesWrite').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))",
       "$picId": {
         "major": {
           ".validate": "newData.isString() && newData.val().matches(/^(|IF|SI|TF|TE|TK|AI|SC|JR|MAN|AKUN|DKV|FILM|ARSI|HTL)$/)"
@@ -136,8 +136,60 @@
       }
     },
     "picAttendance": {
-      ".read": "auth != null && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')",
-      ".write": "auth != null && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')"
+      ".read": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('picAttendanceRead').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))",
+      ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('picAttendanceWrite').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))"
+    },
+    "userAccounts": {
+      ".read": "auth != null && auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63'",
+      "$uid": {
+        ".read": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || auth.uid === $uid)",
+        ".write": "auth != null && auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' && $uid !== 'olj9CQX47IePTMfp2AQFzAbo3v63'",
+        ".validate": "newData.hasChildren(['email', 'status'])",
+        "email": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 160"
+        },
+        "label": {
+          ".validate": "newData.isString() && newData.val().length <= 40"
+        },
+        "status": {
+          ".validate": "newData.isString() && (newData.val() === 'active' || newData.val() === 'deactive')"
+        },
+        "createdAt": {
+          ".validate": "newData.isNumber()"
+        },
+        "updatedAt": {
+          ".validate": "newData.isNumber()"
+        }
+      }
+    },
+    "userPermissions": {
+      ".read": "auth != null && auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63'",
+      "$uid": {
+        ".read": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || auth.uid === $uid)",
+        ".write": "auth != null && auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' && $uid !== 'olj9CQX47IePTMfp2AQFzAbo3v63'",
+        "roomsRead": { ".validate": "newData.isBoolean()" },
+        "roomsWrite": { ".validate": "newData.isBoolean()" },
+        "historyRead": { ".validate": "newData.isBoolean()" },
+        "historyWrite": { ".validate": "newData.isBoolean()" },
+        "adminSecretsRead": { ".validate": "newData.isBoolean()" },
+        "adminSecretsWrite": { ".validate": "newData.isBoolean()" },
+        "picsRead": { ".validate": "newData.isBoolean()" },
+        "picsWrite": { ".validate": "newData.isBoolean()" },
+        "picSchedulesRead": { ".validate": "newData.isBoolean()" },
+        "picSchedulesWrite": { ".validate": "newData.isBoolean()" },
+        "picProfilesRead": { ".validate": "newData.isBoolean()" },
+        "picProfilesWrite": { ".validate": "newData.isBoolean()" },
+        "picAttendanceRead": { ".validate": "newData.isBoolean()" },
+        "picAttendanceWrite": { ".validate": "newData.isBoolean()" }
+      }
+    },
+    "accountLogs": {
+      ".read": "auth != null && auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63'",
+      ".indexOn": ["ts"],
+      "$logId": {
+        ".write": "auth != null && !data.exists() && newData.exists() && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || root.child('userAccounts').child(auth.uid).exists() || auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')",
+        ".validate": "newData.hasChildren(['ts', 'uid', 'action', 'category']) && newData.child('uid').val() === auth.uid && newData.child('ts').isNumber() && newData.child('action').isString() && newData.child('action').val().length <= 40 && newData.child('category').isString() && newData.child('category').val().length <= 24 && (!newData.hasChild('detail') || (newData.child('detail').isString() && newData.child('detail').val().length <= 240)) && (!newData.hasChild('label') || (newData.child('label').isString() && newData.child('label').val().length <= 50)) && (!newData.hasChild('email') || (newData.child('email').isString() && newData.child('email').val().length <= 160)) && (!newData.hasChild('target') || (newData.child('target').isString() && newData.child('target').val().length <= 120))"
+      }
     }
   }
 }

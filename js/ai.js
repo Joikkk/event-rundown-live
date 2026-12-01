@@ -11,6 +11,10 @@ import {
   update
 } from './firebase.js';
 import {
+  hasPermission,
+  logAccountActivity
+} from './permissions.js';
+import {
   parsePicBulkMatrix,
   parsePicBulkTsvText,
   renderPicBulkModal
@@ -34,7 +38,7 @@ import {
   handleWriteError,
   openModal,
   pad2,
-  requireAdmin,
+  requirePermission,
   showToast
 } from './utils.js';
 
@@ -62,7 +66,7 @@ function updateApiKeyStatusUI() {
 
 async function loadAdminGeminiApiKey() {
   state.geminiApiKey = '';
-  if (!state.isAdmin) {
+  if (!hasPermission('adminSecretsRead')) {
     updateApiKeyStatusUI();
     return;
   }
@@ -79,7 +83,7 @@ async function loadAdminGeminiApiKey() {
 }
 
 async function saveAdminGeminiApiKey() {
-  if (!requireAdmin()) return;
+  if (!requirePermission('adminSecretsWrite', 'Akun Anda tidak memiliki izin untuk mengubah Admin Secrets.')) return;
   const input = document.getElementById('import-apikey-input');
   const key = (input.value || '').trim();
   if (!key) {
@@ -92,10 +96,16 @@ async function saveAdminGeminiApiKey() {
     input.value = '';
     updateApiKeyStatusUI();
     document.getElementById('import-apikey-panel').classList.add('d-none');
+    logAccountActivity({
+      action: 'secret_update',
+      category: 'secret',
+      detail: 'Memperbarui Gemini API Key di /adminSecrets',
+      target: 'adminSecrets/geminiApiKey'
+    });
     showToast('Gemini API Key berhasil disimpan aman di server khusus Admin.', 'success');
   } catch (err) {
     if (err && err.code === 'PERMISSION_DENIED') {
-      showToast('Gagal menyimpan API Key: hanya Admin utama yang memiliki izin mengubah /adminSecrets.', 'error');
+      showToast('Gagal menyimpan API Key: akun Anda tidak memiliki izin mengubah /adminSecrets.', 'error');
     } else {
       handleWriteError(err, 'Gagal menyimpan Gemini API Key ke server.');
     }
@@ -103,16 +113,22 @@ async function saveAdminGeminiApiKey() {
 }
 
 async function clearAdminGeminiApiKey() {
-  if (!requireAdmin()) return;
+  if (!requirePermission('adminSecretsWrite', 'Akun Anda tidak memiliki izin untuk menghapus Admin Secrets.')) return;
   try {
     await remove(ref(db, 'adminSecrets/geminiApiKey'));
     state.geminiApiKey = '';
     document.getElementById('import-apikey-input').value = '';
     updateApiKeyStatusUI();
+    logAccountActivity({
+      action: 'secret_delete',
+      category: 'secret',
+      detail: 'Menghapus Gemini API Key dari /adminSecrets',
+      target: 'adminSecrets/geminiApiKey'
+    });
     showToast('Gemini API Key dihapus dari server.', 'info');
   } catch (err) {
     if (err && err.code === 'PERMISSION_DENIED') {
-      showToast('Gagal menghapus API Key: hanya Admin utama yang memiliki izin mengubah /adminSecrets.', 'error');
+      showToast('Gagal menghapus API Key: akun Anda tidak memiliki izin mengubah /adminSecrets.', 'error');
     } else {
       handleWriteError(err, 'Gagal menghapus Gemini API Key.');
     }
@@ -657,7 +673,7 @@ function resetImportModalState() {
 }
 
 function openImportModal(target = 'room') {
-  if (!requireAdmin()) return;
+  if (!requirePermission('roomsWrite', 'Akun Anda tidak memiliki izin untuk mengimpor rundown.')) return;
   state.importTarget = target;
   resetImportModalState();
   updateApiKeyStatusUI();
@@ -812,7 +828,7 @@ async function runAiImportParse() {
 }
 
 async function applyImportedItems() {
-  if (!requireAdmin() || state.importItems.length === 0) return;
+  if (!requirePermission('roomsWrite', 'Akun Anda tidak memiliki izin untuk mengimpor rundown.') || state.importItems.length === 0) return;
 
   const cleaned = [];
   for (let i = 0; i < state.importItems.length; i++) {

@@ -1,4 +1,18 @@
 import {
+  applyAddAccountPreset,
+  closeAddAccountModal,
+  confirmToggleAccountStatus,
+  openAddAccountModal,
+  renderAccountDetailView,
+  renderAccountLogsView,
+  renderAccountsView,
+  syncLegacyAccountsToDb,
+  toggleAccountPermissionSwitch,
+  unmountAccountsView,
+  unsubscribeMasterAccountLogs,
+  unsubscribeMasterAccounts
+} from './accounts.js';
+import {
   initImportModalListeners,
   loadAdminGeminiApiKey,
   renderImportPreviewRows
@@ -13,9 +27,11 @@ import {
   setPicCropZoom
 } from './cropper.js';
 import {
-  ADMIN_UIDS,
+  LEGACY_ADMIN_UIDS,
+  MASTER_UID,
   auth,
   db,
+  get,
   onAuthStateChanged,
   onValue,
   push,
@@ -53,6 +69,18 @@ import {
   triggerNextCue,
   triggerPrevCue
 } from './monitor.js';
+import {
+  getActorLabel,
+  getDefaultLegacyLabel,
+  getFullPermissions,
+  getLegacyFallbackPermissions,
+  hasAnyPermission,
+  hasPermission,
+  isMasterUser,
+  logAccountActivity,
+  normalizePermissions,
+  sanitizePublicLabel
+} from './permissions.js';
 import {
   closePicBulkModal,
   openPicBulkModal,
@@ -107,6 +135,7 @@ import {
   openConfirm,
   openModal,
   requireAdmin,
+  requirePermission,
   sanitizeDurationMinutes,
   serverNow,
   showGlobalAlert,
@@ -201,7 +230,7 @@ function openLoginModal() {
 
 // Physically wipe all protected DOM containers when unauthorized or logged out
 function purgeProtectedDOM() {
-  ['view-workspace', 'view-history', 'view-jadwal', 'view-pic-data', 'view-pic-detail'].forEach((id) => {
+  ['view-workspace', 'view-history', 'view-jadwal', 'view-pic-data', 'view-pic-detail', 'view-accounts'].forEach((id) => {
     const el = document.getElementById(id);
     if (el) {
       el.innerHTML = '';
@@ -214,6 +243,8 @@ function purgeProtectedDOM() {
   if (bottomNavRoot) {
     bottomNavRoot.innerHTML = '';
   }
+  const addAccountRoot = document.getElementById('modal-add-account-root');
+  if (addAccountRoot) addAccountRoot.innerHTML = '';
   const picFormMount = document.getElementById('pic-form-mount');
   if (picFormMount) picFormMount.innerHTML = '';
   const picCropMount = document.getElementById('pic-crop-mount');
@@ -227,6 +258,7 @@ function purgeProtectedDOM() {
   if (histModalActions) histModalActions.innerHTML = '';
   state.historyDetailRoomId = null;
   state.selectedPicId = null;
+  state.selectedAccountUid = null;
   state.picEditDraft = null;
   state.picCropSession = null;
   state.picCropMode = null;
@@ -236,6 +268,7 @@ function purgeProtectedDOM() {
   state.picBulkSourceName = '';
   state.jadwalCalendarOpen = false;
 
+  unsubscribeMasterAccountLogs();
   ['modal-room', 'modal-item', 'modal-history-detail', 'modal-import', 'modal-coming-soon', 'modal-pic-form', 'modal-pic-crop', 'modal-pic-bulk', 'modal-confirm'].forEach(closeModal);
   document.body.classList.remove('pb-24');
   const toastContainer = document.getElementById('toast-container');
@@ -294,6 +327,61 @@ function stopAdminIdleMonitor() {
   adminIdleWarningShown = false;
 }
 
+function unsubscribeSelfAccountWatchers() {
+  if (typeof state.accountSelfUnsub === 'function') {
+    try { state.accountSelfUnsub(); } catch (_) {}
+    state.accountSelfUnsub = null;
+  }
+  if (typeof state.permissionsSelfUnsub === 'function') {
+    try { state.permissionsSelfUnsub(); } catch (_) {}
+    state.permissionsSelfUnsub = null;
+  }
+}
+
+let forceDeactiveInProgress = false;
+async function forceLogoutDeactivatedAccount(userObj) {
+  if (forceDeactiveInProgress) return;
+  forceDeactiveInProgress = true;
+  try {
+    await logAccountActivity({
+      action: 'forced_logout',
+      category: 'auth',
+      detail: 'Sesi dihentikan paksa secara real-time karena akun diubah menjadi Deactive oleh Master',
+      userOverride: userObj,
+      labelOverride: state.accountLabel || getDefaultLegacyLabel(userObj?.uid)
+    });
+  } catch (_) {}
+
+  stopAdminIdleMonitor();
+  clearAdminActivity();
+  unsubscribeSelfAccountWatchers();
+  unsubscribeMasterAccounts();
+  unsubscribeAdminHistory();
+  unsubscribeAdminPics();
+  state.user = null;
+  state.isAdmin = false;
+  state.isMaster = false;
+  state.accountStatus = 'deactive';
+  state.accountLabel = '';
+  state.permissions = {};
+  state.geminiApiKey = '';
+  scheduleAutoStartCheck();
+  purgeProtectedDOM();
+  resetLoginFormFields();
+  guardAndResolveRoute({ silentRedirect: true });
+  updateAuthUI();
+  renderAll();
+  try {
+    await signOut(auth);
+  } catch (err) {
+    console.error('Forced deactive signOut error:', err);
+  } finally {
+    forceDeactiveInProgress = false;
+  }
+  showToast('Akun Anda dinonaktifkan oleh Master. Anda telah logout otomatis.', 'error');
+  showGlobalAlert('<strong>Akun Dinonaktifkan (Deactive).</strong> Sesi Anda dihentikan otomatis oleh Master Admin. Hubungi Master untuk mengaktifkan kembali.');
+}
+
 async function checkAdminInactivity() {
   if (!state.isAdmin) return false;
   const lastTs = getStoredAdminActivity();
@@ -303,8 +391,15 @@ async function checkAdminInactivity() {
   }
   const idleMs = Date.now() - lastTs;
   if (idleMs >= ADMIN_IDLE_TIMEOUT_MS) {
+    await logAccountActivity({
+      action: 'logout',
+      category: 'auth',
+      detail: 'Auto-logout karena tidak ada aktivitas selama 6 jam'
+    });
     stopAdminIdleMonitor();
     clearAdminActivity();
+    unsubscribeSelfAccountWatchers();
+    unsubscribeMasterAccounts();
     unsubscribeAdminHistory();
     unsubscribeAdminPics();
     purgeProtectedDOM();
@@ -346,36 +441,43 @@ window.addEventListener('focus', () => {
   checkAdminInactivity();
 });
 
+let authEventSeq = 0;
+
+function syncPermissionScopedSubscriptions() {
+  if (!state.isAdmin) {
+    unsubscribeAdminHistory();
+    unsubscribeAdminPics();
+    state.geminiApiKey = '';
+    return;
+  }
+  if (hasPermission('adminSecretsRead')) {
+    if (!state.geminiApiKey) loadAdminGeminiApiKey();
+  } else {
+    state.geminiApiKey = '';
+  }
+  if (hasAnyPermission(['picsRead', 'picSchedulesRead'])) {
+    subscribeAdminPics();
+  } else {
+    unsubscribeAdminPics();
+  }
+  if (state.view === 'history' && hasPermission('historyRead')) {
+    ensureHistorySubscribed();
+  } else if (!hasPermission('historyRead')) {
+    unsubscribeAdminHistory();
+  }
+}
+
 // Auth State Listener (Gatekeeper before protected rendering)
 onAuthStateChanged(auth, async (user) => {
+  const seq = ++authEventSeq;
   const wasAdmin = state.isAdmin;
   const wasJustLoggedIn = state.justLoggedIn;
   state.justLoggedIn = false;
 
+  unsubscribeSelfAccountWatchers();
+  unsubscribeMasterAccounts();
+
   if (user) {
-    // UI-layer allowlist check (real authorization is enforced server-side by Firebase RTDB Rules)
-    if (!ADMIN_UIDS.includes(user.uid)) {
-      stopAdminIdleMonitor();
-      clearAdminActivity();
-      unsubscribeAdminHistory();
-      unsubscribeAdminPics();
-      state.user = null;
-      state.isAdmin = false;
-      state.authResolved = true;
-      state.geminiApiKey = '';
-      purgeProtectedDOM();
-      resetLoginFormFields();
-      guardAndResolveRoute({ silentRedirect: true });
-      updateAuthUI();
-      renderAll();
-      try {
-        await signOut(auth);
-      } catch (err) {
-        console.error('Unauthorized UID signOut error:', err);
-      }
-      showToast('Akun ini tidak memiliki akses admin.', 'error');
-      return;
-    }
     const storedTs = getStoredAdminActivity();
     if (storedTs && Date.now() - storedTs >= ADMIN_IDLE_TIMEOUT_MS) {
       stopAdminIdleMonitor();
@@ -384,6 +486,10 @@ onAuthStateChanged(auth, async (user) => {
       unsubscribeAdminPics();
       state.user = null;
       state.isAdmin = false;
+      state.isMaster = false;
+      state.accountStatus = 'guest';
+      state.accountLabel = '';
+      state.permissions = {};
       state.authResolved = true;
       purgeProtectedDOM();
       resetLoginFormFields();
@@ -398,20 +504,202 @@ onAuthStateChanged(auth, async (user) => {
       showToast('Sesi Admin telah berakhir (tidak aktif > 6 jam). Silakan login kembali.', 'warning');
       return;
     }
+
+    // ---- MODE MASTER (Full Unrestricted Control) ----
+    if (user.uid === MASTER_UID) {
+      state.user = user;
+      state.isMaster = true;
+      state.isAdmin = true;
+      state.accountStatus = 'active';
+      state.accountLabel = 'Master';
+      state.permissions = getFullPermissions();
+      state.authResolved = true;
+      if (!storedTs) {
+        recordAdminActivity(true);
+      }
+      startAdminIdleMonitor();
+      syncPermissionScopedSubscriptions();
+      guardAndResolveRoute({ isPostLogin: wasJustLoggedIn });
+      if (state.view === 'history') {
+        ensureHistorySubscribed();
+      }
+      scheduleAutoStartCheck();
+      if (wasJustLoggedIn) {
+        closeModal('modal-login');
+        resetLoginFormFields();
+        logAccountActivity({
+          action: 'login',
+          category: 'auth',
+          detail: 'Login Mode Master berhasil'
+        });
+        showToast('Login Mode Master berhasil. Kontrol penuh & Account Management aktif.', 'success');
+      }
+      updateAuthUI();
+      renderAll();
+      return;
+    }
+
+    // ---- REGULAR ADMIN / DYNAMIC RBAC ACCOUNT ----
+    const [accRes, permRes] = await Promise.allSettled([
+      get(ref(db, `userAccounts/${user.uid}`)),
+      get(ref(db, `userPermissions/${user.uid}`))
+    ]);
+    if (seq !== authEventSeq) return;
+
+    const accVal = accRes.status === 'fulfilled' ? accRes.value.val() : null;
+    const permVal = permRes.status === 'fulfilled' ? permRes.value.val() : null;
+    const isLegacy = LEGACY_ADMIN_UIDS.includes(user.uid);
+    const isKnownAccount = Boolean(accVal && typeof accVal === 'object') || isLegacy;
+
+    if (!isKnownAccount) {
+      stopAdminIdleMonitor();
+      clearAdminActivity();
+      unsubscribeAdminHistory();
+      unsubscribeAdminPics();
+      state.user = null;
+      state.isAdmin = false;
+      state.isMaster = false;
+      state.accountStatus = 'guest';
+      state.accountLabel = '';
+      state.permissions = {};
+      state.authResolved = true;
+      state.geminiApiKey = '';
+      purgeProtectedDOM();
+      guardAndResolveRoute({ silentRedirect: true });
+      updateAuthUI();
+      renderAll();
+      try {
+        await signOut(auth);
+      } catch (err) {
+        console.error('Unauthorized UID signOut error:', err);
+      }
+      if (wasJustLoggedIn) {
+        const errBox = document.getElementById('login-error');
+        if (errBox) {
+          errBox.textContent = 'Akun ini tidak terdaftar atau tidak memiliki akses admin.';
+          errBox.classList.remove('d-none');
+        }
+      }
+      showToast('Akun ini tidak memiliki akses admin.', 'error');
+      return;
+    }
+
+    // Block login immediately if account is Deactive
+    if (accVal && accVal.status === 'deactive') {
+      const blockedLabel = sanitizePublicLabel(accVal.label, getDefaultLegacyLabel(user.uid));
+      try {
+        await logAccountActivity({
+          action: 'login_blocked',
+          category: 'auth',
+          detail: 'Upaya login ditolak karena akun berstatus Deactive',
+          userOverride: user,
+          labelOverride: blockedLabel
+        });
+      } catch (_) {}
+
+      stopAdminIdleMonitor();
+      clearAdminActivity();
+      unsubscribeAdminHistory();
+      unsubscribeAdminPics();
+      state.user = null;
+      state.isAdmin = false;
+      state.isMaster = false;
+      state.accountStatus = 'deactive';
+      state.accountLabel = '';
+      state.permissions = {};
+      state.authResolved = true;
+      state.geminiApiKey = '';
+      purgeProtectedDOM();
+      guardAndResolveRoute({ silentRedirect: true });
+      updateAuthUI();
+      renderAll();
+      try {
+        await signOut(auth);
+      } catch (err) {
+        console.error('Deactive account signOut error:', err);
+      }
+      const deactiveMsg = 'Akun Anda sedang dinonaktifkan (Deactive). Hubungi Master Admin untuk mengaktifkan kembali.';
+      if (wasJustLoggedIn) {
+        const errBox = document.getElementById('login-error');
+        if (errBox) {
+          errBox.textContent = deactiveMsg;
+          errBox.classList.remove('d-none');
+        }
+      }
+      showToast(deactiveMsg, 'error');
+      return;
+    }
+
+    // Account is active -> activate session & subscribe to real-time status/permissions
     state.user = user;
-    state.isAdmin = Boolean(user && ADMIN_UIDS.includes(user.uid));
+    state.isMaster = false;
+    state.isAdmin = true;
+    state.accountStatus = 'active';
+    state.accountLabel = sanitizePublicLabel(accVal?.label, getDefaultLegacyLabel(user.uid));
+    state.permissions = permVal
+      ? normalizePermissions(permVal, user.uid)
+      : getLegacyFallbackPermissions(user.uid);
     state.authResolved = true;
+
     if (!storedTs) {
       recordAdminActivity(true);
     }
+
+    // Real-time listener on userAccounts/{uid}: instantly force-logout if switched to Deactive while online
+    state.accountSelfUnsub = onValue(
+      ref(db, `userAccounts/${user.uid}`),
+      (snap) => {
+        if (!state.user || state.user.uid !== user.uid) return;
+        const liveAcc = snap.val();
+        if (liveAcc && liveAcc.status === 'deactive') {
+          forceLogoutDeactivatedAccount(user);
+          return;
+        }
+        if (liveAcc && typeof liveAcc.label === 'string') {
+          const nextLabel = sanitizePublicLabel(liveAcc.label, getDefaultLegacyLabel(user.uid));
+          if (nextLabel !== state.accountLabel) {
+            state.accountLabel = nextLabel;
+            updateAuthUI();
+          }
+        }
+      },
+      () => {}
+    );
+
+    // Real-time listener on userPermissions/{uid}: dynamically applies Master's switch changes live
+    state.permissionsSelfUnsub = onValue(
+      ref(db, `userPermissions/${user.uid}`),
+      (snap) => {
+        if (!state.user || state.user.uid !== user.uid) return;
+        const livePerms = snap.val();
+        state.permissions = livePerms
+          ? normalizePermissions(livePerms, user.uid)
+          : getLegacyFallbackPermissions(user.uid);
+        syncPermissionScopedSubscriptions();
+        scheduleAutoStartCheck();
+        scheduleRender();
+      },
+      () => {}
+    );
+
     startAdminIdleMonitor();
-    loadAdminGeminiApiKey();
-    subscribeAdminPics();
+    syncPermissionScopedSubscriptions();
     guardAndResolveRoute({ isPostLogin: wasJustLoggedIn });
-    if (state.view === 'history') {
+    if (state.view === 'history' && hasPermission('historyRead')) {
       ensureHistorySubscribed();
     }
     scheduleAutoStartCheck();
+
+    if (wasJustLoggedIn) {
+      closeModal('modal-login');
+      resetLoginFormFields();
+      logAccountActivity({
+        action: 'login',
+        category: 'auth',
+        detail: 'Login Admin berhasil'
+      });
+      showToast('Login Admin berhasil. Auto-logout aktif jika tidak ada aktivitas selama 6 jam.', 'success');
+    }
   } else {
     stopAdminIdleMonitor();
     clearAdminActivity();
@@ -419,6 +707,10 @@ onAuthStateChanged(auth, async (user) => {
     unsubscribeAdminPics();
     state.user = null;
     state.isAdmin = false;
+    state.isMaster = false;
+    state.accountStatus = 'guest';
+    state.accountLabel = '';
+    state.permissions = {};
     scheduleAutoStartCheck();
     state.authResolved = true;
     state.geminiApiKey = '';
@@ -437,14 +729,24 @@ function updateAuthUI() {
   const emailLabel = document.getElementById('admin-email-label');
   const modePill = document.getElementById('header-mode-pill');
   const brandBtn = document.getElementById('btn-brand-home');
+  const btnMasterAccounts = document.getElementById('btn-master-accounts');
+  const masterActive = isMasterUser();
 
   if (state.isAdmin) {
     btnLogin.classList.add('d-none');
     adminBar.classList.remove('d-none');
-    emailLabel.textContent = state.user.email || 'Admin';
-    modePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-brand"></span><span class="text-brand-soft">Mode Admin</span>`;
-    modePill.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-brand/15 border border-brand/40 text-[11px] font-bold tracking-wide uppercase';
-    modePill.title = `Mode Admin Aktif (${state.user.email || 'Admin'})`;
+    emailLabel.textContent = masterActive ? 'Master' : getActorLabel();
+    emailLabel.title = state.user?.email || '';
+
+    if (masterActive) {
+      modePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span><span class="text-amber-300">Mode Master</span>`;
+      modePill.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-500/15 border border-amber-400/50 text-[11px] font-bold tracking-wide uppercase shadow-[0_0_16px_rgba(245,158,11,0.16)]';
+      modePill.title = 'Mode Master Aktif (Full Control)';
+    } else {
+      modePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-brand"></span><span class="text-brand-soft">Mode Admin</span>`;
+      modePill.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-brand/15 border border-brand/40 text-[11px] font-bold tracking-wide uppercase';
+      modePill.title = `Mode Admin Aktif (${getActorLabel()})`;
+    }
     if (brandBtn) {
       brandBtn.title = isMobileOrStandalone() ? 'Rundown Monitor' : 'Kembali ke Camvis Workspace';
     }
@@ -465,6 +767,46 @@ function updateAuthUI() {
   document.querySelectorAll('.public-only').forEach((el) => {
     el.classList.toggle('d-none', state.isAdmin);
   });
+  document.querySelectorAll('.master-only').forEach((el) => {
+    el.classList.toggle('d-none', !masterActive);
+  });
+
+  if (btnMasterAccounts) {
+    const isAccountsView = state.view === 'accounts' || state.view === 'account-detail' || state.view === 'account-logs';
+    btnMasterAccounts.classList.toggle('bg-amber-400', masterActive && isAccountsView);
+    btnMasterAccounts.classList.toggle('text-slate-950', masterActive && isAccountsView);
+    btnMasterAccounts.classList.toggle('border-amber-300', masterActive && isAccountsView);
+    btnMasterAccounts.classList.toggle('bg-amber-500/15', !(masterActive && isAccountsView));
+    btnMasterAccounts.classList.toggle('text-amber-300', !(masterActive && isAccountsView));
+    btnMasterAccounts.classList.toggle('border-amber-400/50', !(masterActive && isAccountsView));
+  }
+
+  // Fine-grained RBAC visibility overrides for logged-in accounts
+  if (state.isAdmin) {
+    const toggleByPerm = (id, allowed) => {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle('d-none', !allowed);
+    };
+    const canRoomsWrite = hasPermission('roomsWrite');
+    const canHistoryRead = hasPermission('historyRead');
+    const canJadwalRead = hasPermission('picSchedulesRead');
+    const canPicsRead = hasPermission('picsRead');
+
+    toggleByPerm('btn-add-room', canRoomsWrite);
+    toggleByPerm('btn-empty-add-room', canRoomsWrite);
+    toggleByPerm('btn-room-edit', canRoomsWrite);
+    toggleByPerm('btn-room-reset', canRoomsWrite);
+    toggleByPerm('btn-room-delete', canRoomsWrite);
+    toggleByPerm('btn-import-room', canRoomsWrite);
+    toggleByPerm('btn-add-item', canRoomsWrite);
+    toggleByPerm('th-admin-actions', canRoomsWrite);
+    toggleByPerm('btn-monitor-history', canHistoryRead);
+    toggleByPerm('nav-history-mobile', canHistoryRead);
+    toggleByPerm('nav-jadwal', canJadwalRead);
+    toggleByPerm('nav-jadwal-mobile', canJadwalRead);
+    toggleByPerm('nav-pic-data', canPicsRead);
+    toggleByPerm('nav-pic-data-mobile', canPicsRead);
+  }
 }
 
 // ==================== 6. DEVICE DETECTION, ROUTE GUARD & NAVIGATION ====================
@@ -520,6 +862,11 @@ function parseRequestedLocation() {
     return { kind: 'internal', route: 'pic-detail', picId, rawHash };
   }
 
+  if (rawHash.startsWith('#account-detail/')) {
+    const accountUid = decodeURIComponent(rawHash.slice(16));
+    return { kind: 'internal', route: 'account-detail', accountUid, rawHash };
+  }
+
   const normalized = rawHash.replace(/^#\/?/, '').split('/')[0].toLowerCase();
   return { kind: 'internal', route: normalized, rawHash };
 }
@@ -529,9 +876,22 @@ function promptUnauthorizedRedirect(message = 'Akses halaman internal dibatasi k
   state.view = 'monitor';
   state.selectedRoomId = null;
   state.selectedPicId = null;
+  state.selectedAccountUid = null;
   replaceUrlToHash('#monitor');
   showToast(message, 'warning');
   openLoginModal();
+}
+
+function redirectAdminToSafeLanding(mobileMode, { silentRedirect = false, toastMsg = '' } = {}) {
+  const fallbackView = mobileMode ? 'monitor' : 'workspace';
+  state.view = fallbackView;
+  state.selectedRoomId = null;
+  state.selectedPicId = null;
+  state.selectedAccountUid = null;
+  replaceUrlToHash(`#${fallbackView}`);
+  if (!silentRedirect && toastMsg) {
+    showToast(toastMsg, 'error');
+  }
 }
 
 function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = {}) {
@@ -543,11 +903,13 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
       state.view = 'monitor';
       state.selectedRoomId = null;
       state.selectedPicId = null;
+      state.selectedAccountUid = null;
       replaceUrlToHash('#monitor');
     } else {
       state.view = 'workspace';
       state.selectedRoomId = null;
       state.selectedPicId = null;
+      state.selectedAccountUid = null;
       replaceUrlToHash('#workspace');
     }
     return;
@@ -561,6 +923,7 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
       state.view = 'monitor';
       state.selectedRoomId = null;
       state.selectedPicId = null;
+      state.selectedAccountUid = null;
       if (window.location.search) {
         replaceUrlToHash('#monitor');
       }
@@ -585,11 +948,12 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
       return;
     }
 
-    // Any internal/protected route (#workspace, #history, #jadwal, #pic-data, #pic-detail/..., #absensi, #admin, ?page=..., or unknown hash)
+    // Any internal/protected route (#workspace, #history, #jadwal, #pic-data, #pic-detail/..., #accounts, #account-detail/..., #account-logs, #absensi, ?page=...)
     if (silentRedirect) {
       state.view = 'monitor';
       state.selectedRoomId = null;
       state.selectedPicId = null;
+      state.selectedAccountUid = null;
       replaceUrlToHash('#monitor');
     } else {
       promptUnauthorizedRedirect();
@@ -597,22 +961,52 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
     return;
   }
 
-  // 3. AUTHENTICATED ADMIN ROUTING
+  // 3. AUTHENTICATED ADMIN / MASTER ROUTING
   const route = req.route;
+
+  // Strict Master-Only Route Guard for Account Management & Sub-pages
+  if (route === 'accounts' || route === 'account-detail' || route === 'account-logs') {
+    if (!isMasterUser()) {
+      unmountAccountsView();
+      redirectAdminToSafeLanding(mobileMode, {
+        silentRedirect,
+        toastMsg: 'Akses ditolak. Halaman Account Management hanya untuk Mode Master.'
+      });
+      return;
+    }
+    if (route === 'account-detail') {
+      if (!req.accountUid || req.accountUid === MASTER_UID) {
+        state.view = 'accounts';
+        state.selectedAccountUid = null;
+        replaceUrlToHash('#accounts');
+        return;
+      }
+      state.view = 'account-detail';
+      state.selectedRoomId = null;
+      state.selectedPicId = null;
+      state.selectedAccountUid = req.accountUid;
+      if (window.location.search) replaceUrlToHash(`#account-detail/${encodeURIComponent(req.accountUid)}`);
+      return;
+    }
+    if (route === 'account-logs') {
+      state.view = 'account-logs';
+      state.selectedRoomId = null;
+      state.selectedPicId = null;
+      state.selectedAccountUid = null;
+      if (window.location.search) replaceUrlToHash('#account-logs');
+      return;
+    }
+    state.view = 'accounts';
+    state.selectedRoomId = null;
+    state.selectedPicId = null;
+    state.selectedAccountUid = null;
+    if (window.location.search) replaceUrlToHash('#accounts');
+    return;
+  }
 
   // Empty root URL for logged-in Admin: Desktop -> Workspace, Mobile/APK -> Monitor
   if (req.kind === 'empty') {
-    if (mobileMode) {
-      state.view = 'monitor';
-      state.selectedRoomId = null;
-      state.selectedPicId = null;
-      replaceUrlToHash('#monitor');
-    } else {
-      state.view = 'workspace';
-      state.selectedRoomId = null;
-      state.selectedPicId = null;
-      replaceUrlToHash('#workspace');
-    }
+    redirectAdminToSafeLanding(mobileMode, { silentRedirect: true });
     return;
   }
 
@@ -621,11 +1015,13 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
       state.view = 'monitor';
       state.selectedRoomId = null;
       state.selectedPicId = null;
+      state.selectedAccountUid = null;
       replaceUrlToHash('#monitor');
     } else {
       state.view = 'workspace';
       state.selectedRoomId = null;
       state.selectedPicId = null;
+      state.selectedAccountUid = null;
       if (window.location.search) replaceUrlToHash('#workspace');
     }
     return;
@@ -634,42 +1030,77 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
   if (route === 'monitor') {
     state.view = 'monitor';
     state.selectedRoomId = null;
+    state.selectedAccountUid = null;
     if (window.location.search) replaceUrlToHash('#monitor');
     return;
   }
 
   if (route === 'history') {
+    if (!hasPermission('historyRead')) {
+      redirectAdminToSafeLanding(mobileMode, {
+        silentRedirect,
+        toastMsg: 'Akun Anda tidak memiliki izin untuk melihat halaman History.'
+      });
+      return;
+    }
     state.view = 'history';
     state.selectedRoomId = null;
+    state.selectedAccountUid = null;
     if (window.location.search) replaceUrlToHash('#history');
     return;
   }
 
   if (route === 'jadwal') {
+    if (!hasPermission('picSchedulesRead')) {
+      redirectAdminToSafeLanding(mobileMode, {
+        silentRedirect,
+        toastMsg: 'Akun Anda tidak memiliki izin untuk melihat halaman Jadwal PIC.'
+      });
+      return;
+    }
     state.view = 'jadwal';
     state.selectedRoomId = null;
+    state.selectedAccountUid = null;
     if (window.location.search) replaceUrlToHash('#jadwal');
     return;
   }
 
   if (route === 'pic-data') {
+    if (!hasPermission('picsRead')) {
+      redirectAdminToSafeLanding(mobileMode, {
+        silentRedirect,
+        toastMsg: 'Akun Anda tidak memiliki izin untuk melihat halaman Data PIC.'
+      });
+      return;
+    }
     state.view = 'pic-data';
     state.selectedRoomId = null;
     state.selectedPicId = null;
+    state.selectedAccountUid = null;
     if (window.location.search) replaceUrlToHash('#pic-data');
     return;
   }
 
   if (route === 'pic-detail' && req.picId) {
+    if (!hasAnyPermission(['picsRead', 'picProfilesRead'])) {
+      redirectAdminToSafeLanding(mobileMode, {
+        silentRedirect,
+        toastMsg: 'Akun Anda tidak memiliki izin untuk melihat Detail PIC.'
+      });
+      return;
+    }
     state.view = 'pic-detail';
     state.selectedRoomId = null;
     state.selectedPicId = req.picId;
+    state.selectedAccountUid = null;
     if (window.location.search) replaceUrlToHash(`#pic-detail/${encodeURIComponent(req.picId)}`);
-    loadPicProfileOnDemand(req.picId).then(() => {
-      if (state.isAdmin && state.view === 'pic-detail' && state.selectedPicId === req.picId) {
-        renderPicDetailView();
-      }
-    });
+    if (hasPermission('picProfilesRead')) {
+      loadPicProfileOnDemand(req.picId).then(() => {
+        if (state.isAdmin && state.view === 'pic-detail' && state.selectedPicId === req.picId) {
+          renderPicDetailView();
+        }
+      });
+    }
     return;
   }
 
@@ -678,6 +1109,7 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
     if (targetRoom && targetRoom.status !== 'history') {
       state.view = 'room';
       state.selectedRoomId = req.roomId;
+      state.selectedAccountUid = null;
       return;
     }
     if (state.loaded) {
@@ -690,29 +1122,56 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
 
   // Future internal module accessed directly via URL while Admin is logged in
   if (route === 'absensi') {
-    const fallbackView = mobileMode ? 'monitor' : 'workspace';
-    state.view = fallbackView;
-    state.selectedRoomId = null;
-    replaceUrlToHash(`#${fallbackView}`);
-    openComingSoonModal('absensi');
+    redirectAdminToSafeLanding(mobileMode, { silentRedirect: true });
+    if (hasPermission('picAttendanceRead')) {
+      openComingSoonModal('absensi');
+    } else if (!silentRedirect) {
+      showToast('Akun Anda tidak memiliki izin untuk mengakses modul Absensi PIC.', 'error');
+    }
     return;
   }
 
   // Any unknown route for Admin -> safe landing
-  const fallbackView = mobileMode ? 'monitor' : 'workspace';
-  state.view = fallbackView;
-  state.selectedRoomId = null;
-  state.selectedPicId = null;
-  replaceUrlToHash(`#${fallbackView}`);
+  redirectAdminToSafeLanding(mobileMode, { silentRedirect: true });
 }
 
 function navigateTo(view, idParam = null) {
   const mobileMode = isMobileOrStandalone();
-  const protectedViews = ['workspace', 'history', 'jadwal', 'pic-data', 'pic-detail'];
+  const protectedViews = ['workspace', 'history', 'jadwal', 'pic-data', 'pic-detail', 'accounts', 'account-detail', 'account-logs'];
+  const masterOnlyViews = ['accounts', 'account-detail', 'account-logs'];
 
   // Strict State Protection before setting route
   if (protectedViews.includes(view) && !state.isAdmin) {
     promptUnauthorizedRedirect();
+    return;
+  }
+
+  if (masterOnlyViews.includes(view) && !isMasterUser()) {
+    unmountAccountsView();
+    showToast('Akses ditolak. Halaman Account Management khusus Mode Master.', 'error');
+    return;
+  }
+
+  if (view === 'account-detail' && (!idParam || idParam === MASTER_UID)) {
+    showToast('Akun Master tidak dapat diubah melalui UI.', 'warning');
+    view = 'accounts';
+    idParam = null;
+  }
+
+  if (view === 'history' && !hasPermission('historyRead')) {
+    showToast('Akun Anda tidak memiliki izin untuk melihat History.', 'error');
+    return;
+  }
+  if (view === 'jadwal' && !hasPermission('picSchedulesRead')) {
+    showToast('Akun Anda tidak memiliki izin untuk melihat Jadwal PIC.', 'error');
+    return;
+  }
+  if (view === 'pic-data' && !hasPermission('picsRead')) {
+    showToast('Akun Anda tidak memiliki izin untuk melihat Data PIC.', 'error');
+    return;
+  }
+  if (view === 'pic-detail' && !hasAnyPermission(['picsRead', 'picProfilesRead'])) {
+    showToast('Akun Anda tidak memiliki izin untuk melihat Detail PIC.', 'error');
     return;
   }
 
@@ -725,16 +1184,25 @@ function navigateTo(view, idParam = null) {
   state.view = view;
   state.selectedRoomId = view === 'room' ? idParam : null;
   state.selectedPicId = view === 'pic-detail' ? idParam : null;
+  state.selectedAccountUid = view === 'account-detail' ? idParam : null;
 
   if (view === 'room' && idParam) {
     window.location.hash = `#room/${encodeURIComponent(idParam)}`;
   } else if (view === 'pic-detail' && idParam) {
     window.location.hash = `#pic-detail/${encodeURIComponent(idParam)}`;
-    loadPicProfileOnDemand(idParam).then(() => {
-      if (state.isAdmin && state.view === 'pic-detail' && state.selectedPicId === idParam) {
-        renderPicDetailView();
-      }
-    });
+    if (hasPermission('picProfilesRead')) {
+      loadPicProfileOnDemand(idParam).then(() => {
+        if (state.isAdmin && state.view === 'pic-detail' && state.selectedPicId === idParam) {
+          renderPicDetailView();
+        }
+      });
+    }
+  } else if (view === 'account-detail' && idParam) {
+    window.location.hash = `#account-detail/${encodeURIComponent(idParam)}`;
+  } else if (view === 'accounts') {
+    window.location.hash = '#accounts';
+  } else if (view === 'account-logs') {
+    window.location.hash = '#account-logs';
   } else if (view === 'workspace') {
     window.location.hash = '#workspace';
   } else if (view === 'history') {
@@ -785,6 +1253,10 @@ function openComingSoonModal(featureKey) {
     promptUnauthorizedRedirect();
     return;
   }
+  if (featureKey === 'absensi' && !hasPermission('picAttendanceRead')) {
+    showToast('Akun Anda tidak memiliki izin untuk mengakses modul Absensi PIC.', 'error');
+    return;
+  }
   const cfg = COMING_SOON_FEATURES[featureKey] || COMING_SOON_FEATURES.absensi;
   const iconEl = document.getElementById('coming-soon-icon');
   const titleEl = document.getElementById('coming-soon-title');
@@ -828,10 +1300,14 @@ function renderAll() {
 
   const mobileMode = isMobileOrStandalone();
   const isWorkspaceActive = state.isAdmin && !mobileMode && state.view === 'workspace';
-  const isHistoryActive = state.isAdmin && state.view === 'history';
-  const isJadwalActive = state.isAdmin && state.view === 'jadwal';
-  const isPicDataActive = state.isAdmin && state.view === 'pic-data';
-  const isPicDetailActive = state.isAdmin && state.view === 'pic-detail';
+  const isHistoryActive = state.isAdmin && hasPermission('historyRead') && state.view === 'history';
+  const isJadwalActive = state.isAdmin && hasPermission('picSchedulesRead') && state.view === 'jadwal';
+  const isPicDataActive = state.isAdmin && hasPermission('picsRead') && state.view === 'pic-data';
+  const isPicDetailActive = state.isAdmin && hasAnyPermission(['picsRead', 'picProfilesRead']) && state.view === 'pic-detail';
+  const isAccountsListActive = isMasterUser() && state.view === 'accounts';
+  const isAccountDetailActive = isMasterUser() && state.view === 'account-detail';
+  const isAccountLogsActive = isMasterUser() && state.view === 'account-logs';
+  const isAccountsModule = isAccountsListActive || isAccountDetailActive || isAccountLogsActive;
   const isPicModule = isJadwalActive || isPicDataActive || isPicDetailActive;
   const isRundownModule = state.view === 'monitor' || state.view === 'room' || isHistoryActive;
 
@@ -849,7 +1325,7 @@ function renderAll() {
   // Mobile Contextual Sub-Navs (Admin Only)
   const mobileSubNav = document.getElementById('mobile-sub-nav');
   if (mobileSubNav) {
-    mobileSubNav.classList.toggle('d-none', !(state.isAdmin && isRundownModule));
+    mobileSubNav.classList.toggle('d-none', !(state.isAdmin && isRundownModule && hasPermission('historyRead')));
   }
   const mobilePicSubNav = document.getElementById('mobile-pic-sub-nav');
   if (mobilePicSubNav) {
@@ -912,6 +1388,18 @@ function renderAll() {
     renderPicDetailView();
   } else {
     unmountProtectedView('view-pic-detail');
+  }
+
+  if (isAccountsModule) {
+    if (isAccountsListActive) {
+      renderAccountsView();
+    } else if (isAccountDetailActive) {
+      renderAccountDetailView();
+    } else if (isAccountLogsActive) {
+      renderAccountLogsView();
+    }
+  } else {
+    unmountAccountsView();
   }
 
   if (state.view === 'monitor') {
@@ -977,6 +1465,9 @@ document.getElementById('nav-jadwal-mobile').addEventListener('click', () => nav
 document.getElementById('nav-pic-data-mobile').addEventListener('click', () => navigateTo('pic-data'));
 document.getElementById('btn-back-monitor').addEventListener('click', () => navigateTo('monitor'));
 document.getElementById('btn-close-alert').addEventListener('click', hideGlobalAlert);
+document.getElementById('btn-master-accounts').addEventListener('click', () => {
+  if (isMasterUser()) navigateTo('accounts');
+});
 
 // Live gap check in Item Modal
 document.getElementById('item-input-start').addEventListener('input', updateItemGapWarningUI);
@@ -1051,8 +1542,15 @@ document.getElementById('btn-logout').addEventListener('click', () => {
     danger: true,
     onConfirm: async () => {
       try {
+        await logAccountActivity({
+          action: 'logout',
+          category: 'auth',
+          detail: 'Logout manual oleh pengguna'
+        });
         stopAdminIdleMonitor();
         clearAdminActivity();
+        unsubscribeSelfAccountWatchers();
+        unsubscribeMasterAccounts();
         unsubscribeAdminHistory();
         unsubscribeAdminPics();
         purgeProtectedDOM();
@@ -1080,12 +1578,10 @@ document.getElementById('form-login').addEventListener('submit', async (e) => {
 
   try {
     // Stamp fresh activity timestamp & mark post-login redirect before sign-in
+    // Modal close + welcome toast happen inside onAuthStateChanged AFTER status/deactive check passes
     recordAdminActivity(true);
     state.justLoggedIn = true;
     await signInWithEmailAndPassword(auth, email, password);
-    closeModal('modal-login');
-    resetLoginFormFields();
-    showToast('Login Admin berhasil. Auto-logout aktif jika tidak ada aktivitas selama 6 jam.', 'success');
   } catch (err) {
     state.justLoggedIn = false;
     clearAdminActivity();
@@ -1108,7 +1604,7 @@ document.getElementById('form-login').addEventListener('submit', async (e) => {
 // Room Form Submit (Add / Edit + Optional Initial Rundown)
 document.getElementById('form-room').addEventListener('submit', async (e) => {
   e.preventDefault();
-  if (!requireAdmin()) return;
+  if (!requirePermission('roomsWrite', 'Akun Anda tidak memiliki izin untuk mengelola ruangan.')) return;
 
   const existingId = document.getElementById('room-form-id').value;
   const name = clampText(document.getElementById('room-input-name').value, 120);
@@ -1126,7 +1622,9 @@ document.getElementById('form-room').addEventListener('submit', async (e) => {
         [`rooms/${existingId}/name`]: name,
         [`rooms/${existingId}/eventTitle`]: eventTitle,
         [`rooms/${existingId}/location`]: location,
-        [`rooms/${existingId}/date`]: date
+        [`rooms/${existingId}/date`]: date,
+        [`rooms/${existingId}/updatedBy`]: getActorLabel(),
+        [`rooms/${existingId}/updatedAt`]: serverNow()
       };
       // If event date changed, recalculate delayMinutes for all already-started items
       if (existingRoom && existingRoom.date !== date && existingRoom.items) {
@@ -1141,6 +1639,12 @@ document.getElementById('form-room').addEventListener('submit', async (e) => {
         });
       }
       await update(ref(db), updates);
+      logAccountActivity({
+        action: 'room_edit',
+        category: 'rundown',
+        detail: `Mengubah informasi ruangan "${name}"`,
+        target: existingId
+      });
       closeModal('modal-room');
       showToast('Informasi ruangan diperbarui.', 'success');
     } catch (err) {
@@ -1207,13 +1711,19 @@ document.getElementById('form-room').addEventListener('submit', async (e) => {
         currentDelayMinutes: 0,
         cueSeq: 0,
         createdAt: serverNow(),
-        createdBy: state.user?.email || 'admin'
+        createdBy: getActorLabel()
       };
       if (validRows.length > 0) {
         roomPayload.items = itemsObj;
       }
 
       await set(newRef, roomPayload);
+      logAccountActivity({
+        action: 'room_create',
+        category: 'rundown',
+        detail: `Membuat ruangan baru "${name}" (${validRows.length} sesi awal)`,
+        target: newRef.key
+      });
       state.draftItems = [];
       closeModal('modal-room');
       showToast(
@@ -1246,7 +1756,7 @@ document.getElementById('form-room').addEventListener('submit', async (e) => {
 // Item Form Submit (Add / Edit + Gap Warning + Auto-Cascade + Actual Start/End Time Edit)
 document.getElementById('form-item').addEventListener('submit', async (e) => {
   e.preventDefault();
-  if (!requireAdmin()) return;
+  if (!requirePermission('roomsWrite', 'Akun Anda tidak memiliki izin untuk mengubah item rundown.')) return;
   const roomId = state.selectedRoomId;
   const room = state.rooms[roomId];
   if (!room) return;
@@ -1442,6 +1952,10 @@ document.addEventListener('click', (e) => {
   }
 
   if (e.target.classList.contains('modal-backdrop')) {
+    if (e.target.id === 'modal-add-account') {
+      closeAddAccountModal();
+      return;
+    }
     if (e.target.id === 'modal-pic-crop') {
       closePicCropModal();
       return;
@@ -1466,6 +1980,40 @@ document.addEventListener('click', (e) => {
   const picId = actionEl.dataset.picId || state.selectedPicId;
 
   switch (action) {
+    // ---- Mode Master: Account Management ----
+    case 'open-account-detail':
+      if (isMasterUser() && actionEl.dataset.uid) navigateTo('account-detail', actionEl.dataset.uid);
+      break;
+    case 'open-account-logs':
+      if (isMasterUser()) navigateTo('account-logs');
+      break;
+    case 'back-to-accounts':
+      if (isMasterUser()) navigateTo('accounts');
+      break;
+    case 'open-add-account':
+      if (isMasterUser()) openAddAccountModal();
+      break;
+    case 'close-add-account':
+      closeAddAccountModal();
+      break;
+    case 'add-account-preset':
+      if (isMasterUser()) applyAddAccountPreset(actionEl.dataset.preset);
+      break;
+    case 'toggle-account-perm':
+      if (isMasterUser()) toggleAccountPermissionSwitch(actionEl.dataset.uid, actionEl.dataset.permKey);
+      break;
+    case 'toggle-account-status':
+      if (isMasterUser()) confirmToggleAccountStatus(actionEl.dataset.uid, actionEl.dataset.nextStatus);
+      break;
+    case 'sync-legacy-accounts':
+      if (isMasterUser()) syncLegacyAccountsToDb();
+      break;
+    case 'account-logs-filter':
+      if (isMasterUser()) {
+        state.accountLogsFilter = actionEl.dataset.filter || 'all';
+        renderAccountLogsView();
+      }
+      break;
     case 'workspace-open-monitor':
       navigateTo('monitor');
       break;
@@ -1745,6 +2293,10 @@ document.addEventListener('click', (e) => {
         promptUnauthorizedRedirect();
         break;
       }
+      if (!hasPermission('historyRead')) {
+        showToast('Akun Anda tidak memiliki izin untuk melihat detail History.', 'error');
+        break;
+      }
       renderHistoryDetailModal(roomId);
       openModal('modal-history-detail');
       break;
@@ -1775,6 +2327,10 @@ document.addEventListener('keydown', (e) => {
       closeModal('modal-confirm');
       return;
     }
+    if (document.getElementById('modal-add-account')) {
+      closeAddAccountModal();
+      return;
+    }
     if (!document.getElementById('modal-pic-crop').classList.contains('d-none')) {
       closePicCropModal();
       return;
@@ -1801,10 +2357,11 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   const isInputFocused = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
-  const anyModalOpen = ['modal-login', 'modal-room', 'modal-item', 'modal-history-detail', 'modal-import', 'modal-coming-soon', 'modal-pic-form', 'modal-pic-crop', 'modal-pic-bulk', 'modal-confirm']
-    .some(id => !document.getElementById(id).classList.contains('d-none'));
+  const anyModalOpen = Boolean(document.getElementById('modal-add-account')) ||
+    ['modal-login', 'modal-room', 'modal-item', 'modal-history-detail', 'modal-import', 'modal-coming-soon', 'modal-pic-form', 'modal-pic-crop', 'modal-pic-bulk', 'modal-confirm']
+      .some(id => !document.getElementById(id).classList.contains('d-none'));
 
-  if (e.shiftKey && e.key === 'ArrowRight' && !isInputFocused && !anyModalOpen && state.isAdmin && state.view === 'room' && state.selectedRoomId) {
+  if (e.shiftKey && e.key === 'ArrowRight' && !isInputFocused && !anyModalOpen && hasPermission('roomsWrite') && state.view === 'room' && state.selectedRoomId) {
     e.preventDefault();
     triggerNextCue(state.selectedRoomId);
   }

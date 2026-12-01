@@ -5,15 +5,22 @@ const _initTodayISO = `${_initNow.getFullYear()}-${String(_initNow.getMonth() + 
 const state = {
   user: null,
   isAdmin: false,
+  isMaster: false,
+  accountStatus: 'guest', // 'guest' | 'active' | 'deactive'
+  accountLabel: '', // non-sensitive public display label (used in /rooms createdBy/updatedBy)
+  permissions: {}, // dynamic permission booleans from /userPermissions/{uid}
+  accountSelfUnsub: null,
+  permissionsSelfUnsub: null,
   authResolved: false,
   justLoggedIn: false,
   loaded: false,
   connected: false,
   serverTimeOffsetMs: 0,
   serverTimeOffsetReady: false,
-  view: 'monitor', // 'workspace' | 'monitor' | 'room' | 'history' | 'jadwal' | 'pic-data' | 'pic-detail'
+  view: 'monitor', // 'workspace' | 'monitor' | 'room' | 'history' | 'jadwal' | 'pic-data' | 'pic-detail' | 'accounts' | 'account-detail' | 'account-logs'
   selectedRoomId: null,
   selectedPicId: null,
+  selectedAccountUid: null,
   historyDetailRoomId: null,
   historySearch: '',
   rooms: {}, // active (and legacy history) rooms from /rooms
@@ -33,6 +40,17 @@ const state = {
   picsUnsub: null,
   picSchedulesUnsub: null,
   picAccessError: false,
+  // Master-Only Account Management State (lazy subscribed ONLY when Master opens Account Management)
+  managedAccounts: {}, // /userAccounts/<uid>
+  managedPermissions: {}, // /userPermissions/<uid>
+  managedAccountsUnsub: null,
+  managedPermissionsUnsub: null,
+  managedAccountsLoaded: false,
+  accountSearch: '',
+  accountLogs: [], // latest 100 entries from /accountLogs (lazy subscribed ONLY on #account-logs)
+  accountLogsUnsub: null,
+  accountLogsLoading: false,
+  accountLogsFilter: 'all', // 'all' | 'auth' | 'account' | 'rundown' | 'pic' | 'secret'
   // PIC Module UI state
   picSearch: '',
   picSort: 'az', // 'az' | 'za' | 'newest'

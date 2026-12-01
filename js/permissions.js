@@ -1,0 +1,285 @@
+import {
+  LEGACY_ADMIN_UIDS,
+  LEGACY_KNOWN_ACCOUNTS,
+  MASTER_UID,
+  PRIMARY_LEGACY_ADMIN_UID,
+  db,
+  push,
+  ref,
+  set
+} from './firebase.js';
+import { state } from './state.js';
+
+// ==================== CENTRALIZED RBAC PERMISSION REGISTRY ====================
+// Extensible schema: adding a new Firebase RTDB node/rule in the future only requires
+// appending an entry here — Detail Akun & Tambah Akun switches render automatically.
+const PERMISSION_GROUPS = [
+  {
+    node: 'rooms',
+    title: 'Rooms (Rundown Monitor)',
+    description: 'Kontrol akses halaman Monitor Rundown dan pengelolaan ruangan/live cue.',
+    accent: 'brand',
+    items: [
+      {
+        key: 'roomsRead',
+        label: 'Lihat Rooms / Akses Monitor Rundown',
+        hint: 'Menampilkan modul Rundown Monitor di Workspace & navigasi admin (tampilan publik tetap mengikuti rule .read).'
+      },
+      {
+        key: 'roomsWrite',
+        label: 'Kelola / Edit Rooms & Live Cue',
+        hint: 'Tambah/edit/hapus ruangan & sesi, jalankan Next/Prev/Jump Cue, Auto-Start, Reset & Selesaikan Show, Import Rundown.'
+      }
+    ]
+  },
+  {
+    node: 'history',
+    title: 'History (Arsip Event)',
+    description: 'Kontrol akses arsip event yang sudah selesai beserta log keterlambatan.',
+    accent: 'sky',
+    items: [
+      {
+        key: 'historyRead',
+        label: 'Lihat History',
+        hint: 'Membuka tab History, melihat detail evaluasi ruangan, dan export laporan CSV.'
+      },
+      {
+        key: 'historyWrite',
+        label: 'Kelola / Edit & Hapus History',
+        hint: 'Memindahkan event selesai ke arsip /history, mengembalikan event ke Monitor, dan menghapus arsip permanen.'
+      }
+    ]
+  },
+  {
+    node: 'adminSecrets',
+    title: 'Admin Secrets (API Key AI)',
+    description: 'Kontrol akses rahasia server seperti Gemini API Key untuk fitur scan AI.',
+    accent: 'amber',
+    items: [
+      {
+        key: 'adminSecretsRead',
+        label: 'Akses / Gunakan Admin Secrets',
+        hint: 'Membaca Gemini API Key dari server untuk menjalankan fitur scan foto/PDF AI.'
+      },
+      {
+        key: 'adminSecretsWrite',
+        label: 'Kelola / Ubah Admin Secrets',
+        hint: 'Menyimpan, mengganti, atau menghapus Gemini API Key di server (/adminSecrets).'
+      }
+    ]
+  },
+  {
+    node: 'pics',
+    title: 'PIC Master (Data PIC)',
+    description: 'Kontrol akses daftar induk PIC Campus Visit.',
+    accent: 'emerald',
+    items: [
+      {
+        key: 'picsRead',
+        label: 'Lihat Data PIC',
+        hint: 'Membuka halaman Daftar PIC dan melihat daftar nama serta jurusan PIC.'
+      },
+      {
+        key: 'picsWrite',
+        label: 'Kelola / Tambah / Edit / Hapus Data PIC',
+        hint: 'Menambah, mengubah, menghapus PIC, dan melakukan Import Bulk Data PIC.'
+      }
+    ]
+  },
+  {
+    node: 'picSchedules',
+    title: 'Jadwal PIC',
+    description: 'Kontrol akses pencarian ketersediaan dan jadwal rutin mingguan PIC.',
+    accent: 'orange',
+    items: [
+      {
+        key: 'picSchedulesRead',
+        label: 'Lihat Jadwal PIC',
+        hint: 'Membuka halaman Cek Jadwal PIC dan melihat jadwal kuliah/kosong PIC.'
+      },
+      {
+        key: 'picSchedulesWrite',
+        label: 'Kelola / Edit Jadwal PIC',
+        hint: 'Menambah atau mengubah slot jadwal mingguan PIC (termasuk lewat Import Bulk).'
+      }
+    ]
+  },
+  {
+    node: 'picProfiles',
+    title: 'Profil PIC',
+    description: 'Kontrol akses data detail kontak, rekening, catatan, dan foto profil PIC.',
+    accent: 'indigo',
+    items: [
+      {
+        key: 'picProfilesRead',
+        label: 'Lihat Profil PIC',
+        hint: 'Melihat halaman Detail PIC, foto profil, nomor HP, email, dan data rekening.'
+      },
+      {
+        key: 'picProfilesWrite',
+        label: 'Kelola / Edit Profil PIC',
+        hint: 'Mengubah informasi profil, mengunggah/crop foto profil, dan memperbarui data profil.'
+      }
+    ]
+  },
+  {
+    node: 'picAttendance',
+    title: 'Absensi PIC',
+    description: 'Kontrol akses modul kehadiran & rekap absensi PIC.',
+    accent: 'teal',
+    items: [
+      {
+        key: 'picAttendanceRead',
+        label: 'Lihat Absensi PIC',
+        hint: 'Melihat modul dan rekap kehadiran Absensi PIC.'
+      },
+      {
+        key: 'picAttendanceWrite',
+        label: 'Kelola / Edit Absensi PIC',
+        hint: 'Mencatat, mengubah, dan mengelola data kehadiran Absensi PIC.'
+      }
+    ]
+  }
+];
+
+const ALL_PERMISSION_KEYS = PERMISSION_GROUPS.flatMap((g) => g.items.map((it) => it.key));
+
+function getFullPermissions() {
+  const perms = {};
+  ALL_PERMISSION_KEYS.forEach((k) => {
+    perms[k] = true;
+  });
+  return perms;
+}
+
+function getDefaultPermissionsForNewAccount() {
+  const perms = {};
+  ALL_PERMISSION_KEYS.forEach((k) => {
+    perms[k] = k !== 'adminSecretsRead' && k !== 'adminSecretsWrite';
+  });
+  return perms;
+}
+
+function getLegacyFallbackPermissions(uid) {
+  if (uid === MASTER_UID) return getFullPermissions();
+  const isPrimary = uid === PRIMARY_LEGACY_ADMIN_UID;
+  const perms = {};
+  ALL_PERMISSION_KEYS.forEach((k) => {
+    if (k === 'adminSecretsRead' || k === 'adminSecretsWrite') {
+      perms[k] = isPrimary;
+    } else {
+      perms[k] = LEGACY_ADMIN_UIDS.includes(uid);
+    }
+  });
+  return perms;
+}
+
+function normalizePermissions(raw, fallbackUid = null) {
+  if (!raw || typeof raw !== 'object') {
+    return fallbackUid ? getLegacyFallbackPermissions(fallbackUid) : getDefaultPermissionsForNewAccount();
+  }
+  const normalized = {};
+  ALL_PERMISSION_KEYS.forEach((k) => {
+    normalized[k] = raw[k] === true;
+  });
+  return normalized;
+}
+
+function isMasterUser() {
+  return Boolean(state.isMaster && state.user && state.user.uid === MASTER_UID);
+}
+
+function hasPermission(permKey) {
+  if (!state.isAdmin || !state.user) return false;
+  if (isMasterUser()) return true;
+  if (state.accountStatus === 'deactive') return false;
+  return state.permissions?.[permKey] === true;
+}
+
+function hasAnyPermission(keys = []) {
+  return keys.some((k) => hasPermission(k));
+}
+
+// Sanitize a public display label so an email address is NEVER leaked into public /rooms
+function sanitizePublicLabel(raw, fallback = 'Admin') {
+  const cleaned = String(raw || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+  if (!cleaned) return fallback;
+  // Block raw email format as a safety net so login identifier never leaks publicly
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) {
+    return fallback;
+  }
+  return cleaned;
+}
+
+function getDefaultLegacyLabel(uid) {
+  const known = LEGACY_KNOWN_ACCOUNTS.find((a) => a.uid === uid);
+  return known ? known.defaultLabel : 'Admin';
+}
+
+// Non-sensitive actor label written to public /rooms (createdBy / updatedBy)
+function getActorLabel() {
+  if (!state.user) return 'Admin';
+  if (state.user.uid === MASTER_UID) return 'Master';
+  if (state.accountLabel) {
+    return sanitizePublicLabel(state.accountLabel, getDefaultLegacyLabel(state.user.uid));
+  }
+  return getDefaultLegacyLabel(state.user.uid);
+}
+
+function getPermissionLabel(permKey) {
+  for (const g of PERMISSION_GROUPS) {
+    const found = g.items.find((it) => it.key === permKey);
+    if (found) return found.label;
+  }
+  return permKey;
+}
+
+// Lightweight append-only Activity Log writer (/accountLogs) — fire-and-forget, never breaks UX
+function logAccountActivity({ action, category = 'system', detail = '', target = '', userOverride = null, labelOverride = '' } = {}) {
+  const activeUser = userOverride || state.user;
+  if (!activeUser || !activeUser.uid || !action) return Promise.resolve();
+
+  const offset = typeof state.serverTimeOffsetMs === 'number' && !Number.isNaN(state.serverTimeOffsetMs)
+    ? state.serverTimeOffsetMs
+    : 0;
+  const nowTs = Date.now() + offset;
+
+  const actorLabel = labelOverride
+    ? sanitizePublicLabel(labelOverride, 'Admin')
+    : (activeUser.uid === MASTER_UID ? 'Master' : getActorLabel());
+
+  const payload = {
+    ts: nowTs,
+    uid: activeUser.uid,
+    email: String(activeUser.email || '').slice(0, 160),
+    label: String(actorLabel || 'Admin').slice(0, 50),
+    action: String(action).slice(0, 40),
+    category: String(category).slice(0, 24),
+    detail: String(detail || '').slice(0, 240),
+    target: String(target || '').slice(0, 120)
+  };
+
+  try {
+    const newLogRef = push(ref(db, 'accountLogs'));
+    return set(newLogRef, payload).catch(() => {});
+  } catch (_) {
+    return Promise.resolve();
+  }
+}
+
+export {
+  PERMISSION_GROUPS,
+  ALL_PERMISSION_KEYS,
+  getFullPermissions,
+  getDefaultPermissionsForNewAccount,
+  getLegacyFallbackPermissions,
+  normalizePermissions,
+  isMasterUser,
+  hasPermission,
+  hasAnyPermission,
+  sanitizePublicLabel,
+  getDefaultLegacyLabel,
+  getActorLabel,
+  getPermissionLabel,
+  logAccountActivity
+};
