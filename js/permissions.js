@@ -70,19 +70,19 @@ const PERMISSION_GROUPS = [
   },
   {
     node: 'pics',
-    title: 'PIC Master (Data PIC)',
-    description: 'Kontrol akses daftar induk PIC Campus Visit.',
+    title: 'PIC Master (List PIC)',
+    description: 'Kontrol akses daftar induk PIC Campus Visit beserta foto profilnya.',
     accent: 'emerald',
     items: [
       {
         key: 'picsRead',
-        label: 'Lihat Data PIC',
-        hint: 'Membuka halaman Daftar PIC dan melihat daftar nama serta jurusan PIC.'
+        label: 'Lihat List PIC',
+        hint: 'Membuka halaman List PIC serta melihat nama, jurusan, dan foto profil PIC (tanpa detail kontak/rekening).'
       },
       {
         key: 'picsWrite',
-        label: 'Kelola / Tambah / Edit / Hapus Data PIC',
-        hint: 'Menambah, mengubah, menghapus PIC, dan melakukan Import Bulk Data PIC.'
+        label: 'Kelola / Tambah / Edit / Hapus List PIC',
+        hint: 'Menambah, mengubah, menghapus PIC, dan melakukan Import Bulk List PIC.'
       }
     ]
   },
@@ -107,18 +107,18 @@ const PERMISSION_GROUPS = [
   {
     node: 'picProfiles',
     title: 'Profil PIC',
-    description: 'Kontrol akses data detail kontak, rekening, catatan, dan foto profil PIC.',
+    description: 'Kontrol akses data detail sensitif PIC (nomor HP, email, rekening bank, dan catatan).',
     accent: 'indigo',
     items: [
       {
         key: 'picProfilesRead',
         label: 'Lihat Profil PIC',
-        hint: 'Melihat halaman Detail PIC, foto profil, nomor HP, email, dan data rekening.'
+        hint: 'Melihat data detail sensitif di halaman Detail PIC seperti nomor HP, email pribadi/student, nomor rekening bank, dan catatan.'
       },
       {
         key: 'picProfilesWrite',
         label: 'Kelola / Edit Profil PIC',
-        hint: 'Mengubah informasi profil, mengunggah/crop foto profil, dan memperbarui data profil.'
+        hint: 'Mengubah nomor HP, email, rekening bank, catatan, serta mengunggah/crop foto profil PIC.'
       }
     ]
   },

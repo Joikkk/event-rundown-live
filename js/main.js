@@ -90,6 +90,7 @@ import {
 import {
   confirmDeletePic,
   getDayMetaFromISO,
+  loadPicPhotoOnDemand,
   loadPicProfileOnDemand,
   minutesToHHMM,
   openPicFormModal,
@@ -1127,6 +1128,12 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
           renderPicDetailView();
         }
       });
+    } else if (hasPermission('picsRead')) {
+      loadPicPhotoOnDemand(req.picId).then(() => {
+        if (state.isAdmin && state.view === 'pic-detail' && state.selectedPicId === req.picId) {
+          renderPicDetailView();
+        }
+      });
     }
     return;
   }
@@ -1219,6 +1226,12 @@ function navigateTo(view, idParam = null) {
     window.location.hash = `#pic-detail/${encodeURIComponent(idParam)}`;
     if (hasPermission('picProfilesRead')) {
       loadPicProfileOnDemand(idParam).then(() => {
+        if (state.isAdmin && state.view === 'pic-detail' && state.selectedPicId === idParam) {
+          renderPicDetailView();
+        }
+      });
+    } else if (hasPermission('picsRead')) {
+      loadPicPhotoOnDemand(idParam).then(() => {
         if (state.isAdmin && state.view === 'pic-detail' && state.selectedPicId === idParam) {
           renderPicDetailView();
         }

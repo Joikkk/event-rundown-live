@@ -104,10 +104,11 @@ function subscribeAdminPics() {
 }
 
 const picProfileInFlight = new Map();
+const picPhotoInFlight = new Map();
 
 async function loadPicProfileOnDemand(picId, forceRefresh = false) {
   if (!hasPermission('picProfilesRead') || !picId) return null;
-  if (!forceRefresh && state.picProfilesCache[picId]) {
+  if (!forceRefresh && state.picProfilesCache[picId] && !state.picProfilesCache[picId]._photoOnly) {
     return state.picProfilesCache[picId];
   }
   if (!forceRefresh && picProfileInFlight.has(picId)) {
@@ -129,6 +130,37 @@ async function loadPicProfileOnDemand(picId, forceRefresh = false) {
     }
   })();
   picProfileInFlight.set(picId, req);
+  return req;
+}
+
+// Photo-only lazy loader: allows accounts with picsRead ("Lihat List PIC") to view PIC avatars
+// without needing picProfilesRead (sensitive phone/email/bank fields remain protected).
+async function loadPicPhotoOnDemand(picId, forceRefresh = false) {
+  if (!picId) return null;
+  if (hasPermission('picProfilesRead')) {
+    return loadPicProfileOnDemand(picId, forceRefresh);
+  }
+  if (!hasPermission('picsRead')) return null;
+  if (!forceRefresh && state.picProfilesCache[picId]) {
+    return state.picProfilesCache[picId];
+  }
+  if (!forceRefresh && picPhotoInFlight.has(picId)) {
+    return picPhotoInFlight.get(picId);
+  }
+  const req = (async () => {
+    try {
+      const snap = await get(ref(db, `picProfiles/${picId}/photoDataUrl`));
+      const photoUrl = typeof snap.val() === 'string' ? snap.val() : '';
+      const entry = { ...(state.picProfilesCache[picId] || {}), photoDataUrl: photoUrl, _photoOnly: true };
+      state.picProfilesCache[picId] = entry;
+      return entry;
+    } catch (_) {
+      return state.picProfilesCache[picId] || { photoDataUrl: '', _photoOnly: true };
+    } finally {
+      picPhotoInFlight.delete(picId);
+    }
+  })();
+  picPhotoInFlight.set(picId, req);
   return req;
 }
 
@@ -868,7 +900,7 @@ function ensurePicDataViewMounted() {
           <p class="text-sm text-slate-400 mt-1">Kelola dan lihat detail jadwal setiap PIC Campus Visit.</p>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2.5 self-start sm:self-auto shrink-0">
+        <div id="pic-data-write-actions" class="flex flex-wrap items-center gap-2.5 self-start sm:self-auto shrink-0">
           <button type="button" data-action="open-add-pic" class="h-[42px] px-4 rounded-xl bg-brand hover:bg-brand-hover border border-brand hover:border-brand-hover text-slate-950 text-sm font-extrabold transition-colors inline-flex items-center justify-center gap-2 shadow-sm shrink-0">
             <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
               <line x1="12" y1="5" x2="12" y2="19"></line>
@@ -1081,7 +1113,7 @@ function observeVisiblePicAvatars(rowsEl) {
     const picName = slotEl.dataset.picAvatarName || '';
     if (!picId || !slotEl.isConnected) return;
     delete slotEl.dataset.picAvatarPending;
-    const prof = await loadPicProfileOnDemand(picId);
+    const prof = await loadPicPhotoOnDemand(picId);
     if (!slotEl.isConnected) return;
     const safeUrl = getSafePhotoDataUrl(prof?.photoDataUrl);
     if (safeUrl) {
@@ -1111,6 +1143,9 @@ function renderPicDataView() {
     return;
   }
   if (!ensurePicDataViewMounted()) return;
+
+  const writeActionsEl = document.getElementById('pic-data-write-actions');
+  if (writeActionsEl) writeActionsEl.classList.toggle('d-none', !hasPermission('picsWrite'));
 
   const banner = document.getElementById('pic-data-rules-banner');
   if (banner) banner.innerHTML = renderPicRulesAlertBanner();
@@ -1286,7 +1321,11 @@ function renderPicDetailView() {
     return;
   }
 
-  const schedule = state.picSchedules[picId] || {};
+  const canViewSensitiveProfile = hasPermission('picProfilesRead');
+  const canWritePic = hasPermission('picsWrite');
+  const canViewSchedule = hasPermission('picSchedulesRead');
+
+  const schedule = canViewSchedule ? (state.picSchedules[picId] || {}) : {};
   const profile = state.picProfilesCache[picId] || {};
   const majorMeta = getPicMajorMeta(pic.major || profile.major || '');
   const majorDisplay = majorMeta ? `${majorMeta.name} (${majorMeta.code})` : '-';
@@ -1364,82 +1403,96 @@ function renderPicDetailView() {
               <div class="text-xs font-medium text-slate-400">Jurusan</div>
               <div class="text-xs sm:text-sm font-semibold ${majorMeta ? 'text-brand-soft' : 'text-slate-500'} mt-0.5 break-words">${escapeHtml(majorDisplay)}</div>
             </div>
-            <div>
-              <div class="text-xs font-medium text-slate-400">Nomor HP / WhatsApp</div>
-              <div class="text-sm font-bold text-slate-100 font-mono mt-0.5">${escapeHtml(phoneDisplay)}</div>
-            </div>
-          </div>
-
-          <div class="space-y-3 sm:border-l sm:border-line sm:pl-6 min-w-0">
-            <div>
-              <div class="text-xs font-medium text-slate-400">Email Pribadi</div>
-              <div class="text-xs sm:text-sm font-semibold ${profile.personalEmail ? 'text-slate-100' : 'text-slate-500'} mt-0.5 break-all">${escapeHtml(personalEmailDisplay)}</div>
-            </div>
-            <div>
-              <div class="text-xs font-medium text-slate-400">Email Student</div>
-              <div class="text-xs sm:text-sm font-semibold ${profile.studentEmail ? 'text-slate-100' : 'text-slate-500'} mt-0.5 break-all">${escapeHtml(studentEmailDisplay)}</div>
-            </div>
-          </div>
-
-          <div class="space-y-3 xl:border-l xl:border-line xl:pl-6 min-w-0">
-            <div>
-              <div class="text-xs font-medium text-slate-400">${escapeHtml(bankLabel)}</div>
-              <div class="text-sm sm:text-base font-bold text-white font-mono mt-0.5">${escapeHtml(bankAccDisplay)}</div>
-            </div>
-            ${profile.notes ? `
+            ${canViewSensitiveProfile ? `
               <div>
-                <div class="text-xs font-medium text-slate-400">Catatan</div>
-                <div class="text-xs text-slate-300 mt-0.5 leading-relaxed">${escapeHtml(profile.notes)}</div>
+                <div class="text-xs font-medium text-slate-400">Nomor HP / WhatsApp</div>
+                <div class="text-sm font-bold text-slate-100 font-mono mt-0.5">${escapeHtml(phoneDisplay)}</div>
               </div>
             ` : ''}
           </div>
+
+          ${canViewSensitiveProfile ? `
+            <div class="space-y-3 sm:border-l sm:border-line sm:pl-6 min-w-0">
+              <div>
+                <div class="text-xs font-medium text-slate-400">Email Pribadi</div>
+                <div class="text-xs sm:text-sm font-semibold ${profile.personalEmail ? 'text-slate-100' : 'text-slate-500'} mt-0.5 break-all">${escapeHtml(personalEmailDisplay)}</div>
+              </div>
+              <div>
+                <div class="text-xs font-medium text-slate-400">Email Student</div>
+                <div class="text-xs sm:text-sm font-semibold ${profile.studentEmail ? 'text-slate-100' : 'text-slate-500'} mt-0.5 break-all">${escapeHtml(studentEmailDisplay)}</div>
+              </div>
+            </div>
+
+            <div class="space-y-3 xl:border-l xl:border-line xl:pl-6 min-w-0">
+              <div>
+                <div class="text-xs font-medium text-slate-400">${escapeHtml(bankLabel)}</div>
+                <div class="text-sm sm:text-base font-bold text-white font-mono mt-0.5">${escapeHtml(bankAccDisplay)}</div>
+              </div>
+              ${profile.notes ? `
+                <div>
+                  <div class="text-xs font-medium text-slate-400">Catatan</div>
+                  <div class="text-xs text-slate-300 mt-0.5 leading-relaxed">${escapeHtml(profile.notes)}</div>
+                </div>
+              ` : ''}
+            </div>
+          ` : `
+            <div class="sm:col-span-1 xl:col-span-2 sm:border-l sm:border-line sm:pl-6 flex items-center">
+              <div class="rounded-xl bg-canvas/80 border border-line px-4 py-3 text-xs text-slate-400 leading-relaxed">
+                Informasi detail sensitif (Nomor HP, Email, Rekening Bank, &amp; Catatan) disembunyikan karena akun Anda tidak memiliki izin <strong class="text-slate-200">Lihat Profil PIC</strong>.
+              </div>
+            </div>
+          `}
         </div>
       </div>
 
-      <!-- Actions -->
-      <div class="flex flex-wrap items-center gap-2.5 shrink-0">
-        <button type="button" data-action="open-edit-pic" data-pic-id="${escapeHtml(picId)}" class="px-5 py-2.5 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-sm font-extrabold transition-colors flex items-center gap-2 shadow-sm">
-          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
-            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
-          </svg>
-          <span>Edit Data</span>
-        </button>
-        <button type="button" data-action="delete-pic" data-pic-id="${escapeHtml(picId)}" class="px-4 py-2.5 rounded-xl bg-elevated hover:bg-red-950/80 hover:border-red-700 hover:text-red-200 border border-line-strong text-sm font-semibold text-slate-300 transition-colors flex items-center gap-1.5">
-          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="3 6 5 6 21 6"></polyline>
-            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
-            <path d="M10 11v6M14 11v6"></path>
-          </svg>
-          <span>Hapus</span>
-        </button>
-      </div>
+      ${canWritePic ? `
+        <!-- Actions -->
+        <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button type="button" data-action="open-edit-pic" data-pic-id="${escapeHtml(picId)}" class="px-5 py-2.5 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-sm font-extrabold transition-colors flex items-center gap-2 shadow-sm">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+            </svg>
+            <span>Edit Data</span>
+          </button>
+          <button type="button" data-action="delete-pic" data-pic-id="${escapeHtml(picId)}" class="px-4 py-2.5 rounded-xl bg-elevated hover:bg-red-950/80 hover:border-red-700 hover:text-red-200 border border-line-strong text-sm font-semibold text-slate-300 transition-colors flex items-center gap-1.5">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="3 6 5 6 21 6"></polyline>
+              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+              <path d="M10 11v6M14 11v6"></path>
+            </svg>
+            <span>Hapus</span>
+          </button>
+        </div>
+      ` : ''}
     </div>
 
-    <!-- Weekly Schedule Timetable Card (Matches Reference Image 2) -->
-    <div class="bg-surface border border-line rounded-2xl p-5 sm:p-6 space-y-5">
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-brand/12 border border-brand/30 text-brand flex items-center justify-center shrink-0">
-          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-            <line x1="16" y1="2" x2="16" y2="6"></line>
-            <line x1="8" y1="2" x2="8" y2="6"></line>
-            <line x1="3" y1="10" x2="21" y2="10"></line>
-          </svg>
+    ${canViewSchedule ? `
+      <!-- Weekly Schedule Timetable Card (Matches Reference Image 2) -->
+      <div class="bg-surface border border-line rounded-2xl p-5 sm:p-6 space-y-5">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-brand/12 border border-brand/30 text-brand flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+              <line x1="16" y1="2" x2="16" y2="6"></line>
+              <line x1="8" y1="2" x2="8" y2="6"></line>
+              <line x1="3" y1="10" x2="21" y2="10"></line>
+            </svg>
+          </div>
+          <div>
+            <h2 class="text-lg font-extrabold text-white">Jadwal PIC</h2>
+            <p class="text-xs sm:text-sm text-slate-400">Overview ketersediaan jadwal PIC dalam satu minggu (Senin–Sabtu).</p>
+          </div>
         </div>
-        <div>
-          <h2 class="text-lg font-extrabold text-white">Jadwal PIC</h2>
-          <p class="text-xs sm:text-sm text-slate-400">Overview ketersediaan jadwal PIC dalam satu minggu (Senin–Sabtu).</p>
+
+        ${renderWeeklyTimetableGrid(schedule)}
+
+        <!-- Compact Daily Slot Summary (Especially helpful on Mobile) -->
+        <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5 pt-1">
+          ${daySummaryPills}
         </div>
       </div>
-
-      ${renderWeeklyTimetableGrid(schedule)}
-
-      <!-- Compact Daily Slot Summary (Especially helpful on Mobile) -->
-      <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5 pt-1">
-        ${daySummaryPills}
-      </div>
-    </div>
+    ` : ''}
   `;
 }
 
@@ -1931,6 +1984,7 @@ export {
   ensurePicListProfilesLoaded,
   getDayMetaFromISO,
   getPicMajorFullName,
+  loadPicPhotoOnDemand,
   loadPicProfileOnDemand,
   minutesToHHMM,
   normalizePicPhoneForStorage,

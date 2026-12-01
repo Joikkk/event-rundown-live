@@ -131,6 +131,7 @@
           ".validate": "newData.isString() && newData.val().length <= 500"
         },
         "photoDataUrl": {
+          ".read": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('picsRead').val() === true || root.child('userPermissions').child(auth.uid).child('picProfilesRead').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))",
           ".validate": "newData.isString() && (newData.val().length === 0 || (newData.val().beginsWith('data:image/') && newData.val().length <= 60000))"
         }
       }
