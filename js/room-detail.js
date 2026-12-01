@@ -57,7 +57,7 @@ function renderRoomDetail(activeRooms) {
       isCurrent
         ? 'bg-elevated text-white border-brand/70'
         : 'bg-surface text-slate-400 hover:text-white border-line'
-    }">${dot}<span>${escapeHtml(r.name)}</span></button>`;
+    }">${dot}<span>${escapeHtml(r.eventTitle || r.name)}</span></button>`;
   }).join('');
 
   const stats = computeRoomStats(room);
@@ -226,14 +226,14 @@ function renderRoomDetail(activeRooms) {
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-line/80">
         <div>
           <div class="flex items-center gap-2.5 flex-wrap">
-            <h1 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">${escapeHtml(room.name)}</h1>
+            <h1 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">${escapeHtml(room.eventTitle || room.name)}</h1>
             ${isLive
               ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-extrabold uppercase tracking-wider ${isDelayed ? 'bg-red-600 text-white' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'}"><span class="w-2 h-2 rounded-full ${isDelayed ? 'bg-white' : 'bg-emerald-400'} animate-live-dot"></span>ON AIR</span>`
               : `<span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-bold uppercase tracking-wider bg-elevated text-slate-400 border border-line">STANDBY</span>`
             }
           </div>
           <p class="text-sm text-slate-400 mt-1">
-            ${escapeHtml(room.eventTitle || 'Event Live')}${room.location ? ` &bull; ${escapeHtml(room.location)}` : ''}${room.date ? ` &bull; ${formatDateReadable(room.date)}` : ''}
+            ${escapeHtml(room.name || '')}${room.location ? ` &bull; ${escapeHtml(room.location)}` : ''}${room.date ? ` &bull; ${formatDateReadable(room.date)}` : ''}
           </p>
         </div>
 

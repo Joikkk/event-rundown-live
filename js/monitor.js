@@ -501,11 +501,11 @@ function renderMasterMonitor(activeRooms, historyRooms) {
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
               <div class="flex items-center gap-2 flex-wrap">
-                <h2 class="text-lg font-extrabold text-white tracking-tight truncate">${escapeHtml(room.name)}</h2>
+                <h2 class="text-lg font-extrabold text-white tracking-tight truncate">${escapeHtml(room.eventTitle || room.name)}</h2>
                 ${statusBadge}
               </div>
               <p class="text-xs text-slate-400 mt-1 truncate">
-                ${escapeHtml(room.eventTitle || 'Event Live')}${room.location ? ` &bull; ${escapeHtml(room.location)}` : ''}
+                ${escapeHtml(room.name || '')}${room.location ? ` &bull; ${escapeHtml(room.location)}` : ''}
               </p>
             </div>
             <div class="flex items-center gap-2 shrink-0">
