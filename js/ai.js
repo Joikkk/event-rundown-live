@@ -60,12 +60,12 @@ function updateApiKeyStatusUI() {
     pill.textContent = 'AI READY';
     pill.className = 'px-2 py-0.5 rounded font-mono text-[10px] font-bold uppercase tracking-wide bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
     if (input && !input.value) input.placeholder = 'API Key tersimpan (masukkan key baru untuk mengganti)';
-    if (hint) hint.textContent = 'Status: Gemini API Key aktif dan siap digunakan untuk scan foto / PDF.';
+    if (hint) hint.textContent = 'Status: API Key aktif dan siap digunakan untuk scan foto / PDF.';
   } else {
     pill.textContent = 'API KEY BELUM DIISI';
     pill.className = 'px-2 py-0.5 rounded font-mono text-[10px] font-bold uppercase tracking-wide bg-orange-500/15 text-orange-300 border border-orange-500/40';
-    if (input) input.placeholder = 'Tempel Gemini API Key Anda (contoh: AIzaSy...)';
-    if (hint) hint.textContent = 'Status: Belum ada Gemini API Key. Diperlukan hanya untuk scan Foto/PDF (Excel/CSV tetap jalan tanpa API Key).';
+    if (input) input.placeholder = 'Tempel API Key Anda (AIzaSy..., hel_ai_..., sk-or-..., sk-...)';
+    if (hint) hint.textContent = 'Status: Belum ada API Key. Diperlukan hanya untuk scan Foto/PDF (Excel/CSV tetap jalan tanpa API Key).';
   }
 }
 
@@ -92,7 +92,7 @@ async function saveAdminGeminiApiKey() {
   const input = document.getElementById('import-apikey-input');
   const key = (input.value || '').trim();
   if (!key) {
-    showToast('Masukkan Gemini API Key terlebih dahulu.', 'warning');
+    showToast('Masukkan API Key terlebih dahulu.', 'warning');
     return;
   }
   try {
@@ -104,15 +104,15 @@ async function saveAdminGeminiApiKey() {
     logAccountActivity({
       action: 'secret_update',
       category: 'secret',
-      detail: 'Memperbarui Gemini API Key di /adminSecrets',
+      detail: 'Memperbarui API Key AI di /adminSecrets',
       target: 'adminSecrets/geminiApiKey'
     });
-    showToast('Gemini API Key berhasil disimpan aman di server.', 'success');
+    showToast('API Key berhasil disimpan aman di server.', 'success');
   } catch (err) {
     if (err && err.code === 'PERMISSION_DENIED') {
       showToast('Gagal menyimpan API Key: akun Anda tidak memiliki izin mengubah API Key.', 'error');
     } else {
-      handleWriteError(err, 'Gagal menyimpan Gemini API Key ke server.');
+      handleWriteError(err, 'Gagal menyimpan API Key ke server.');
     }
   }
 }
@@ -127,15 +127,15 @@ async function clearAdminGeminiApiKey() {
     logAccountActivity({
       action: 'secret_delete',
       category: 'secret',
-      detail: 'Menghapus Gemini API Key dari /adminSecrets',
+      detail: 'Menghapus API Key AI dari /adminSecrets',
       target: 'adminSecrets/geminiApiKey'
     });
-    showToast('Gemini API Key dihapus dari server.', 'info');
+    showToast('API Key dihapus dari server.', 'info');
   } catch (err) {
     if (err && err.code === 'PERMISSION_DENIED') {
       showToast('Gagal menghapus API Key: akun Anda tidak memiliki izin mengubah /adminSecrets.', 'error');
     } else {
-      handleWriteError(err, 'Gagal menghapus Gemini API Key.');
+      handleWriteError(err, 'Gagal menghapus API Key.');
     }
   }
 }
@@ -510,14 +510,124 @@ async function discoverGeminiModels(apiKey) {
   }
 }
 
+const AI_PROVIDER_KEY = 'rundown_ai_provider';
+const AI_CUSTOM_URL_KEY = 'rundown_ai_custom_url';
+
+function getSelectedAiProvider(apiKey) {
+  let stored = 'auto';
+  try {
+    stored = localStorage.getItem(AI_PROVIDER_KEY) || 'auto';
+  } catch (_) {}
+  if (stored !== 'auto') return stored;
+  if (apiKey.startsWith('AIza')) return 'google';
+  if (apiKey.startsWith('hel_ai_')) return 'helipod';
+  if (apiKey.startsWith('sk-or-')) return 'openrouter';
+  if (apiKey.startsWith('sk-')) return 'openai';
+  return 'google';
+}
+
+function getOpenAICompatibleConfig(provider) {
+  if (provider === 'helipod') {
+    return {
+      url: 'https://api.helipod.io/v1/chat/completions',
+      models: ['gemini-2.5-flash', 'gemini-2.0-flash', 'gpt-4o-mini'],
+      label: 'Helipod'
+    };
+  }
+  if (provider === 'openrouter') {
+    return {
+      url: 'https://openrouter.ai/api/v1/chat/completions',
+      models: ['google/gemini-2.5-flash', 'google/gemini-2.0-flash-001', 'openai/gpt-4o-mini'],
+      label: 'OpenRouter'
+    };
+  }
+  if (provider === 'openai') {
+    return {
+      url: 'https://api.openai.com/v1/chat/completions',
+      models: ['gpt-4o-mini', 'gpt-4o'],
+      label: 'OpenAI'
+    };
+  }
+  let customUrl = '';
+  try {
+    customUrl = (localStorage.getItem(AI_CUSTOM_URL_KEY) || '').trim();
+  } catch (_) {}
+  return {
+    url: customUrl,
+    models: ['gemini-2.5-flash', 'gemini-2.0-flash', 'gpt-4o-mini'],
+    label: 'Custom Endpoint'
+  };
+}
+
+async function parseWithOpenAICompatibleAI(apiKey, provider, prompt, inlinePart) {
+  if (inlinePart.mimeType === 'application/pdf') {
+    throw new Error('Format PDF saat ini hanya didukung langsung oleh Google AI Studio. Untuk provider lain, silakan upload/paste screenshot gambar (PNG/JPG/WEBP).');
+  }
+  const cfg = getOpenAICompatibleConfig(provider);
+  if (!cfg.url || !/^https:\/\/.+/i.test(cfg.url)) {
+    throw new Error('URL Endpoint Custom belum diisi atau tidak valid (harus diawali https://).');
+  }
+
+  const dataUri = `data:${inlinePart.mimeType};base64,${inlinePart.data}`;
+  let lastError = null;
+
+  for (const model of cfg.models) {
+    const resp = await fetch(cfg.url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${apiKey}`
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0.1,
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: prompt },
+              { type: 'image_url', image_url: { url: dataUri } }
+            ]
+          }
+        ]
+      })
+    });
+
+    const data = await resp.json().catch(() => ({}));
+    if (resp.status === 401 || resp.status === 403) {
+      throw new Error(`API Key ditolak oleh ${cfg.label} (${data?.error?.message || resp.status}). Periksa kembali API Key atau saldo Anda.`);
+    }
+    if (resp.status === 404 || resp.status === 400) {
+      lastError = new Error(data?.error?.message || `Model ${model} tidak tersedia di ${cfg.label}.`);
+      continue;
+    }
+    if (!resp.ok) {
+      lastError = new Error(data?.error?.message || `${cfg.label} API error (${resp.status}).`);
+      continue;
+    }
+
+    const rawText = data?.choices?.[0]?.message?.content || '';
+    if (!rawText) {
+      lastError = new Error(`${cfg.label} tidak mengembalikan teks.`);
+      continue;
+    }
+
+    const parsed = parseAiJsonText(rawText);
+    const items = Array.isArray(parsed?.items) ? parsed.items : (Array.isArray(parsed) ? parsed : []);
+    return normalizeImportedItems(items);
+  }
+
+  throw lastError || new Error(`Gagal membaca gambar menggunakan ${cfg.label}.`);
+}
+
 async function parseWithGeminiAI(file) {
   const apiKey = (state.geminiApiKey || '').trim();
   if (!apiKey) {
     if (hasPermission('adminSecretsWrite')) {
       document.getElementById('import-apikey-panel').classList.remove('d-none');
-      throw new Error('Gemini API Key belum diisi. Silakan masukkan API Key gratis Anda di kotak "Pengaturan Gemini API Key" di atas lalu klik Simpan Key.');
+      throw new Error('API Key belum diisi. Silakan masukkan API Key Anda di kotak "Pengaturan API Key" di atas lalu klik Simpan Key.');
     }
-    throw new Error('Gemini API Key belum tersedia di server atau akun Anda tidak memiliki izin menggunakan AI. Hubungi Master Admin.');
+    throw new Error('API Key belum tersedia di server atau akun Anda tidak memiliki izin menggunakan AI. Hubungi Master Admin.');
   }
 
   const inlinePart = await prepareFileForGemini(file);
@@ -543,6 +653,11 @@ Aturan wajib:
 5. "notes": jika ada kolom LOKASI / TEMPAT / CATATAN / KETERANGAN, masukkan ke sini (misal "Lokasi: LH"). Jika sel lokasi di-merge untuk beberapa baris, salin nilai lokasi tersebut ke semua baris yang dicakupnya! Jika tidak ada, isi "".
 6. Abaikan baris judul banner atas, baris header kolom, dan baris kosong/pembatas warna.
 7. Kembalikan HANYA JSON valid tanpa teks tambahan atau markdown.`;
+
+  const provider = getSelectedAiProvider(apiKey);
+  if (provider !== 'google') {
+    return parseWithOpenAICompatibleAI(apiKey, provider, prompt, inlinePart);
+  }
 
   const models = await discoverGeminiModels(apiKey);
   let lastError = null;
@@ -915,6 +1030,22 @@ function initImportModalListeners() {
     if (!requirePermission('adminSecretsWrite', 'Akun Anda tidak memiliki izin untuk mengelola API Key AI.')) return;
     document.getElementById('import-apikey-panel').classList.toggle('d-none');
   });
+  const providerSel = document.getElementById('import-ai-provider');
+  const customUrlEl = document.getElementById('import-ai-custom-url');
+  if (providerSel && customUrlEl) {
+    try {
+      providerSel.value = localStorage.getItem(AI_PROVIDER_KEY) || 'auto';
+      customUrlEl.value = localStorage.getItem(AI_CUSTOM_URL_KEY) || '';
+    } catch (_) {}
+    customUrlEl.classList.toggle('d-none', providerSel.value !== 'custom');
+    providerSel.addEventListener('change', () => {
+      try { localStorage.setItem(AI_PROVIDER_KEY, providerSel.value); } catch (_) {}
+      customUrlEl.classList.toggle('d-none', providerSel.value !== 'custom');
+    });
+    customUrlEl.addEventListener('input', () => {
+      try { localStorage.setItem(AI_CUSTOM_URL_KEY, customUrlEl.value.trim()); } catch (_) {}
+    });
+  }
   document.getElementById('btn-save-apikey').addEventListener('click', saveAdminGeminiApiKey);
   document.getElementById('btn-clear-apikey').addEventListener('click', clearAdminGeminiApiKey);
   document.getElementById('btn-run-ai-parse').addEventListener('click', runAiImportParse);
