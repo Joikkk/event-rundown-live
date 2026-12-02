@@ -1070,11 +1070,11 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
 
   // 1. Fresh Post-Login Landing Split
   if (isPostLogin && memberActive) {
-    state.view = 'my-profile';
+    state.view = 'monitor';
     state.selectedRoomId = null;
     state.selectedPicId = null;
     state.selectedAccountUid = null;
-    replaceUrlToHash('#my-profile');
+    replaceUrlToHash('#monitor');
     return;
   }
 

@@ -2425,35 +2425,14 @@ function renderMemberPortalView() {
   const picId = state.linkedPicId;
 
   const subTabsHtml = `
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-      <div>
-        <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold uppercase tracking-wider mb-1.5">
-          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-          Portal Member (PIC)
-        </div>
-        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-          ${isAttendanceTab ? 'Absensi &amp; Fee Saya' : 'Profil &amp; Jadwal Saya'}
-        </h1>
+    <div>
+      <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold uppercase tracking-wider mb-1.5">
+        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+        Portal Member (PIC)
       </div>
-
-      <div class="flex items-center gap-2">
-        <button type="button" data-action="member-open-profile"
-          class="px-3.5 py-2 rounded-lg border text-xs sm:text-sm font-bold transition-colors ${
-            !isAttendanceTab
-              ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-200'
-              : 'bg-surface border-line text-slate-300 hover:text-white hover:bg-elevated'
-          }">
-          Profil &amp; Jadwal Saya
-        </button>
-        <button type="button" data-action="member-open-attendance"
-          class="px-3.5 py-2 rounded-lg border text-xs sm:text-sm font-bold transition-colors ${
-            isAttendanceTab
-              ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-200'
-              : 'bg-surface border-line text-slate-300 hover:text-white hover:bg-elevated'
-          }">
-          Absensi &amp; Fee Saya
-        </button>
-      </div>
+      <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+        ${isAttendanceTab ? 'Absensi &amp; Fee Saya' : 'Profil &amp; Jadwal Saya'}
+      </h1>
     </div>
   `;
 

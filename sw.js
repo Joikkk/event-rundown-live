@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rundown-live-shell-v41';
+const CACHE_NAME = 'rundown-live-shell-v42';
 const APP_SHELL = [
   './',
   './index.html',
