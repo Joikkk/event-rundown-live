@@ -245,10 +245,15 @@ function resetLoginFormFields() {
     emailEl.value = '';
   }
   if (passEl) {
+    passEl.type = 'password';
     passEl.setAttribute('readonly', 'readonly');
     passEl.defaultValue = '';
     passEl.value = '';
   }
+  const eyeOff = document.getElementById('icon-login-eye-off');
+  const eyeOn = document.getElementById('icon-login-eye-on');
+  if (eyeOff) eyeOff.classList.remove('d-none');
+  if (eyeOn) eyeOn.classList.add('d-none');
 }
 
 function openLoginModal() {
@@ -2021,6 +2026,18 @@ document.getElementById('btn-logout').addEventListener('click', () => {
   });
 });
 
+// Password visibility toggle on Login Page
+document.getElementById('btn-toggle-login-password')?.addEventListener('click', () => {
+  const passEl = document.getElementById('login-password');
+  const eyeOff = document.getElementById('icon-login-eye-off');
+  const eyeOn = document.getElementById('icon-login-eye-on');
+  if (!passEl) return;
+  const showing = passEl.type === 'text';
+  passEl.type = showing ? 'password' : 'text';
+  if (eyeOff) eyeOff.classList.toggle('d-none', !showing);
+  if (eyeOn) eyeOn.classList.toggle('d-none', showing);
+});
+
 // Login Form Submit
 document.getElementById('form-login').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -2028,10 +2045,12 @@ document.getElementById('form-login').addEventListener('submit', async (e) => {
   const password = document.getElementById('login-password').value;
   const errBox = document.getElementById('login-error');
   const submitBtn = document.getElementById('btn-submit-login');
+  const submitLabel = document.getElementById('btn-submit-login-text');
 
   errBox.classList.add('d-none');
   submitBtn.disabled = true;
-  submitBtn.textContent = 'Memproses...';
+  if (submitLabel) submitLabel.textContent = 'Memproses...';
+  else submitBtn.textContent = 'Memproses...';
 
   try {
     // Stamp fresh activity timestamp & mark post-login redirect before sign-in
@@ -2054,7 +2073,8 @@ document.getElementById('form-login').addEventListener('submit', async (e) => {
     errBox.classList.remove('d-none');
   } finally {
     submitBtn.disabled = false;
-    submitBtn.textContent = 'Masuk';
+    if (submitLabel) submitLabel.textContent = 'Login';
+    else submitBtn.textContent = 'Login';
   }
 });
 

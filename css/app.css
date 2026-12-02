@@ -85,3 +85,192 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 .d-none {
   display: none !important;
 }
+
+/* ==================== FULL-SCREEN CAMVIS LOGIN PAGE ==================== */
+.camvis-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.camvis-login-overlay {
+  background:
+    radial-gradient(circle at 24% 62%, rgba(2, 195, 249, 0.16) 0%, rgba(2, 195, 249, 0.04) 36%, rgba(3, 7, 17, 0) 64%),
+    radial-gradient(circle at 78% 22%, rgba(2, 195, 249, 0.11) 0%, rgba(3, 7, 17, 0) 48%),
+    linear-gradient(160deg, #040a16 0%, #020611 55%, #030b18 100%);
+}
+
+.camvis-login-back {
+  position: fixed;
+  top: 1rem;
+  left: 1rem;
+  z-index: 20;
+  background: rgba(17, 21, 28, 0.72);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.camvis-login-shell {
+  min-height: 100vh;
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 2.5rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  position: relative;
+}
+
+.camvis-login-hero-mobile {
+  position: relative;
+  width: 100%;
+  max-width: 310px;
+  margin: 0 auto -3.75rem;
+  padding-top: 1.25rem;
+  user-select: none;
+  pointer-events: none;
+}
+
+.camvis-login-hero-desktop {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  user-select: none;
+  pointer-events: none;
+}
+
+.camvis-login-tower-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 540px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.camvis-login-tower-aura {
+  position: absolute;
+  inset: 1rem;
+  border-radius: 9999px;
+  filter: blur(48px);
+  opacity: 0.55;
+  background: radial-gradient(circle, rgba(2, 195, 249, 0.30) 0%, rgba(2, 195, 249, 0.07) 52%, rgba(2, 195, 249, 0) 76%);
+}
+
+.camvis-login-card-wrap {
+  position: relative;
+  z-index: 10;
+  width: 100%;
+  max-width: 410px;
+  margin: 0 auto;
+}
+
+.camvis-login-card {
+  background: transparent;
+  border: 0;
+  border-radius: 1.25rem;
+  padding: 0.75rem 0.5rem 1.5rem;
+  box-shadow: none;
+}
+
+.camvis-login-logo {
+  width: 2.75rem;
+  height: 2.75rem;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: drop-shadow(0 0 12px rgba(2, 195, 249, 0.48));
+}
+
+.camvis-login-field {
+  background: rgba(6, 13, 25, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.26);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+}
+
+.camvis-login-field:focus-within {
+  border-color: #02c3f9;
+  background: rgba(6, 17, 33, 0.92);
+  box-shadow: 0 0 0 3px rgba(2, 195, 249, 0.16);
+}
+
+.camvis-login-btn {
+  background: linear-gradient(90deg, #22d3ee 0%, #02c3f9 55%, #38bdf8 100%);
+  color: #041220;
+  box-shadow: 0 8px 26px rgba(2, 195, 249, 0.34);
+  transition: transform 0.15s ease, box-shadow 0.18s ease, filter 0.18s ease;
+}
+
+.camvis-login-btn:hover:not(:disabled) {
+  filter: brightness(1.07);
+  box-shadow: 0 10px 32px rgba(2, 195, 249, 0.48);
+  transform: translateY(-1px);
+}
+
+.camvis-login-btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.camvis-login-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.camvis-login-tower-glow {
+  filter: drop-shadow(0 0 26px rgba(2, 195, 249, 0.34)) drop-shadow(0 18px 42px rgba(2, 195, 249, 0.16));
+}
+
+.camvis-login-mobile-fade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 7rem;
+  background: linear-gradient(180deg, rgba(3, 8, 18, 0) 0%, rgba(3, 8, 18, 0.55) 55%, rgba(3, 8, 18, 0.98) 92%, #030812 100%);
+}
+
+@media (min-width: 768px) {
+  .camvis-login-back {
+    top: 1.5rem;
+    left: 1.5rem;
+  }
+  .camvis-login-shell {
+    padding: 3rem 2rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    align-items: center;
+    gap: 2.5rem;
+  }
+  .camvis-login-hero-mobile {
+    display: none;
+  }
+  .camvis-login-hero-desktop {
+    display: flex;
+  }
+  .camvis-login-card {
+    background: linear-gradient(180deg, rgba(8, 34, 56, 0.72) 0%, rgba(7, 17, 32, 0.88) 46%, rgba(6, 15, 28, 0.94) 100%);
+    border: 1px solid rgba(2, 195, 249, 0.42);
+    padding: 2.35rem 2.15rem;
+    box-shadow:
+      0 0 48px rgba(2, 195, 249, 0.14),
+      0 24px 64px rgba(0, 0, 0, 0.68),
+      inset 0 1px 0 rgba(125, 211, 252, 0.35);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+  }
+  .camvis-login-logo {
+    width: 3rem;
+    height: 3rem;
+  }
+}
+
+
