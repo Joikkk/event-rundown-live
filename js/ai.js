@@ -512,6 +512,15 @@ async function discoverGeminiModels(apiKey) {
 
 const AI_PROVIDER_KEY = 'rundown_ai_provider';
 const AI_CUSTOM_URL_KEY = 'rundown_ai_custom_url';
+const AI_MODEL_KEY = 'rundown_ai_model';
+
+function getCustomAiModel() {
+  try {
+    return (localStorage.getItem(AI_MODEL_KEY) || '').trim();
+  } catch (_) {
+    return '';
+  }
+}
 
 function getSelectedAiProvider(apiKey) {
   let stored = 'auto';
@@ -656,11 +665,16 @@ async function parseWithOpenAICompatibleAI(apiKey, provider, prompt, inlinePart)
     throw new Error('URL Endpoint Custom belum diisi atau tidak valid (harus diawali https://).');
   }
 
-  const candidateModels = await discoverOpenAICompatibleModels(apiKey, provider, cfg);
+  const customModel = getCustomAiModel();
+  const candidateModels = customModel
+    ? [customModel]
+    : await discoverOpenAICompatibleModels(apiKey, provider, cfg);
   const dataUri = `data:${inlinePart.mimeType};base64,${inlinePart.data}`;
   let lastError = null;
+  const triedModels = [];
 
   for (const model of candidateModels) {
+    triedModels.push(model);
     let resp;
     try {
       resp = await fetch(cfg.url, {
@@ -722,6 +736,9 @@ async function parseWithOpenAICompatibleAI(apiKey, provider, prompt, inlinePart)
     }
   }
 
+  if (lastError && !customModel && triedModels.length > 1) {
+    throw new Error(`${lastError.message} (Model dicoba: ${triedModels.slice(0, 4).join(', ')}${triedModels.length > 4 ? ', ...' : ''}. Anda bisa mengetik nama model spesifik di kotak "Model AI" pada Pengaturan API Key.)`);
+  }
   throw lastError || new Error(`Gagal membaca gambar menggunakan ${cfg.label}.`);
 }
 
@@ -764,7 +781,9 @@ Aturan wajib:
     return parseWithOpenAICompatibleAI(apiKey, provider, prompt, inlinePart);
   }
 
-  const models = await discoverGeminiModels(apiKey);
+  const customModel = getCustomAiModel();
+  const discoveredModels = await discoverGeminiModels(apiKey);
+  const models = customModel ? [customModel, ...discoveredModels.filter(m => m !== customModel)] : discoveredModels;
   let lastError = null;
   let rateLimitedCount = 0;
 
@@ -1137,10 +1156,12 @@ function initImportModalListeners() {
   });
   const providerSel = document.getElementById('import-ai-provider');
   const customUrlEl = document.getElementById('import-ai-custom-url');
+  const customModelEl = document.getElementById('import-ai-model');
   if (providerSel && customUrlEl) {
     try {
       providerSel.value = localStorage.getItem(AI_PROVIDER_KEY) || 'auto';
       customUrlEl.value = localStorage.getItem(AI_CUSTOM_URL_KEY) || '';
+      if (customModelEl) customModelEl.value = localStorage.getItem(AI_MODEL_KEY) || '';
     } catch (_) {}
     customUrlEl.classList.toggle('d-none', providerSel.value !== 'custom');
     providerSel.addEventListener('change', () => {
@@ -1150,6 +1171,11 @@ function initImportModalListeners() {
     customUrlEl.addEventListener('input', () => {
       try { localStorage.setItem(AI_CUSTOM_URL_KEY, customUrlEl.value.trim()); } catch (_) {}
     });
+    if (customModelEl) {
+      customModelEl.addEventListener('input', () => {
+        try { localStorage.setItem(AI_MODEL_KEY, customModelEl.value.trim()); } catch (_) {}
+      });
+    }
   }
   document.getElementById('btn-save-apikey').addEventListener('click', saveAdminGeminiApiKey);
   document.getElementById('btn-clear-apikey').addEventListener('click', clearAdminGeminiApiKey);

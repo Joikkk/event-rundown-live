@@ -711,7 +711,7 @@
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
-            <select id="import-ai-provider" class="sm:col-span-4 px-3 py-2 rounded-lg bg-surface border border-line-strong focus:border-brand focus:outline-none text-xs text-slate-200">
+            <select id="import-ai-provider" class="sm:col-span-6 px-3 py-2 rounded-lg bg-surface border border-line-strong focus:border-brand focus:outline-none text-xs text-slate-200">
               <option value="auto">Provider: Otomatis (Deteksi Key)</option>
               <option value="google">Google AI Studio</option>
               <option value="helipod">Helipod AI Gateway</option>
@@ -719,7 +719,8 @@
               <option value="openai">OpenAI</option>
               <option value="custom">Custom Endpoint (OpenAI-Compatible)</option>
             </select>
-            <input id="import-ai-custom-url" type="url" autocomplete="off" placeholder="https://api.example.com/v1/chat/completions" class="d-none sm:col-span-8 px-3.5 py-2 rounded-lg bg-surface border border-line-strong focus:border-brand focus:outline-none text-xs text-white font-mono placeholder-slate-500" />
+            <input id="import-ai-model" type="text" autocomplete="off" placeholder="Model AI (opsional, kosongkan = otomatis)" class="sm:col-span-6 px-3.5 py-2 rounded-lg bg-surface border border-line-strong focus:border-brand focus:outline-none text-xs text-white font-mono placeholder-slate-500" />
+            <input id="import-ai-custom-url" type="url" autocomplete="off" placeholder="https://api.example.com/v1/chat/completions" class="d-none sm:col-span-12 px-3.5 py-2 rounded-lg bg-surface border border-line-strong focus:border-brand focus:outline-none text-xs text-white font-mono placeholder-slate-500" />
           </div>
 
           <div class="flex flex-col sm:flex-row gap-2">
