@@ -1,4 +1,8 @@
 import {
+  cleanupEventGroupAndAttendanceAfterRoomDelete,
+  reactivateEventGroupOnRoomRestore
+} from './attendance.js';
+import {
   db,
   limitToLast,
   onValue,
@@ -384,6 +388,7 @@ async function restoreHistoryRoom(roomId) {
         [`rooms/${roomId}/completedAt`]: null
       });
     }
+    await reactivateEventGroupOnRoomRestore(roomId, histRoom);
     logAccountActivity({
       action: 'history_restore',
       category: 'rundown',
@@ -399,28 +404,37 @@ async function restoreHistoryRoom(roomId) {
 }
 
 
-// Permanently delete room from History
+// Permanently delete room from History (with automatic Event Group & picAttendance cleanup)
 function confirmPurgeHistoryRoom(roomId) {
   if (!requirePermission('historyWrite', 'Akun Anda tidak memiliki izin untuk menghapus History.')) return;
   const room = findHistoryRoomById(roomId);
   if (!room) return;
   openConfirm({
     title: 'Hapus Permanen dari History?',
-    message: `Data arsip dan riwayat keterlambatan "${room.name}" akan dihapus permanen dari server. Tindakan ini tidak dapat dibatalkan.`,
+    message: `Data arsip dan riwayat keterlambatan "${room.name}" akan dihapus permanen dari server. Jika tidak ada rundown lain di Event Group ini, data Event Group, absensi, dan fee terkait akan ikut dihapus otomatis. Tindakan ini tidak dapat dibatalkan.`,
     okText: 'Hapus Permanen',
     danger: true,
     onConfirm: async () => {
       try {
         const targetPath = room._historySource === 'history' ? `history/${roomId}` : `rooms/${roomId}`;
+        const roomSnapshot = { ...room, id: roomId };
         await remove(ref(db, targetPath));
+        const cleanup = await cleanupEventGroupAndAttendanceAfterRoomDelete(roomId, roomSnapshot, 'history');
         logAccountActivity({
           action: 'history_delete',
           category: 'rundown',
-          detail: `Menghapus permanen arsip History "${room.name}"`,
+          detail: cleanup?.cleanedGroup
+            ? `Menghapus permanen arsip History "${room.name}" beserta Event Group & ${cleanup.removedAttendanceCount} data absensi terkait`
+            : `Menghapus permanen arsip History "${room.name}"`,
           target: roomId
         });
         closeModal('modal-history-detail');
-        showToast('Riwayat ruangan dihapus permanen.', 'info');
+        showToast(
+          cleanup?.cleanedGroup
+            ? 'Riwayat ruangan beserta data absensi & fee terkait dihapus permanen.'
+            : 'Riwayat ruangan dihapus permanen.',
+          'info'
+        );
       } catch (err) {
         handleWriteError(err, 'Gagal menghapus riwayat.');
       }

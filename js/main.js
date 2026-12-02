@@ -22,15 +22,13 @@ import {
   renderImportPreviewRows
 } from './ai.js';
 import {
+  applyEventGroupSelectionToRoomModal,
   checkAndPerformAutoCheckIn,
   ensureAttendanceSubscribed,
   filterRoomsForCurrentUser,
-  getEarliestItemStartTime,
   handleAttendanceAction,
   isPicAssignedToRoom,
-  loadAssignmentsForEventGroup,
   renderAbsensiView,
-  renderRoomEventGroupAndAssignSection,
   rerenderAssignWidget,
   saveEventGroupAndAssignments,
   submitDeclineAttendance,
@@ -75,7 +73,6 @@ import {
 } from './history.js';
 import {
   confirmDeleteItem,
-  confirmDeleteRoom,
   confirmFinishRoom,
   confirmResetRoom,
   jumpToCue,
@@ -141,6 +138,7 @@ import {
 import {
   addDraftRundownRow,
   cascadeDraftFrom,
+  confirmDeleteRoom,
   openItemModal,
   openRoomModal,
   renderDraftRundownRows,
@@ -2270,48 +2268,12 @@ document.getElementById('btn-save-edit-event-assign')?.addEventListener('click',
   submitEditEventAssignModal();
 });
 
-// Event Group selector & Assign PIC input delegation (inside modal-room & modal-edit-event-assign)
+// Event Group selector & Assign PIC search delegation (inside modal-room & modal-edit-event-assign)
 document.addEventListener('change', (e) => {
   const target = e.target;
   if (!target) return;
   if (target.id === 'room-input-evg-select') {
-    const evgId = target.value || '';
-    state.roomEventGroupId = evgId;
-    if (evgId) {
-      const eg = state.eventGroups?.[evgId];
-      const sampleRoom = Object.values(state.rooms || {}).find((r) => r && r.eventGroupId === evgId);
-      const eventInput = document.getElementById('room-input-event');
-      const dateInput = document.getElementById('room-input-date');
-      const startInput = document.getElementById('room-input-start-time');
-      if (eventInput && (eg?.eventTitle || sampleRoom?.eventTitle)) {
-        eventInput.value = eg?.eventTitle || sampleRoom?.eventTitle || '';
-      }
-      if (dateInput && (eg?.date || sampleRoom?.date)) {
-        dateInput.value = eg?.date || sampleRoom?.date || todayISO();
-      }
-      if (startInput) {
-        startInput.value = eg?.startTime || getEarliestItemStartTime(sampleRoom) || '08:00';
-      }
-      state.roomAssignDraft = loadAssignmentsForEventGroup(evgId);
-    } else {
-      state.roomAssignDraft = [];
-    }
-    renderRoomEventGroupAndAssignSection();
-    return;
-  }
-  const assignField = target.dataset?.assignField;
-  const assignPicId = target.dataset?.picId;
-  if (assignField && assignPicId) {
-    const entry = state.roomAssignDraft.find((x) => x.picId === assignPicId);
-    if (entry) {
-      if (assignField === 'assigneeRole') {
-        entry.assigneeRole = target.value === 'Koor' ? 'Koor' : 'PIC';
-      } else if (assignField === 'fee') {
-        entry.fee = Math.max(0, parseInt(target.value || '0', 10) || 0);
-      }
-      const scope = target.dataset.scope || 'room';
-      rerenderAssignWidget(scope);
-    }
+    applyEventGroupSelectionToRoomModal(target.value || '');
   }
 });
 
@@ -2327,18 +2289,6 @@ document.addEventListener('input', (e) => {
     if (restored) {
       restored.focus();
       if (typeof pos === 'number') restored.setSelectionRange(pos, pos);
-    }
-    return;
-  }
-  const assignField = target.dataset?.assignField;
-  const assignPicId = target.dataset?.picId;
-  if (assignField && assignPicId) {
-    const entry = state.roomAssignDraft.find((x) => x.picId === assignPicId);
-    if (!entry) return;
-    if (assignField === 'jobdesk') {
-      entry.jobdesk = target.value;
-    } else if (assignField === 'fee') {
-      entry.fee = Math.max(0, parseInt(target.value || '0', 10) || 0);
     }
   }
 });

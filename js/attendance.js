@@ -68,9 +68,28 @@ function getEarliestItemStartTime(room) {
   return '';
 }
 
-function getPicDefaultEventRole(picObj) {
-  if (picObj && picObj.accountRole === 'Koor') return 'Koor';
+const DEFAULT_FEE_PIC = 50000;
+const DEFAULT_FEE_KOOR = 75000;
+
+function getDefaultFeeForRole(role) {
+  return role === 'Koor' ? DEFAULT_FEE_KOOR : DEFAULT_FEE_PIC;
+}
+
+function getLivePicEventRole(picId, picObj = null) {
+  const p = picObj || (picId ? state.pics?.[picId] : null);
+  if (p?.linkedUid && state.userAccounts?.[p.linkedUid]) {
+    const accRole = state.userAccounts[p.linkedUid].role;
+    if (accRole === 'Koor') return 'Koor';
+    if (accRole === 'Admin') return 'Admin';
+    return 'PIC';
+  }
+  if (p?.accountRole === 'Koor') return 'Koor';
+  if (p?.accountRole === 'Admin') return 'Admin';
   return 'PIC';
+}
+
+function getPicDefaultEventRole(picObj, picId = '') {
+  return getLivePicEventRole(picId, picObj) === 'Koor' ? 'Koor' : 'PIC';
 }
 
 function renderAssigneeRoleBadge(role) {
@@ -327,30 +346,104 @@ function getActiveEventGroupsList() {
   });
 
   return Array.from(map.values())
-    .filter((eg) => eg.roomCount > 0 || state.eventGroups?.[eg.id]?.status === 'active')
+    .filter((eg) => eg.roomCount > 0)
     .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (a.eventTitle || '').localeCompare(b.eventTitle || ''));
 }
 
-function loadAssignmentsForEventGroup(evgId) {
+function loadAssignmentsForEventGroup(evgId, attendanceSource = null) {
   if (!evgId) return [];
+  const source = attendanceSource || state.allPicAttendance || {};
   const list = [];
-  Object.entries(state.allPicAttendance || {}).forEach(([picId, records]) => {
+  const seen = new Set();
+
+  Object.entries(source).forEach(([picId, records]) => {
     const rec = records?.[evgId];
     if (!rec || typeof rec !== 'object') return;
+    seen.add(picId);
     const picObj = state.pics?.[picId];
+    // Preserve historical snapshot role & fee so later role promotions never alter old records
+    const storedRole = (rec.assigneeRole === 'Koor' || rec.assigneeRole === 'PIC')
+      ? rec.assigneeRole
+      : getPicDefaultEventRole(picObj, picId);
+    const storedFee = (typeof rec.fee === 'number' && Number.isFinite(rec.fee))
+      ? sanitizeFeeAmount(rec.fee)
+      : getDefaultFeeForRole(storedRole);
     list.push({
       picId,
       name: picObj?.name || rec.picName || picId,
-      major: picObj?.major || '',
-      assigneeRole: rec.assigneeRole === 'Koor' ? 'Koor' : getPicDefaultEventRole(picObj),
-      jobdesk: String(rec.jobdesk || ''),
-      fee: Number(rec.fee || 0)
+      assigneeRole: storedRole,
+      fee: storedFee,
+      isExistingRecord: true
     });
   });
+
+  // Fallback: inherit assignedPicIds from active rooms in the same Event Group if picAttendance is still hydrating
+  if (list.length === 0) {
+    Object.values(state.rooms || {}).forEach((r) => {
+      if (!r || r.eventGroupId !== evgId || !r.assignedPicIds) return;
+      Object.entries(r.assignedPicIds).forEach(([picId, flag]) => {
+        if (flag !== true || seen.has(picId)) return;
+        seen.add(picId);
+        const picObj = state.pics?.[picId];
+        const role = getPicDefaultEventRole(picObj, picId);
+        list.push({
+          picId,
+          name: picObj?.name || picId,
+          assigneeRole: role,
+          fee: getDefaultFeeForRole(role),
+          isExistingRecord: false
+        });
+      });
+    });
+  }
+
   return list.sort((a, b) => {
     if (a.assigneeRole !== b.assigneeRole) return a.assigneeRole === 'Koor' ? -1 : 1;
     return a.name.localeCompare(b.name);
   });
+}
+
+async function hydrateAssignmentsForEventGroupIfNeeded(evgId, scope = 'room') {
+  if (!evgId || state.attendanceLoaded) return;
+  try {
+    const snap = await get(ref(db, 'picAttendance'));
+    const liveAtt = snap.val() || {};
+    state.allPicAttendance = liveAtt;
+    state.attendanceLoaded = true;
+    const stillSameTarget = scope === 'event-modal'
+      ? state.editingEventGroupId === evgId
+      : state.roomEventGroupId === evgId;
+    if (stillSameTarget) {
+      state.roomAssignDraft = loadAssignmentsForEventGroup(evgId, liveAtt);
+      rerenderAssignWidget(scope);
+    }
+  } catch (_) {}
+}
+
+function applyEventGroupSelectionToRoomModal(evgId) {
+  const cleanEvgId = String(evgId || '').trim();
+  state.roomEventGroupId = cleanEvgId;
+  if (cleanEvgId) {
+    const eg = state.eventGroups?.[cleanEvgId];
+    const sampleRoom = Object.values(state.rooms || {}).find((r) => r && r.eventGroupId === cleanEvgId);
+    const eventInput = document.getElementById('room-input-event');
+    const dateInput = document.getElementById('room-input-date');
+    const startInput = document.getElementById('room-input-start-time');
+    if (eventInput && (eg?.eventTitle || sampleRoom?.eventTitle)) {
+      eventInput.value = eg?.eventTitle || sampleRoom?.eventTitle || '';
+    }
+    if (dateInput && (eg?.date || sampleRoom?.date)) {
+      dateInput.value = eg?.date || sampleRoom?.date || todayISO();
+    }
+    if (startInput) {
+      startInput.value = eg?.startTime || getEarliestItemStartTime(sampleRoom) || '08:00';
+    }
+    state.roomAssignDraft = loadAssignmentsForEventGroup(cleanEvgId);
+    hydrateAssignmentsForEventGroupIfNeeded(cleanEvgId, 'room');
+  } else {
+    state.roomAssignDraft = [];
+  }
+  renderRoomEventGroupAndAssignSection();
 }
 
 function initRoomEventGroupAndAssign({ roomId = null, presetEventGroupId = '' } = {}) {
@@ -367,27 +460,19 @@ function initRoomEventGroupAndAssign({ roomId = null, presetEventGroupId = '' } 
     if (startInput) {
       startInput.value = state.eventGroups?.[evgId]?.startTime || getEarliestItemStartTime(r) || '08:00';
     }
+    if (evgId) hydrateAssignmentsForEventGroupIfNeeded(evgId, 'room');
+    renderRoomEventGroupAndAssignSection();
   } else if (presetEventGroupId) {
     state.roomEventGroupMode = 'existing';
-    state.roomEventGroupId = presetEventGroupId;
-    state.roomAssignDraft = loadAssignmentsForEventGroup(presetEventGroupId);
-    const eg = state.eventGroups?.[presetEventGroupId];
-    const sampleRoom = Object.values(state.rooms || {}).find((r) => r && r.eventGroupId === presetEventGroupId);
-    const eventInput = document.getElementById('room-input-event');
-    const dateInput = document.getElementById('room-input-date');
-    const startInput = document.getElementById('room-input-start-time');
-    if (eventInput) eventInput.value = eg?.eventTitle || sampleRoom?.eventTitle || '';
-    if (dateInput) dateInput.value = eg?.date || sampleRoom?.date || todayISO();
-    if (startInput) startInput.value = eg?.startTime || getEarliestItemStartTime(sampleRoom) || '08:00';
+    applyEventGroupSelectionToRoomModal(presetEventGroupId);
   } else {
     state.roomEventGroupMode = 'new';
     state.roomEventGroupId = '';
     state.roomAssignDraft = [];
     const startInput = document.getElementById('room-input-start-time');
     if (startInput) startInput.value = '08:00';
+    renderRoomEventGroupAndAssignSection();
   }
-
-  renderRoomEventGroupAndAssignSection();
 }
 
 function renderRoomEventGroupAndAssignSection() {
@@ -454,16 +539,18 @@ function renderRoomEventGroupAndAssignSection() {
 function renderAssignPicWidget(container, scope = 'room') {
   const picsEntries = Object.entries(state.pics || {})
     .filter(([, p]) => p && typeof p === 'object' && p.active !== false)
-    .map(([id, p]) => ({
-      id,
-      name: String(p.name || '').trim(),
-      major: String(p.major || '').trim(),
-      accountRole: String(p.accountRole || '').trim()
-    }))
-    .filter((p) => p.accountRole !== 'Admin')
+    .map(([id, p]) => {
+      const liveRole = getLivePicEventRole(id, p);
+      return {
+        id,
+        name: String(p.name || '').trim(),
+        liveRole
+      };
+    })
+    .filter((p) => p.liveRole !== 'Admin')
     .sort((a, b) => {
-      const ak = a.accountRole === 'Koor' ? 0 : 1;
-      const bk = b.accountRole === 'Koor' ? 0 : 1;
+      const ak = a.liveRole === 'Koor' ? 0 : 1;
+      const bk = b.liveRole === 'Koor' ? 0 : 1;
       if (ak !== bk) return ak - bk;
       return a.name.localeCompare(b.name);
     });
@@ -472,19 +559,20 @@ function renderAssignPicWidget(container, scope = 'room') {
   const q = (state.roomAssignSearch || '').trim().toLowerCase();
   const filteredPics = picsEntries.filter((p) => {
     if (!q) return true;
-    return p.name.toLowerCase().includes(q) || p.major.toLowerCase().includes(q) || p.accountRole.toLowerCase().includes(q);
+    return p.name.toLowerCase().includes(q) || p.liveRole.toLowerCase().includes(q);
   });
 
   const koorCount = state.roomAssignDraft.filter((x) => x.assigneeRole === 'Koor').length;
   const picCount = state.roomAssignDraft.filter((x) => x.assigneeRole !== 'Koor').length;
-  const totalBudget = state.roomAssignDraft.reduce((s, x) => s + Number(x.fee || 0), 0);
+  const isEdit = Boolean(document.getElementById('room-form-id')?.value);
+  const isJoiningExistingGroup = scope === 'room' && !isEdit && state.roomEventGroupMode === 'existing' && Boolean(state.roomEventGroupId);
 
   container.innerHTML = `
     <div class="rounded-xl bg-canvas/80 border border-line p-3.5 space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div class="text-xs font-bold uppercase tracking-wider text-slate-300">Assign PIC &amp; Koor Incharge</div>
-          <p class="text-[11px] text-slate-400">Hanya PIC yang di-assign di sini yang dapat melihat rundown event ini di akun Member-nya.</p>
+          <p class="text-[11px] text-slate-400">Role otomatis mengikuti label akun masing-masing. Hanya PIC/Koor terpilih yang melihat event ini di akun Member-nya.</p>
         </div>
         <button type="button" data-action="assign-toggle-picker" data-scope="${scope}"
           class="px-3 py-1.5 rounded-lg bg-brand/15 hover:bg-brand/25 border border-brand/50 text-brand-soft text-xs font-bold transition-colors flex items-center gap-1.5">
@@ -492,11 +580,17 @@ function renderAssignPicWidget(container, scope = 'room') {
         </button>
       </div>
 
+      ${isJoiningExistingGroup ? `
+        <div class="rounded-lg bg-brand/10 border border-brand/30 px-3 py-2 text-[11px] text-brand-soft leading-relaxed">
+          Daftar Koor &amp; PIC otomatis diwarisi dari Event Group tujuan (tetap terhitung 1 event tanpa duplikasi fee). Perubahan di sini berlaku untuk seluruh rundown dalam grup ini.
+        </div>
+      ` : ''}
+
       ${state.roomAssignPickerOpen ? `
         <div class="rounded-xl bg-surface border border-line-strong p-3 space-y-2.5">
           <div class="flex items-center gap-2">
             <input id="assign-pic-search-${scope}" type="text" value="${escapeHtml(state.roomAssignSearch || '')}"
-              placeholder="Cari nama PIC / Koor atau jurusan..."
+              placeholder="Cari nama PIC / Koor..."
               data-assign-search="${scope}"
               class="flex-1 px-3 py-2 rounded-lg bg-canvas border border-line focus:border-brand focus:outline-none text-xs text-white placeholder-slate-500" />
             <span class="text-[11px] text-slate-400 font-mono shrink-0">${selectedIds.size}/${picsEntries.length}</span>
@@ -511,14 +605,11 @@ function renderAssignPicWidget(container, scope = 'room') {
                   <label class="flex items-center gap-2.5 px-2.5 py-2 rounded-lg border cursor-pointer transition-colors ${checked ? 'bg-brand/15 border-brand/50 text-white' : 'bg-canvas/70 border-line hover:border-line-strong text-slate-300'}">
                     <input type="checkbox" data-action="assign-toggle-pic" data-pic-id="${escapeHtml(p.id)}" data-scope="${scope}" ${checked ? 'checked' : ''}
                       class="w-4 h-4 rounded border-line-strong bg-canvas accent-brand cursor-pointer shrink-0" />
-                    <div class="min-w-0 flex-1">
-                      <div class="text-xs font-semibold truncate">${escapeHtml(p.name)}</div>
-                      <div class="flex items-center gap-1.5 mt-0.5">
-                        ${p.accountRole === 'Koor'
-                          ? `<span class="text-[9px] font-bold uppercase px-1.5 py-0 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">Koor</span>`
-                          : `<span class="text-[9px] font-bold uppercase px-1.5 py-0 rounded bg-elevated text-slate-400 border border-slate-600">PIC</span>`}
-                        ${p.major ? `<span class="text-[10px] font-mono text-slate-400">${escapeHtml(p.major)}</span>` : ''}
-                      </div>
+                    <div class="min-w-0 flex-1 flex items-center justify-between gap-2">
+                      <span class="text-xs font-semibold truncate">${escapeHtml(p.name)}</span>
+                      ${p.liveRole === 'Koor'
+                        ? `<span class="shrink-0 text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">Koor</span>`
+                        : `<span class="shrink-0 text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-elevated text-slate-400 border border-slate-600">PIC</span>`}
                     </div>
                   </label>
                 `;
@@ -531,46 +622,27 @@ function renderAssignPicWidget(container, scope = 'room') {
       ${state.roomAssignDraft.length === 0 ? `
         <div class="text-xs text-slate-500 italic py-1">Belum ada PIC/Koor di-assign. Klik "Pilih PIC" untuk memilih banyak PIC sekaligus.</div>
       ` : `
-        <div class="space-y-2">
+        <div class="space-y-1.5">
           ${state.roomAssignDraft.map((item, idx) => `
-            <div class="p-2.5 rounded-xl bg-surface border border-line flex flex-col sm:flex-row sm:items-center gap-2">
-              <div class="flex items-center gap-2 min-w-0 sm:w-44 shrink-0">
-                <span class="font-mono text-[10px] text-slate-500 w-4">${idx + 1}.</span>
-                <div class="min-w-0 flex-1">
-                  <div class="text-xs font-bold text-white truncate">${escapeHtml(item.name)}</div>
-                </div>
-              </div>
-              <select data-assign-field="assigneeRole" data-pic-id="${escapeHtml(item.picId)}" data-scope="${scope}"
-                class="sm:w-24 px-2 py-1.5 rounded-lg bg-canvas border border-line focus:border-brand focus:outline-none text-xs font-semibold text-white">
-                <option value="PIC" ${item.assigneeRole !== 'Koor' ? 'selected' : ''}>PIC</option>
-                <option value="Koor" ${item.assigneeRole === 'Koor' ? 'selected' : ''}>Koor</option>
-              </select>
-              <input type="text" maxlength="160" value="${escapeHtml(item.jobdesk || '')}"
-                placeholder="Jobdesk (mis. LO, Operator, MC)"
-                data-assign-field="jobdesk" data-pic-id="${escapeHtml(item.picId)}" data-scope="${scope}"
-                class="flex-1 px-2.5 py-1.5 rounded-lg bg-canvas border border-line focus:border-brand focus:outline-none text-xs text-white placeholder-slate-500" />
-              <div class="flex items-center gap-1.5 sm:w-36 shrink-0">
-                <span class="text-[11px] font-mono text-slate-400">Rp</span>
-                <input type="number" min="0" step="5000" value="${Number(item.fee || 0)}"
-                  placeholder="Fee"
-                  data-assign-field="fee" data-pic-id="${escapeHtml(item.picId)}" data-scope="${scope}"
-                  class="w-full px-2 py-1.5 rounded-lg bg-canvas border border-line focus:border-brand focus:outline-none text-xs font-mono text-white text-right" />
+            <div class="px-3 py-2 rounded-xl bg-surface border border-line flex items-center justify-between gap-2.5">
+              <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                <span class="font-mono text-[10px] text-slate-500 w-4 shrink-0">${idx + 1}.</span>
+                <span class="text-xs font-bold text-white truncate">${escapeHtml(item.name)}</span>
+                ${renderAssigneeRoleBadge(item.assigneeRole)}
               </div>
               <button type="button" data-action="assign-remove-pic" data-pic-id="${escapeHtml(item.picId)}" data-scope="${scope}"
-                class="self-end sm:self-center p-1.5 rounded-lg text-slate-400 hover:text-red-300 hover:bg-red-950/80 transition-colors shrink-0" title="Hapus PIC dari event">
+                class="p-1.5 rounded-lg text-slate-400 hover:text-red-300 hover:bg-red-950/80 transition-colors shrink-0" title="Hapus PIC dari event">
                 &times;
               </button>
             </div>
           `).join('')}
 
-          <div class="pt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs border-t border-line/70">
+          <div class="pt-2 flex flex-wrap items-center justify-between gap-2 text-xs border-t border-line/70">
             <div class="flex items-center gap-2">
               <span class="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-bold">${koorCount} Koor</span>
               <span class="px-2 py-0.5 rounded bg-elevated border border-slate-600 text-slate-300 font-bold">${picCount} PIC</span>
             </div>
-            <div class="text-slate-300">
-              Estimasi Budget Event: <strong class="font-mono text-brand-soft">${escapeHtml(formatRupiah(totalBudget))}</strong>
-            </div>
+            <span class="text-[11px] text-slate-400">Total ${state.roomAssignDraft.length} personel incharge</span>
           </div>
         </div>
       `}
@@ -586,13 +658,13 @@ function handleAssignPicToggle(picId, scope = 'room') {
   } else {
     const picObj = state.pics?.[picId];
     if (!picObj) return;
+    const liveRole = getPicDefaultEventRole(picObj, picId);
     state.roomAssignDraft.push({
       picId,
       name: String(picObj.name || picId),
-      major: String(picObj.major || ''),
-      assigneeRole: getPicDefaultEventRole(picObj),
-      jobdesk: '',
-      fee: 0
+      assigneeRole: liveRole,
+      fee: getDefaultFeeForRole(liveRole),
+      isExistingRecord: false
     });
   }
   rerenderAssignWidget(scope);
@@ -629,7 +701,21 @@ async function saveEventGroupAndAssignments({
     }
   }
 
-  const existingEg = state.eventGroups?.[evgId] || null;
+  // Ensure we read live eventGroup & picAttendance snapshots if not yet loaded, protecting historical fee/role locks
+  let existingEg = state.eventGroups?.[evgId] || null;
+  let liveAllAttendance = state.allPicAttendance || {};
+  if (!state.attendanceLoaded) {
+    try {
+      const [egSnap, attSnap] = await Promise.all([
+        get(ref(db, `eventGroups/${evgId}`)),
+        get(ref(db, 'picAttendance'))
+      ]);
+      if (egSnap.exists()) existingEg = egSnap.val();
+      liveAllAttendance = attSnap.val() || {};
+      state.allPicAttendance = liveAllAttendance;
+    } catch (_) {}
+  }
+
   const cleanTitle = clampText(eventTitle, 160) || 'Event Camvis';
   const cleanDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : todayISO();
   const cleanStart = /^([01]\d|2[0-3]):[0-5]\d$/.test(startTime) ? startTime : (existingEg?.startTime || '08:00');
@@ -680,10 +766,20 @@ async function saveEventGroupAndAssignments({
     updates[`rooms/${roomId}/assignedPicIds`] = Object.keys(assignedPicIds).length > 0 ? assignedPicIds : null;
   }
 
-  // 3. Upsert /picAttendance/{picId}/{evgId} for each assigned PIC (preserving check-in/approval/paid state)
+  // 3. Upsert /picAttendance/{picId}/{evgId} for each assigned PIC
+  //    Historical Fee & Role Lock: never overwrite snapshot fee/role of an existing record when user role changes later
   draftByPicId.forEach((item, picId) => {
-    const prev = state.allPicAttendance?.[picId]?.[evgId] || null;
+    const prev = liveAllAttendance?.[picId]?.[evgId] || null;
     const picObj = state.pics?.[picId];
+    const hasPrevRole = prev && (prev.assigneeRole === 'Koor' || prev.assigneeRole === 'PIC');
+    const lockedRole = hasPrevRole
+      ? prev.assigneeRole
+      : getPicDefaultEventRole(picObj, picId);
+    const hasPrevFee = prev && typeof prev.fee === 'number' && Number.isFinite(prev.fee);
+    const lockedFee = hasPrevFee
+      ? sanitizeFeeAmount(prev.fee)
+      : getDefaultFeeForRole(lockedRole);
+
     updates[`picAttendance/${picId}/${evgId}`] = {
       eventGroupId: evgId,
       eventName: cleanTitle,
@@ -691,9 +787,9 @@ async function saveEventGroupAndAssignments({
       eventStartTime: cleanStart,
       picId,
       picName: clampText(picObj?.name || item.name || picId, 120),
-      assigneeRole: item.assigneeRole === 'Koor' ? 'Koor' : 'PIC',
-      jobdesk: clampText(item.jobdesk || '', 160),
-      fee: sanitizeFeeAmount(item.fee),
+      assigneeRole: lockedRole,
+      jobdesk: clampText(prev?.jobdesk || '', 160),
+      fee: lockedFee,
       attendanceStatus: prev?.attendanceStatus === 'present' ? 'present' : 'absent',
       checkedInAt: Number(prev?.checkedInAt || 0),
       checkedInMethod: String(prev?.checkedInMethod || ''),
@@ -712,7 +808,7 @@ async function saveEventGroupAndAssignments({
   });
 
   // 4. Remove unassigned PICs from this eventGroupId (if previously assigned)
-  Object.entries(state.allPicAttendance || {}).forEach(([picId, records]) => {
+  Object.entries(liveAllAttendance || {}).forEach(([picId, records]) => {
     if (records?.[evgId] && !draftByPicId.has(picId)) {
       updates[`picAttendance/${picId}/${evgId}`] = null;
     }
@@ -760,6 +856,167 @@ async function syncEventGroupCompletionOnRoomArchive(archivedRoom) {
   }
 }
 
+// Auto-Cleanup Event Group & Attendance when a Room or History archive is deleted (Opsi A)
+async function cleanupEventGroupAndAttendanceAfterRoomDelete(deletedRoomId, deletedRoom = null, deletedSource = 'rooms') {
+  if (!deletedRoomId) return { cleanedGroup: false, removedAttendanceCount: 0, remainingRooms: 0 };
+
+  let evgId = String(deletedRoom?.eventGroupId || '').trim();
+  let egData = evgId ? (state.eventGroups?.[evgId] || null) : null;
+
+  // If room didn't carry eventGroupId or eventGroups wasn't loaded, inspect live /eventGroups
+  if (!evgId || !egData) {
+    try {
+      if (evgId) {
+        const snap = await get(ref(db, `eventGroups/${evgId}`));
+        if (snap.exists()) egData = snap.val();
+      } else {
+        const allEgSnap = await get(ref(db, 'eventGroups'));
+        const allEg = allEgSnap.val() || {};
+        for (const [id, eg] of Object.entries(allEg)) {
+          if (eg && eg.roomIds && eg.roomIds[deletedRoomId] === true) {
+            evgId = id;
+            egData = eg;
+            break;
+          }
+        }
+      }
+    } catch (err) {
+      console.warn('Event group lookup during room delete skipped:', err?.message || err);
+    }
+  }
+
+  if (!evgId) return { cleanedGroup: false, removedAttendanceCount: 0, remainingRooms: 0 };
+
+  // Collect all OTHER rooms still existing in /rooms (active or legacy history) OR /history
+  const remainingRoomIds = new Set();
+  let hasRemainingActiveRoom = false;
+
+  Object.entries(state.rooms || {}).forEach(([rid, r]) => {
+    if (rid === deletedRoomId || !r) return;
+    if (r.eventGroupId === evgId || egData?.roomIds?.[rid] === true) {
+      remainingRoomIds.add(rid);
+      if (r.status !== 'history' && r.showState !== 'completed') {
+        hasRemainingActiveRoom = true;
+      }
+    }
+  });
+
+  Object.entries(state.historyRooms || {}).forEach(([rid, r]) => {
+    if (rid === deletedRoomId || !r) return;
+    if (r.eventGroupId === evgId || egData?.roomIds?.[rid] === true) {
+      remainingRoomIds.add(rid);
+    }
+  });
+
+  // Also verify any sibling roomIds recorded on eventGroups/{evgId}/roomIds against live /rooms & /history
+  const candidateSiblingIds = Object.keys(egData?.roomIds || {}).filter(
+    (rid) => rid !== deletedRoomId && !remainingRoomIds.has(rid)
+  );
+  if (candidateSiblingIds.length > 0) {
+    const canReadHistory = hasPermission('historyRead');
+    await Promise.all(candidateSiblingIds.map(async (rid) => {
+      try {
+        const activeSnap = await get(ref(db, `rooms/${rid}`));
+        if (activeSnap.exists()) {
+          const val = activeSnap.val();
+          remainingRoomIds.add(rid);
+          if (val && val.status !== 'history' && val.showState !== 'completed') {
+            hasRemainingActiveRoom = true;
+          }
+          return;
+        }
+        if (canReadHistory) {
+          const histSnap = await get(ref(db, `history/${rid}`));
+          if (histSnap.exists()) {
+            remainingRoomIds.add(rid);
+          }
+        }
+      } catch (_) {}
+    }));
+  }
+
+  // Load live picAttendance so no record is ever missed during cleanup
+  let liveAllAttendance = state.allPicAttendance || {};
+  try {
+    const attSnap = await get(ref(db, 'picAttendance'));
+    liveAllAttendance = attSnap.val() || {};
+  } catch (_) {}
+
+  const nowTs = serverNow();
+  const actor = getActorLabel();
+  const updates = {};
+
+  if (remainingRoomIds.size === 0) {
+    // Opsi A: No rooms remain in this Event Group -> remove Event Group AND all linked picAttendance records
+    updates[`eventGroups/${evgId}`] = null;
+    let removedAttendanceCount = 0;
+    Object.entries(liveAllAttendance).forEach(([picId, records]) => {
+      if (records && Object.prototype.hasOwnProperty.call(records, evgId)) {
+        updates[`picAttendance/${picId}/${evgId}`] = null;
+        removedAttendanceCount += 1;
+      }
+    });
+    try {
+      await update(ref(db), updates);
+    } catch (err) {
+      console.warn('Auto-cleanup eventGroup/picAttendance failed:', err?.message || err);
+    }
+    return { cleanedGroup: true, removedAttendanceCount, remainingRooms: 0, evgId };
+  }
+
+  // Sibling rooms still exist -> only detach deletedRoomId from eventGroup.roomIds
+  if (egData) {
+    updates[`eventGroups/${evgId}/roomIds/${deletedRoomId}`] = null;
+    updates[`eventGroups/${evgId}/updatedAt`] = nowTs;
+    updates[`eventGroups/${evgId}/updatedBy`] = actor;
+    if (!hasRemainingActiveRoom && egData.status !== 'completed') {
+      updates[`eventGroups/${evgId}/status`] = 'completed';
+      updates[`eventGroups/${evgId}/completedAt`] = Number(egData.completedAt || nowTs);
+      Object.entries(liveAllAttendance).forEach(([picId, records]) => {
+        if (records?.[evgId]) {
+          updates[`picAttendance/${picId}/${evgId}/eventCompleted`] = true;
+          updates[`picAttendance/${picId}/${evgId}/updatedAt`] = nowTs;
+        }
+      });
+    }
+    try {
+      await update(ref(db), updates);
+    } catch (err) {
+      console.warn('Partial eventGroup room detach failed:', err?.message || err);
+    }
+  }
+  return { cleanedGroup: false, removedAttendanceCount: 0, remainingRooms: remainingRoomIds.size, evgId, deletedSource };
+}
+
+async function reactivateEventGroupOnRoomRestore(restoredRoomId, restoredRoom) {
+  const evgId = String(restoredRoom?.eventGroupId || '').trim();
+  if (!evgId || !restoredRoomId) return;
+  try {
+    const egSnap = await get(ref(db, `eventGroups/${evgId}`));
+    if (!egSnap.exists()) return;
+    const nowTs = serverNow();
+    const actor = getActorLabel();
+    const updates = {
+      [`eventGroups/${evgId}/status`]: 'active',
+      [`eventGroups/${evgId}/completedAt`]: 0,
+      [`eventGroups/${evgId}/roomIds/${restoredRoomId}`]: true,
+      [`eventGroups/${evgId}/updatedAt`]: nowTs,
+      [`eventGroups/${evgId}/updatedBy`]: actor
+    };
+    const attSnap = await get(ref(db, 'picAttendance'));
+    const allAtt = attSnap.val() || {};
+    Object.entries(allAtt).forEach(([picId, records]) => {
+      if (records?.[evgId]) {
+        updates[`picAttendance/${picId}/${evgId}/eventCompleted`] = false;
+        updates[`picAttendance/${picId}/${evgId}/updatedAt`] = nowTs;
+      }
+    });
+    await update(ref(db), updates);
+  } catch (err) {
+    console.warn('reactivateEventGroupOnRoomRestore skipped:', err?.message || err);
+  }
+}
+
 // ==================== 6. ATTENDANCE & FEE MUTATIONS (KOOR / ADMIN) ====================
 async function markPicManualPresent(picId, evgId) {
   if (!requirePermission('picAttendanceWrite', 'Akun Anda tidak memiliki izin untuk mengelola Absensi PIC.')) return;
@@ -793,12 +1050,20 @@ async function approvePicAttendance(picId, evgId) {
   if (!rec) return;
   const nowTs = serverNow();
   const actor = getActorLabel();
+  const lockedRole = (rec.assigneeRole === 'Koor' || rec.assigneeRole === 'PIC')
+    ? rec.assigneeRole
+    : getPicDefaultEventRole(state.pics?.[picId], picId);
+  const effectiveFee = (typeof rec.fee === 'number' && Number.isFinite(rec.fee))
+    ? sanitizeFeeAmount(rec.fee)
+    : getDefaultFeeForRole(lockedRole);
   try {
     await update(ref(db, `picAttendance/${picId}/${evgId}`), {
       attendanceStatus: 'present',
       checkedInAt: Number(rec.checkedInAt || nowTs),
       checkedInMethod: rec.checkedInMethod || 'manual',
       approvalStatus: 'approved',
+      assigneeRole: lockedRole,
+      fee: effectiveFee,
       declineReason: '',
       approvedBy: actor,
       approvedAt: nowTs,
@@ -808,7 +1073,7 @@ async function approvePicAttendance(picId, evgId) {
     logAccountActivity({
       action: 'attendance_approve',
       category: 'pic',
-      detail: `Approve kehadiran ${rec.picName || picId} (${formatRupiah(rec.fee)}) pada "${rec.eventName || evgId}"`,
+      detail: `Approve kehadiran ${rec.picName || picId} (${formatRupiah(effectiveFee)}) pada "${rec.eventName || evgId}"`,
       target: `${picId}/${evgId}`
     });
     showToast(`Kehadiran ${rec.picName || 'PIC'} di-Approve. Fee aktif di dashboard PIC.`, 'success');
@@ -999,7 +1264,7 @@ async function submitEditEventAssignModal() {
     });
     state.editingEventGroupId = null;
     closeModal('modal-edit-event-assign');
-    showToast(`Assign PIC & budget untuk "${eg.eventTitle}" berhasil diperbarui.`, 'success');
+    showToast(`Assign PIC & Koor untuk "${eg.eventTitle}" berhasil diperbarui.`, 'success');
   } catch (err) {
     handleWriteError(err, 'Gagal memperbarui assign PIC event.');
   }
@@ -1045,13 +1310,16 @@ function buildEventGroupsIndex() {
       }
       const ev = eventsMap.get(evgId);
       const picObj = state.pics?.[picId];
+      const storedRole = (rec.assigneeRole === 'Koor' || rec.assigneeRole === 'PIC')
+        ? rec.assigneeRole
+        : getPicDefaultEventRole(picObj, picId);
       ev.records.push({
         ...rec,
         picId,
         eventGroupId: evgId,
         picName: picObj?.name || rec.picName || picId,
         picMajor: picObj?.major || '',
-        assigneeRole: rec.assigneeRole === 'Koor' ? 'Koor' : getPicDefaultEventRole(picObj),
+        assigneeRole: storedRole,
         fee: Number(rec.fee || 0)
       });
     });
@@ -1280,7 +1548,6 @@ function renderAllEventsBudgetTabHtml(canWrite) {
                               <div class="flex items-center gap-2 flex-wrap">
                                 <span class="text-sm font-bold text-white">${escapeHtml(rec.picName)}</span>
                                 ${renderAssigneeRoleBadge(rec.assigneeRole)}
-                                ${rec.jobdesk ? `<span class="text-xs text-slate-300">&bull; ${escapeHtml(rec.jobdesk)}</span>` : ''}
                               </div>
                               <div class="flex flex-wrap items-center gap-2 text-xs">
                                 <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold ${isPresent ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35' : 'bg-elevated text-slate-400 border border-slate-600'}">
@@ -1611,7 +1878,7 @@ function renderPicFeeTabHtml(canWrite) {
                       ` : ''}
                       <div class="min-w-0 space-y-1">
                         <div class="flex items-center gap-2 flex-wrap">
-                          <span class="text-sm font-bold text-white">${escapeHtml(rec.date ? formatDateReadable(rec.date) : '-')} &ndash; ${escapeHtml(rec.jobdesk || 'Incharge')}</span>
+                          <span class="text-sm font-bold text-white">${escapeHtml(rec.date ? formatDateReadable(rec.date) : '-')}</span>
                           ${renderStatusBadge(rec.displayStatus)}
                         </div>
                         <div class="text-xs text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -1812,10 +2079,19 @@ function renderMemberAttendanceSection(container, pic, subTabsHtml) {
     })
     .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
-  const filter = state.memberAttendanceFilter || 'all';
-  const filtered = filter === 'all'
-    ? records
-    : records.filter((r) => r.displayStatus.key === filter);
+  const WAITING_BUCKET_KEYS = new Set(['waiting', 'pending', 'waiting_approval']);
+  const rawFilter = state.memberAttendanceFilter || 'all';
+  const filter = ['all', 'paid', 'waiting', 'rejected'].includes(rawFilter)
+    ? rawFilter
+    : (WAITING_BUCKET_KEYS.has(rawFilter) ? 'waiting' : 'all');
+
+  const matchesMemberFilter = (r, filterKey) => {
+    const k = r.displayStatus.key;
+    if (filterKey === 'all') return true;
+    if (filterKey === 'waiting') return WAITING_BUCKET_KEYS.has(k);
+    return k === filterKey;
+  };
+  const filtered = records.filter((r) => matchesMemberFilter(r, filter));
 
   // Fee ONLY appears & counts once Approved (pending / waiting / paid)
   const approvedRecords = records.filter((r) => r.displayStatus.showFee);
@@ -1826,10 +2102,8 @@ function renderMemberAttendanceSection(container, pic, subTabsHtml) {
 
   const filterChips = [
     { key: 'all', label: `Semua (${records.length})` },
-    { key: 'waiting_approval', label: `Waiting Approval (${records.filter((r) => r.displayStatus.key === 'waiting_approval').length})` },
-    { key: 'pending', label: `Pending (${records.filter((r) => r.displayStatus.key === 'pending').length})` },
-    { key: 'waiting', label: `Waiting (${records.filter((r) => r.displayStatus.key === 'waiting').length})` },
     { key: 'paid', label: `Paid (${records.filter((r) => r.displayStatus.key === 'paid').length})` },
+    { key: 'waiting', label: `Waiting (${records.filter((r) => WAITING_BUCKET_KEYS.has(r.displayStatus.key)).length})` },
     { key: 'rejected', label: `Rejected (${records.filter((r) => r.displayStatus.key === 'rejected').length})` }
   ];
 
@@ -1854,13 +2128,12 @@ function renderMemberAttendanceSection(container, pic, subTabsHtml) {
         ${filtered.map((rec) => {
           const st = rec.displayStatus;
           const dateDisplay = rec.date ? formatDateReadable(rec.date) : 'Tanggal belum diisi';
-          const titleFormat = `${dateDisplay} - ${rec.jobdesk || 'Incharge'}`;
           return `
             <div class="px-5 py-4 space-y-2 hover:bg-elevated/50 transition-colors">
               <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 <div class="min-w-0 space-y-1">
                   <div class="flex items-center gap-2 flex-wrap">
-                    <span class="text-sm sm:text-base font-bold text-white">${escapeHtml(titleFormat)}</span>
+                    <span class="text-sm sm:text-base font-bold text-white">${escapeHtml(dateDisplay)}</span>
                     ${renderStatusBadge(st)}
                   </div>
                   <div class="text-xs text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -1937,7 +2210,7 @@ function renderMemberAttendanceSection(container, pic, subTabsHtml) {
       <div class="px-5 py-4 border-b border-line flex items-center justify-between gap-2">
         <div>
           <h2 class="text-base font-extrabold text-white">Daftar Incharge &amp; Rincian Fee Saya</h2>
-          <p class="text-xs text-slate-400 mt-0.5">Menampilkan data incharge pribadi milik ${escapeHtml(pic.name)} (Format: Tanggal Event - Jobdesk).</p>
+          <p class="text-xs text-slate-400 mt-0.5">Menampilkan data incharge pribadi milik ${escapeHtml(pic.name)}.</p>
         </div>
         <span class="font-mono text-xs px-2.5 py-1 rounded-lg bg-elevated border border-line text-slate-300">${filtered.length} catatan</span>
       </div>
@@ -2039,14 +2312,21 @@ function handleAttendanceAction(action, actionEl) {
       state.memberAttendanceFilter = actionEl.dataset.filter || 'all';
       scheduleRender();
       return true;
-    case 'room-evg-mode':
+    case 'room-evg-mode': {
       state.roomEventGroupMode = actionEl.dataset.mode === 'existing' ? 'existing' : 'new';
       if (state.roomEventGroupMode === 'new') {
         state.roomEventGroupId = '';
         state.roomAssignDraft = [];
+        renderRoomEventGroupAndAssignSection();
+      } else {
+        const activeGroups = getActiveEventGroupsList();
+        const targetId = state.roomEventGroupId && activeGroups.some((g) => g.id === state.roomEventGroupId)
+          ? state.roomEventGroupId
+          : (activeGroups[0]?.id || '');
+        applyEventGroupSelectionToRoomModal(targetId);
       }
-      renderRoomEventGroupAndAssignSection();
       return true;
+    }
     case 'assign-toggle-picker':
       state.roomAssignPickerOpen = !state.roomAssignPickerOpen;
       rerenderAssignWidget(actionEl.dataset.scope || 'room');
@@ -2063,7 +2343,9 @@ function handleAttendanceAction(action, actionEl) {
 }
 
 export {
+  applyEventGroupSelectionToRoomModal,
   checkAndPerformAutoCheckIn,
+  cleanupEventGroupAndAttendanceAfterRoomDelete,
   ensureAttendanceSubscribed,
   filterRoomsForCurrentUser,
   formatRupiah,
@@ -2072,6 +2354,7 @@ export {
   initRoomEventGroupAndAssign,
   isPicAssignedToRoom,
   loadAssignmentsForEventGroup,
+  reactivateEventGroupOnRoomRestore,
   renderAbsensiView,
   renderMemberAttendanceSection,
   renderRoomEventGroupAndAssignSection,

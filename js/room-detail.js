@@ -1,13 +1,20 @@
 import {
+  cleanupEventGroupAndAttendanceAfterRoomDelete,
   ensureAttendanceSubscribed,
   filterRoomsForCurrentUser,
   initRoomEventGroupAndAssign
 } from './attendance.js';
 import {
+  db,
+  ref,
+  remove
+} from './firebase.js';
+import {
   navigateTo
 } from './main.js';
 import {
-  hasPermission
+  hasPermission,
+  logAccountActivity
 } from './permissions.js';
 import {
   state
@@ -23,12 +30,15 @@ import {
   getEffectiveRoomSnapshot,
   getLiveEffectiveDelay,
   getSortedItems,
+  handleWriteError,
+  openConfirm,
   openModal,
   renderDelayBadge,
   renderDualStatusBadges,
   renderFixedTimeBadge,
   requirePermission,
   serverNow,
+  showToast,
   todayISO
 } from './utils.js';
 
@@ -43,9 +53,26 @@ function renderRoomDetail(activeRooms) {
   const room = getEffectiveRoomSnapshot(rawRoom, nowMs);
   const visibleRooms = filterRoomsForCurrentUser(activeRooms);
 
-  // Quick Room Switcher
+  // Quick Room Switcher (Group sibling rundowns of the same Event Group into a unified Folder container)
   const switcher = document.getElementById('quick-room-switcher');
-  switcher.innerHTML = visibleRooms.map(rawR => {
+  const groupBuckets = new Map();
+  const switcherOrder = [];
+
+  visibleRooms.forEach((rawR) => {
+    const evgId = String(rawR?.eventGroupId || '').trim();
+    if (evgId) {
+      if (!groupBuckets.has(evgId)) {
+        const bucket = { type: 'group', evgId, rooms: [] };
+        groupBuckets.set(evgId, bucket);
+        switcherOrder.push(bucket);
+      }
+      groupBuckets.get(evgId).rooms.push(rawR);
+    } else {
+      switcherOrder.push({ type: 'single', room: rawR });
+    }
+  });
+
+  const renderRoomSwitcherPill = (rawR, insideFolder = false) => {
     const r = getEffectiveRoomSnapshot(rawR, nowMs);
     const isCurrent = r.id === state.selectedRoomId;
     const rStats = computeRoomStats(r);
@@ -54,16 +81,57 @@ function renderRoomDetail(activeRooms) {
       ? getLiveEffectiveDelay(rStats.activeItem, nowMs).isDelayed
       : (isLive && (r.currentDelayMinutes || 0) > 0);
     const dot = isDelayed
-      ? '<span class="w-2 h-2 rounded-full bg-red-500 animate-live-dot"></span>'
+      ? '<span class="w-2 h-2 rounded-full bg-red-500 animate-live-dot shrink-0"></span>'
       : isLive
-        ? '<span class="w-2 h-2 rounded-full bg-emerald-400 animate-live-dot"></span>'
-        : '<span class="w-2 h-2 rounded-full bg-slate-500"></span>';
+        ? '<span class="w-2 h-2 rounded-full bg-emerald-400 animate-live-dot shrink-0"></span>'
+        : '<span class="w-2 h-2 rounded-full bg-slate-500 shrink-0"></span>';
+
+    const label = insideFolder
+      ? (r.name || r.eventTitle || 'Rundown')
+      : (r.eventTitle || r.name || 'Rundown');
+
+    if (insideFolder) {
+      return `<button type="button" data-action="open-room" data-room-id="${escapeHtml(r.id)}" title="${escapeHtml((r.eventTitle ? `${r.eventTitle} — ` : '') + (r.name || ''))}" class="shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 border ${
+        isCurrent
+          ? 'bg-elevated text-white border-brand/70 shadow-sm'
+          : 'bg-canvas/70 text-slate-300 hover:text-white hover:bg-elevated border-line'
+      }">${dot}<span class="truncate" style="max-width:150px;">${escapeHtml(label)}</span></button>`;
+    }
 
     return `<button type="button" data-action="open-room" data-room-id="${escapeHtml(r.id)}" class="shrink-0 px-3 py-2 rounded-lg text-xs font-semibold transition-colors flex items-center gap-2 border ${
       isCurrent
         ? 'bg-elevated text-white border-brand/70'
         : 'bg-surface text-slate-400 hover:text-white border-line'
-    }">${dot}<span>${escapeHtml(r.eventTitle || r.name)}</span></button>`;
+    }">${dot}<span>${escapeHtml(label)}</span></button>`;
+  };
+
+  switcher.innerHTML = switcherOrder.map((entry) => {
+    if (entry.type === 'single') {
+      return renderRoomSwitcherPill(entry.room, false);
+    }
+    if (entry.rooms.length < 2) {
+      return renderRoomSwitcherPill(entry.rooms[0], false);
+    }
+    const groupTitle = state.eventGroups?.[entry.evgId]?.eventTitle || entry.rooms[0].eventTitle || 'Event Group';
+    const hasCurrentRoom = entry.rooms.some((r) => r.id === state.selectedRoomId);
+    return `
+      <div class="shrink-0 inline-flex items-center gap-1.5 p-1 rounded-xl border ${
+        hasCurrentRoom
+          ? 'bg-brand/10 border-brand/50'
+          : 'bg-surface/80 border-line-strong'
+      }" title="Event Group: ${escapeHtml(groupTitle)} (${entry.rooms.length} rundown segrup)">
+        <div class="shrink-0 inline-flex items-center gap-1.5 pl-2 pr-2 py-1 border-r border-line-strong">
+          <svg class="w-3.5 h-3.5 shrink-0 ${hasCurrentRoom ? 'text-brand-soft' : 'text-slate-400'}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+          </svg>
+          <span class="text-[11px] font-bold tracking-tight truncate ${hasCurrentRoom ? 'text-brand-soft' : 'text-slate-300'}" style="max-width:140px;">${escapeHtml(groupTitle)}</span>
+          <span class="px-1.5 py-0.5 rounded bg-canvas/80 border border-line font-mono text-[10px] font-bold ${hasCurrentRoom ? 'text-brand-soft' : 'text-slate-400'}">${entry.rooms.length}</span>
+        </div>
+        <div class="flex items-center gap-1">
+          ${entry.rooms.map((r) => renderRoomSwitcherPill(r, true)).join('')}
+        </div>
+      </div>
+    `;
   }).join('');
 
   const stats = computeRoomStats(room);
@@ -708,9 +776,67 @@ function openItemModal(itemId = null, focusActualTime = false) {
   }, 40);
 }
 
+// Delete active room / event with confirmation + automatic Event Group & picAttendance cleanup
+function confirmDeleteRoom(roomId) {
+  if (!requirePermission('roomsWrite', 'Akun Anda tidak memiliki izin untuk mengelola Rooms.')) return;
+  const room = state.rooms[roomId];
+  if (!room) return;
+  if (room.showState === 'live') {
+    showToast('Event sedang berjalan (LIVE) dan tidak dapat dihapus. Reset atau selesaikan show terlebih dahulu.', 'error');
+    return;
+  }
+  const evgId = String(room.eventGroupId || '').trim();
+  const siblingActiveCount = evgId
+    ? Object.entries(state.rooms || {}).filter(([rid, r]) => rid !== roomId && r && r.eventGroupId === evgId).length
+    : 0;
+  const cleanupHint = siblingActiveCount > 0
+    ? ' Ruangan lain dalam Event Group ini beserta data absensi grup akan tetap dipertahankan.'
+    : ' Jika tidak ada rundown lain di Event Group ini, data Event Group, absensi, dan fee terkait akan ikut dihapus otomatis.';
+
+  openConfirm({
+    title: 'Hapus Event / Ruangan?',
+    message: `Apakah kamu yakin akan menghapus event "${room.name}" ini? Seluruh daftar sesi rundown di dalam ruangan ini akan ikut terhapus permanen.${cleanupHint}`,
+    okText: 'Ya, Hapus',
+    cancelText: 'Tidak',
+    danger: true,
+    onConfirm: async () => {
+      const latestRoom = state.rooms[roomId];
+      if (latestRoom && latestRoom.showState === 'live') {
+        showToast('Event sedang berjalan (LIVE) dan tidak dapat dihapus.', 'error');
+        return;
+      }
+      const roomSnapshot = latestRoom ? { ...latestRoom, id: roomId } : { ...room, id: roomId };
+      try {
+        await remove(ref(db, `rooms/${roomId}`));
+        const cleanup = await cleanupEventGroupAndAttendanceAfterRoomDelete(roomId, roomSnapshot, 'rooms');
+        logAccountActivity({
+          action: 'room_delete',
+          category: 'rundown',
+          detail: cleanup?.cleanedGroup
+            ? `Menghapus ruangan "${room.name}" beserta Event Group & ${cleanup.removedAttendanceCount} data absensi terkait`
+            : `Menghapus ruangan "${room.name}"`,
+          target: roomId
+        });
+        if (state.selectedRoomId === roomId) {
+          navigateTo('monitor');
+        }
+        showToast(
+          cleanup?.cleanedGroup
+            ? `Event "${room.name}" beserta data absensi & fee terkait berhasil dihapus.`
+            : `Event "${room.name}" berhasil dihapus.`,
+          'info'
+        );
+      } catch (err) {
+        handleWriteError(err, 'Gagal menghapus event.');
+      }
+    }
+  });
+}
+
 export {
   addDraftRundownRow,
   cascadeDraftFrom,
+  confirmDeleteRoom,
   openItemModal,
   openRoomModal,
   renderDraftRundownRows,
