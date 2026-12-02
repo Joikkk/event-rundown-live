@@ -101,43 +101,60 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 
 .camvis-login-overlay {
   background:
-    radial-gradient(circle at 24% 62%, rgba(2, 195, 249, 0.16) 0%, rgba(2, 195, 249, 0.04) 36%, rgba(3, 7, 17, 0) 64%),
-    radial-gradient(circle at 78% 22%, rgba(2, 195, 249, 0.11) 0%, rgba(3, 7, 17, 0) 48%),
-    linear-gradient(160deg, #040a16 0%, #020611 55%, #030b18 100%);
+    radial-gradient(ellipse 68% 58% at 28% 54%, rgba(2, 195, 249, 0.17) 0%, rgba(2, 195, 249, 0.05) 42%, rgba(3, 7, 17, 0) 74%),
+    radial-gradient(circle at 80% 18%, rgba(2, 195, 249, 0.10) 0%, rgba(3, 7, 17, 0) 50%),
+    linear-gradient(165deg, #040b18 0%, #020611 56%, #030a17 100%);
 }
 
 .camvis-login-back {
   position: fixed;
   top: 1rem;
   left: 1rem;
-  z-index: 20;
-  background: rgba(17, 21, 28, 0.72);
+  z-index: 30;
+  background: rgba(11, 18, 30, 0.65);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
 }
 
 .camvis-login-shell {
   min-height: 100vh;
+  min-height: 100dvh;
   width: 100%;
-  max-width: 1180px;
+  max-width: 1380px;
   margin: 0 auto;
-  padding: 2.5rem 1.25rem;
+  padding: 0 1.25rem 2rem;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
+  justify-content: flex-start;
   position: relative;
+  overflow-x: hidden;
 }
 
+/* Mobile Full-Bleed Top Hero — seamless CSS alpha mask (ZERO black box) */
 .camvis-login-hero-mobile {
   position: relative;
-  width: 100%;
-  max-width: 310px;
-  margin: 0 auto -3.75rem;
-  padding-top: 1.25rem;
+  width: calc(100% + 2.5rem);
+  max-width: 460px;
+  margin: 0 -1.25rem -5.25rem;
+  padding-top: 2.25rem;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  overflow: hidden;
   user-select: none;
   pointer-events: none;
+}
+
+.camvis-login-hero-mobile-img {
+  width: 108%;
+  max-width: none;
+  height: auto;
+  object-fit: contain;
+  opacity: 0.94;
+  filter: drop-shadow(0 0 28px rgba(2, 195, 249, 0.35));
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.96) 52%, rgba(0, 0, 0, 0.42) 76%, rgba(0, 0, 0, 0) 96%);
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.96) 52%, rgba(0, 0, 0, 0.42) 76%, rgba(0, 0, 0, 0) 96%);
 }
 
 .camvis-login-hero-desktop {
@@ -152,7 +169,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 .camvis-login-tower-wrap {
   position: relative;
   width: 100%;
-  max-width: 540px;
+  max-width: 780px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -160,11 +177,11 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 
 .camvis-login-tower-aura {
   position: absolute;
-  inset: 1rem;
+  inset: 0;
   border-radius: 9999px;
-  filter: blur(48px);
-  opacity: 0.55;
-  background: radial-gradient(circle, rgba(2, 195, 249, 0.30) 0%, rgba(2, 195, 249, 0.07) 52%, rgba(2, 195, 249, 0) 76%);
+  filter: blur(56px);
+  opacity: 0.6;
+  background: radial-gradient(circle, rgba(2, 195, 249, 0.32) 0%, rgba(2, 195, 249, 0.08) 50%, rgba(2, 195, 249, 0) 76%);
 }
 
 .camvis-login-card-wrap {
@@ -173,34 +190,68 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   width: 100%;
   max-width: 410px;
   margin: 0 auto;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 
 .camvis-login-card {
   background: transparent;
   border: 0;
   border-radius: 1.25rem;
-  padding: 0.75rem 0.5rem 1.5rem;
+  padding: 0.5rem 0.25rem 1.25rem;
   box-shadow: none;
 }
 
 .camvis-login-logo {
-  width: 2.75rem;
-  height: 2.75rem;
+  width: 2.85rem;
+  height: 2.85rem;
   object-fit: contain;
   flex-shrink: 0;
-  filter: drop-shadow(0 0 12px rgba(2, 195, 249, 0.48));
+  filter: drop-shadow(0 0 14px rgba(2, 195, 249, 0.48));
 }
 
 .camvis-login-field {
-  background: rgba(6, 13, 25, 0.78);
-  border: 1px solid rgba(148, 163, 184, 0.26);
+  background: rgba(6, 14, 27, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.28);
   transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
 }
 
 .camvis-login-field:focus-within {
   border-color: #02c3f9;
-  background: rgba(6, 17, 33, 0.92);
+  background: rgba(7, 18, 35, 0.92);
   box-shadow: 0 0 0 3px rgba(2, 195, 249, 0.16);
+}
+
+/* Force clean transparent input (kills browser dark-mode gray fill & autofill tint) */
+.camvis-login-input {
+  width: 100%;
+  background: transparent !important;
+  background-color: transparent !important;
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  color: #f8fafc !important;
+  -webkit-text-fill-color: #f8fafc;
+  caret-color: #02c3f9;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.camvis-login-input::placeholder {
+  color: #94a3b8;
+  -webkit-text-fill-color: #94a3b8;
+  opacity: 0.85;
+}
+
+.camvis-login-input:-webkit-autofill,
+.camvis-login-input:-webkit-autofill:hover,
+.camvis-login-input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #f8fafc !important;
+  -webkit-box-shadow: 0 0 0 1000px #060e1b inset !important;
+  box-shadow: 0 0 0 1000px #060e1b inset !important;
+  transition: background-color 9999s ease-in-out 0s;
 }
 
 .camvis-login-btn {
@@ -226,16 +277,16 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 }
 
 .camvis-login-tower-glow {
-  filter: drop-shadow(0 0 26px rgba(2, 195, 249, 0.34)) drop-shadow(0 18px 42px rgba(2, 195, 249, 0.16));
+  filter: drop-shadow(0 0 32px rgba(2, 195, 249, 0.36)) drop-shadow(0 20px 50px rgba(2, 195, 249, 0.18));
 }
 
-.camvis-login-mobile-fade {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 7rem;
-  background: linear-gradient(180deg, rgba(3, 8, 18, 0) 0%, rgba(3, 8, 18, 0.55) 55%, rgba(3, 8, 18, 0.98) 92%, #030812 100%);
+.camvis-login-footer {
+  margin-top: 2rem;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 500;
+  color: rgba(148, 163, 184, 0.72);
+  letter-spacing: 0.03em;
 }
 
 @media (min-width: 768px) {
@@ -244,11 +295,12 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     left: 1.5rem;
   }
   .camvis-login-shell {
-    padding: 3rem 2rem;
+    padding: 2.5rem 2.5rem;
     display: grid;
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    grid-template-columns: minmax(0, 1.38fr) minmax(0, 0.82fr);
     align-items: center;
     gap: 2.5rem;
+    overflow-x: visible;
   }
   .camvis-login-hero-mobile {
     display: none;
@@ -256,10 +308,14 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   .camvis-login-hero-desktop {
     display: flex;
   }
+  .camvis-login-card-wrap {
+    max-width: 420px;
+    flex: initial;
+  }
   .camvis-login-card {
     background: linear-gradient(180deg, rgba(8, 34, 56, 0.72) 0%, rgba(7, 17, 32, 0.88) 46%, rgba(6, 15, 28, 0.94) 100%);
     border: 1px solid rgba(2, 195, 249, 0.42);
-    padding: 2.35rem 2.15rem;
+    padding: 2.5rem 2.25rem 2rem;
     box-shadow:
       0 0 48px rgba(2, 195, 249, 0.14),
       0 24px 64px rgba(0, 0, 0, 0.68),
@@ -268,9 +324,13 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     -webkit-backdrop-filter: blur(18px);
   }
   .camvis-login-logo {
-    width: 3rem;
-    height: 3rem;
+    width: 3.15rem;
+    height: 3.15rem;
+  }
+  .camvis-login-footer {
+    margin-top: 1.75rem;
   }
 }
+
 
 
