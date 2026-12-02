@@ -1,4 +1,8 @@
 import {
+  filterRoomsForCurrentUser,
+  syncEventGroupCompletionOnRoomArchive
+} from './attendance.js';
+import {
   db,
   push,
   ref,
@@ -139,8 +143,8 @@ function renderWorkspaceView(shouldRender) {
             </button>` : ''}
 
             ${canAbsensi ? `
-            <!-- Card 3: Absensi PIC (Soon — Next Project) -->
-            <button type="button" data-action="open-coming-soon" data-feature="absensi" class="w-full text-left group bg-surface hover:bg-elevated/70 border border-line hover:border-emerald-500/45 rounded-2xl p-5 flex items-center justify-between gap-4 transition-all duration-200">
+            <!-- Card 3: Absensi PIC & Event Budget -->
+            <button type="button" data-action="workspace-open-absensi" class="w-full text-left group bg-surface hover:bg-elevated/80 border border-line hover:border-emerald-500/55 rounded-2xl p-5 flex items-center justify-between gap-4 transition-all duration-200 shadow-sm hover:shadow-[0_10px_30px_rgba(16,185,129,0.08)]">
               <div class="flex items-center gap-4 min-w-0">
                 <div class="w-14 h-14 rounded-xl bg-emerald-500/12 border border-emerald-500/25 text-emerald-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                   <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
@@ -151,10 +155,9 @@ function renderWorkspaceView(shouldRender) {
                 </div>
                 <div class="min-w-0">
                   <div class="flex items-center gap-2 flex-wrap">
-                    <span class="text-base font-bold text-white">Absensi PIC</span>
-                    <span class="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-bold uppercase tracking-wider text-emerald-300">Soon</span>
+                    <span class="text-base font-bold text-white group-hover:text-emerald-300 transition-colors">Absensi PIC</span>
                   </div>
-                  <p class="text-sm text-slate-400 mt-1 leading-relaxed">Catat, pantau, dan rekap kehadiran PIC Campus Visit.</p>
+                  <p class="text-sm text-slate-400 mt-1 leading-relaxed">Verifikasi kehadiran PIC/Koor, pantau budget event per hari, &amp; kelola PIC Fee.</p>
                 </div>
               </div>
               <svg class="w-5 h-5 text-brand/75 group-hover:text-brand shrink-0 group-hover:translate-x-1 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
@@ -288,6 +291,7 @@ function renderMobileBottomNav() {
 
   const isMonitorActive = state.view === 'monitor' || state.view === 'room' || state.view === 'history';
   const isJadwalActive = state.view === 'jadwal' || state.view === 'pic-data' || state.view === 'pic-detail';
+  const isAbsensiActive = state.view === 'absensi';
 
   root.innerHTML = `
     <nav aria-label="Navigasi Bawah Admin" class="fixed bottom-0 inset-x-0 z-40 bg-[#0B0F15]/95 backdrop-blur-lg border-t border-line shadow-[0_-8px_24px_rgba(0,0,0,0.45)]" style="padding-bottom: env(safe-area-inset-bottom, 0px);">
@@ -304,7 +308,7 @@ function renderMobileBottomNav() {
           <span class="text-[11px] font-bold tracking-tight">Monitor</span>
         </button>
 
-        <!-- Tab 2: Jadwal PIC (Active for Trial & Testing) -->
+        <!-- Tab 2: Jadwal PIC -->
         <button type="button" data-action="bottom-nav-jadwal" class="relative flex flex-col items-center justify-center gap-1 transition-colors ${isJadwalActive ? 'text-brand' : 'text-slate-400 hover:text-slate-200'}">
           ${isJadwalActive ? '<span class="absolute top-0 left-1/2 -translate-x-1/2 w-10 h-[2.5px] rounded-b-full bg-brand"></span>' : ''}
           <div class="relative">
@@ -315,22 +319,19 @@ function renderMobileBottomNav() {
               <line x1="3" y1="10" x2="21" y2="10"></line>
               <path d="M8 14h.01M12 14h.01M16 14h.01"></path>
             </svg>
-            <span class="absolute -top-1 -right-2.5 px-1 py-0 rounded bg-orange-500/20 border border-orange-500/40 text-[8px] font-extrabold uppercase text-orange-300 leading-tight">Dev</span>
           </div>
           <span class="text-[11px] font-bold tracking-tight">Jadwal</span>
         </button>
 
-        <!-- Tab 3: Absensi (Coming Soon) -->
-        <button type="button" data-action="open-coming-soon" data-feature="absensi" class="relative flex flex-col items-center justify-center gap-1 text-slate-400 hover:text-slate-200 transition-colors">
-          <div class="relative">
-            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
-              <rect x="9" y="3" width="6" height="4" rx="1"></rect>
-              <polyline points="9 14 11 16 15 12"></polyline>
-            </svg>
-            <span class="absolute -top-1 -right-2.5 px-1 py-0 rounded bg-emerald-500/20 border border-emerald-500/40 text-[8px] font-extrabold uppercase text-emerald-300 leading-tight">Soon</span>
-          </div>
-          <span class="text-[11px] font-semibold tracking-tight">Absensi</span>
+        <!-- Tab 3: Absensi PIC -->
+        <button type="button" data-action="bottom-nav-absensi" class="relative flex flex-col items-center justify-center gap-1 transition-colors ${isAbsensiActive ? 'text-emerald-400' : 'text-slate-400 hover:text-slate-200'}">
+          ${isAbsensiActive ? '<span class="absolute top-0 left-1/2 -translate-x-1/2 w-10 h-[2.5px] rounded-b-full bg-emerald-400"></span>' : ''}
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
+            <rect x="9" y="3" width="6" height="4" rx="1"></rect>
+            <polyline points="9 14 11 16 15 12"></polyline>
+          </svg>
+          <span class="text-[11px] font-bold tracking-tight">Absensi</span>
         </button>
       </div>
     </nav>
@@ -340,12 +341,21 @@ function renderMobileBottomNav() {
 // ---------- 7A. MASTER MONITOR RENDER ----------
 function renderMasterMonitor(activeRooms, historyRooms) {
   const nowMs = serverNow();
-  const effectiveRooms = activeRooms.map(r => getEffectiveRoomSnapshot(r, nowMs));
+  const visibleRooms = filterRoomsForCurrentUser(activeRooms);
+  const effectiveRooms = visibleRooms.map(r => getEffectiveRoomSnapshot(r, nowMs));
   const liveRooms = effectiveRooms.filter(r => r.showState === 'live');
   const delayedRooms = liveRooms.filter(r => {
     const st = computeRoomStats(r);
     if (!st.activeItem) return (r.currentDelayMinutes || 0) > 0;
     return getLiveEffectiveDelay(st.activeItem, nowMs).isDelayed;
+  });
+
+  // Count active rooms per eventGroupId so multi-rundown Event Groups show a clear badge
+  const evgCounts = new Map();
+  effectiveRooms.forEach((r) => {
+    if (r.eventGroupId) {
+      evgCounts.set(r.eventGroupId, (evgCounts.get(r.eventGroupId) || 0) + 1);
+    }
   });
 
   document.getElementById('stat-total-rooms').textContent = effectiveRooms.length;
@@ -392,14 +402,20 @@ function renderMasterMonitor(activeRooms, historyRooms) {
         ? 'bg-emerald-500'
         : 'bg-slate-600';
 
+    const evgRoomCount = room.eventGroupId ? (evgCounts.get(room.eventGroupId) || 1) : 1;
+    const assignedCount = room.assignedPicIds ? Object.keys(room.assignedPicIds).length : 0;
+    const evgBadge = evgRoomCount > 1
+      ? ` <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-brand/15 text-brand-soft border border-brand/40">Event Group &bull; ${evgRoomCount} Rundown</span>`
+      : '';
+
     const statusBadge = isLive
       ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-extrabold uppercase tracking-wider ${isDelayed ? 'bg-red-600 text-white' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'}">
            <span class="w-1.5 h-1.5 rounded-full ${isDelayed ? 'bg-white' : 'bg-emerald-400'} animate-live-dot"></span>
            LIVE
-         </span>`
+         </span>${evgBadge}`
       : `<span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wider bg-elevated text-slate-400 border border-line">
            STANDBY
-         </span>${room.autoStart ? ` <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/40"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-live-dot"></span>AUTO START</span>` : ''}`;
+         </span>${room.autoStart ? ` <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/40"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-live-dot"></span>AUTO START</span>` : ''}${evgBadge}`;
 
     const activeBlock = isLive
       ? `
@@ -505,11 +521,15 @@ function renderMasterMonitor(activeRooms, historyRooms) {
                 ${statusBadge}
               </div>
               <p class="text-xs text-slate-400 mt-1 truncate">
-                ${escapeHtml(room.name || '')}${room.location ? ` &bull; ${escapeHtml(room.location)}` : ''}
+                ${escapeHtml(room.name || '')}${room.location ? ` &bull; ${escapeHtml(room.location)}` : ''}${assignedCount > 0 && state.isAdmin ? ` &bull; ${assignedCount} PIC` : ''}
               </p>
             </div>
-            <div class="flex items-center gap-2 shrink-0">
+            <div class="flex items-center gap-1.5 shrink-0">
               <span class="font-mono text-xs font-semibold text-slate-400">${stats.completedCount}/${stats.totalItems}</span>
+              ${canWriteRooms && room.eventGroupId ? `
+                <button type="button" data-action="add-room-in-group" data-evg-id="${escapeHtml(room.eventGroupId)}" class="px-2 py-1 rounded-lg bg-elevated hover:bg-brand/15 hover:border-brand/50 hover:text-brand-soft text-slate-300 border border-line text-[10px] font-bold transition-colors" title="Tambah rundown ke-2+ dalam Event Group ini (tetap 1 hitungan fee)">
+                  + Rundown
+                </button>` : ''}
               ${canWriteRooms && room.showState !== 'live' ? `
                 <button type="button" data-action="delete-room" data-room-id="${escapeHtml(room.id)}" class="p-1.5 rounded-lg bg-elevated hover:bg-red-950 hover:border-red-700 hover:text-red-300 text-slate-400 border border-line transition-colors" title="Hapus Event / Ruangan">
                   <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1268,6 +1288,7 @@ function confirmFinishRoom(roomId) {
               throw moveErr;
             }
           }
+          await syncEventGroupCompletionOnRoomArchive({ ...archivedRoom, id: roomId });
         }
 
         logAccountActivity({

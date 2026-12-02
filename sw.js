@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rundown-live-shell-v42';
+const CACHE_NAME = 'rundown-live-shell-v43';
 const APP_SHELL = [
   './',
   './index.html',
@@ -9,6 +9,7 @@ const APP_SHELL = [
   './js/permissions.js',
   './js/utils.js',
   './js/accounts.js',
+  './js/attendance.js',
   './js/history.js',
   './js/cropper.js',
   './js/pic-import.js',

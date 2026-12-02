@@ -189,9 +189,11 @@ function encodeEmailIndexKey(rawEmail) {
 function normalizeAccountRole(rawRole, fallbackLabel = '') {
   const r = String(rawRole || '').trim().toLowerCase();
   if (r === 'member' || r === 'pic' || r === 'pic / member') return 'Member';
+  if (r === 'koor' || r === 'koordinator' || r === 'coordinator') return 'Koor';
   if (r === 'admin' || r === 'bph' || r === 'staff') return 'Admin';
   const lbl = String(fallbackLabel || '').trim().toLowerCase();
   if (lbl === 'member' || lbl === 'pic') return 'Member';
+  if (lbl === 'koor' || lbl === 'koordinator') return 'Koor';
   return 'Admin';
 }
 
@@ -199,7 +201,9 @@ function resolveAccountRole(accObj, uid = '') {
   if (uid === MASTER_UID) return 'Master';
   if (accObj && typeof accObj === 'object') {
     if (accObj.role) return normalizeAccountRole(accObj.role, accObj.label);
-    if (String(accObj.label || '').trim().toLowerCase() === 'member') return 'Member';
+    const lbl = String(accObj.label || '').trim().toLowerCase();
+    if (lbl === 'member') return 'Member';
+    if (lbl === 'koor' || lbl === 'koordinator') return 'Koor';
   }
   return 'Admin';
 }
@@ -231,6 +235,10 @@ function normalizePermissions(raw, fallbackUid = null) {
 
 function isMasterUser() {
   return Boolean(state.isMaster && state.user && state.user.uid === MASTER_UID);
+}
+
+function isKoorUser() {
+  return Boolean(state.isAdmin && !state.isMaster && state.accountRole === 'koor' && state.user && state.accountStatus === 'active');
 }
 
 function isMemberUser() {
@@ -268,10 +276,11 @@ function getDefaultLegacyLabel(uid) {
 function getActorLabel() {
   if (!state.user) return 'Admin';
   if (state.user.uid === MASTER_UID) return 'Master';
+  const fallback = state.isMember ? 'Member' : (state.accountRole === 'koor' ? 'Koor' : getDefaultLegacyLabel(state.user.uid));
   if (state.accountLabel) {
-    return sanitizePublicLabel(state.accountLabel, state.isMember ? 'Member' : getDefaultLegacyLabel(state.user.uid));
+    return sanitizePublicLabel(state.accountLabel, fallback);
   }
-  return state.isMember ? 'Member' : getDefaultLegacyLabel(state.user.uid);
+  return fallback;
 }
 
 function getPermissionLabel(permKey) {
@@ -328,6 +337,7 @@ export {
   getLegacyFallbackPermissions,
   normalizePermissions,
   isMasterUser,
+  isKoorUser,
   isMemberUser,
   hasPermission,
   hasAnyPermission,

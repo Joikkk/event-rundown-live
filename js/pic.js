@@ -1,4 +1,8 @@
 import {
+  checkAndPerformAutoCheckIn,
+  renderMemberAttendanceSection
+} from './attendance.js';
+import {
   openPicCropModal
 } from './cropper.js';
 import {
@@ -2161,6 +2165,7 @@ function subscribeMemberPicData(picId) {
     ref(db, `picAttendance/${picId}`),
     (snap) => {
       state.memberAttendance = snap.val() || {};
+      checkAndPerformAutoCheckIn();
       scheduleRender();
     },
     () => {
@@ -2426,8 +2431,8 @@ function renderMemberPortalView() {
 
   const subTabsHtml = `
     <div>
-      <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold uppercase tracking-wider mb-1.5">
-        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+      <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-elevated border border-slate-600 text-slate-300 text-[11px] font-bold uppercase tracking-wider mb-1.5">
+        <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
         Portal Member (PIC)
       </div>
       <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
@@ -2480,120 +2485,9 @@ function renderMemberPortalView() {
     return;
   }
 
-  // ---- TAB 2: ABSENSI & FEE SAYA (READ-ONLY FOUNDATION) ----
+  // ---- TAB 2: ABSENSI & FEE SAYA (5-STATUS READ-ONLY VIEW) ----
   if (isAttendanceTab) {
-    const rawAtt = state.memberAttendance || {};
-    const records = Object.entries(rawAtt)
-      .filter(([, rec]) => rec && typeof rec === 'object')
-      .map(([id, rec]) => ({
-        id,
-        eventName: String(rec.eventName || 'Event Camvis').trim(),
-        date: String(rec.date || '').trim(),
-        status: String(rec.status || 'incharge').trim().toLowerCase(),
-        fee: Number(rec.fee || 0),
-        paymentStatus: rec.paymentStatus === 'paid' ? 'paid' : 'unpaid',
-        paidAt: rec.paidAt ? Number(rec.paidAt) : null
-      }))
-      .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-
-    const totalIncharge = records.filter((r) => r.status === 'incharge' || r.status === 'hadir').length;
-    const totalFee = records.reduce((sum, r) => sum + (Number.isNaN(r.fee) ? 0 : r.fee), 0);
-    const paidFee = records.filter((r) => r.paymentStatus === 'paid').reduce((sum, r) => sum + (Number.isNaN(r.fee) ? 0 : r.fee), 0);
-    const unpaidFee = Math.max(0, totalFee - paidFee);
-
-    const historyRowsHtml = records.length === 0
-      ? `
-        <div class="p-10 text-center space-y-2.5">
-          <div class="w-12 h-12 mx-auto rounded-2xl bg-elevated border border-line text-slate-400 flex items-center justify-center">
-            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-              <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
-              <rect x="9" y="3" width="6" height="4" rx="1"></rect>
-              <polyline points="9 14 11 16 15 12"></polyline>
-            </svg>
-          </div>
-          <div class="text-sm font-bold text-white">Belum Ada Riwayat Absensi &amp; Fee</div>
-          <p class="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
-            Riwayat kehadiran incharge dan status pembayaran fee Anda akan muncul otomatis di sini setelah dicatat oleh Admin pada modul Absensi PIC.
-          </p>
-        </div>
-      `
-      : `
-        <div class="divide-y divide-line/70">
-          ${records.map((rec) => {
-            const isPaid = rec.paymentStatus === 'paid';
-            const payBadge = isPaid
-              ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/40"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>Paid</span>`
-              : `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-400/40"><span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>Unpaid</span>`;
-            return `
-              <div class="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-elevated/35 transition-colors">
-                <div class="min-w-0 space-y-1">
-                  <div class="flex items-center gap-2 flex-wrap">
-                    <span class="text-sm font-bold text-white">${escapeHtml(rec.eventName)}</span>
-                    <span class="px-2 py-0.5 rounded bg-brand/15 border border-brand/35 text-[10px] font-bold uppercase tracking-wider text-brand-soft">${escapeHtml(rec.status)}</span>
-                  </div>
-                  <div class="text-xs text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <span>Tanggal: <strong class="text-slate-200">${escapeHtml(rec.date ? formatDateReadable(rec.date) : '-')}</strong></span>
-                    ${isPaid && rec.paidAt ? `<span>Dibayar: <span class="text-emerald-300">${escapeHtml(formatDateTimeReadable(rec.paidAt))}</span></span>` : ''}
-                  </div>
-                </div>
-                <div class="flex items-center justify-between sm:justify-end gap-3 shrink-0">
-                  <div class="font-mono text-sm font-extrabold text-white">${escapeHtml(formatRupiah(rec.fee))}</div>
-                  ${payBadge}
-                </div>
-              </div>
-            `;
-          }).join('')}
-        </div>
-      `;
-
-    container.innerHTML = `
-      ${subTabsHtml}
-
-      <!-- Development Status Notice -->
-      <div class="rounded-2xl bg-amber-500/10 border border-amber-400/35 px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-2.5">
-          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-amber-500/20 text-amber-200 border border-amber-400/50">Dalam Pengembangan</span>
-          <span class="text-xs sm:text-sm text-slate-300">Data kehadiran &amp; status pembayaran dikelola oleh Admin (tampilan khusus baca / read-only).</span>
-        </div>
-      </div>
-
-      <!-- Summary Counters -->
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
-        <div class="bg-surface border border-line rounded-2xl p-5">
-          <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Incharge (Hadir)</div>
-          <div class="font-mono text-2xl sm:text-3xl font-extrabold text-white mt-1.5 tabular-nums">${totalIncharge} <span class="text-sm font-semibold text-slate-400">event</span></div>
-        </div>
-        <div class="bg-surface border border-line rounded-2xl p-5">
-          <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Estimasi Fee</div>
-          <div class="font-mono text-2xl sm:text-3xl font-extrabold text-brand-soft mt-1.5 tabular-nums">${escapeHtml(formatRupiah(totalFee))}</div>
-        </div>
-        <div class="bg-surface border border-line rounded-2xl p-5">
-          <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Rincian Pembayaran</div>
-          <div class="mt-1.5 space-y-1 text-xs">
-            <div class="flex items-center justify-between">
-              <span class="text-emerald-300 font-semibold">Paid</span>
-              <span class="font-mono font-bold text-emerald-300">${escapeHtml(formatRupiah(paidFee))}</span>
-            </div>
-            <div class="flex items-center justify-between">
-              <span class="text-amber-300 font-semibold">Unpaid</span>
-              <span class="font-mono font-bold text-amber-300">${escapeHtml(formatRupiah(unpaidFee))}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Attendance & Payment History Card -->
-      <div class="bg-surface border border-line rounded-2xl overflow-hidden">
-        <div class="px-5 py-4 border-b border-line flex items-center justify-between gap-2">
-          <div>
-            <h2 class="text-base font-extrabold text-white">Riwayat Kehadiran &amp; Status Fee</h2>
-            <p class="text-xs text-slate-400 mt-0.5">Menampilkan seluruh catatan incharge milik ${escapeHtml(pic.name)}.</p>
-          </div>
-          <span class="font-mono text-xs px-2.5 py-1 rounded-lg bg-elevated border border-line text-slate-300">${records.length} catatan</span>
-        </div>
-        ${historyRowsHtml}
-      </div>
-    `;
+    renderMemberAttendanceSection(container, pic, subTabsHtml);
     return;
   }
 

@@ -22,6 +22,23 @@ import {
   renderImportPreviewRows
 } from './ai.js';
 import {
+  checkAndPerformAutoCheckIn,
+  ensureAttendanceSubscribed,
+  filterRoomsForCurrentUser,
+  getEarliestItemStartTime,
+  handleAttendanceAction,
+  isPicAssignedToRoom,
+  loadAssignmentsForEventGroup,
+  renderAbsensiView,
+  renderRoomEventGroupAndAssignSection,
+  rerenderAssignWidget,
+  saveEventGroupAndAssignments,
+  submitDeclineAttendance,
+  submitEditEventAssignModal,
+  unmountAbsensiView,
+  unsubscribeAttendanceData
+} from './attendance.js';
+import {
   applyPicCrop,
   closePicCropModal,
   openPicPhotoPickerModal,
@@ -80,6 +97,7 @@ import {
   getLegacyFallbackPermissions,
   hasAnyPermission,
   hasPermission,
+  isKoorUser,
   isMasterUser,
   isMemberUser,
   logAccountActivity,
@@ -193,6 +211,7 @@ onValue(
     state.loaded = true;
     hideGlobalAlert();
     scheduleAutoStartCheck();
+    checkAndPerformAutoCheckIn();
     scheduleRender();
   },
   (error) => {
@@ -246,7 +265,7 @@ function openLoginModal() {
 
 // Physically wipe all protected DOM containers when unauthorized or logged out
 function purgeProtectedDOM() {
-  ['view-workspace', 'view-history', 'view-jadwal', 'view-pic-data', 'view-pic-detail', 'view-accounts', 'view-member-portal'].forEach((id) => {
+  ['view-workspace', 'view-history', 'view-jadwal', 'view-pic-data', 'view-pic-detail', 'view-absensi', 'view-accounts', 'view-member-portal'].forEach((id) => {
     const el = document.getElementById(id);
     if (el) {
       el.innerHTML = '';
@@ -448,6 +467,7 @@ function startAdminIdleMonitor() {
   stopAdminIdleMonitor();
   adminIdleIntervalId = setInterval(() => {
     checkAdminInactivity();
+    checkAndPerformAutoCheckIn();
   }, 30 * 1000);
 }
 
@@ -460,10 +480,12 @@ function startAdminIdleMonitor() {
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
     checkAdminInactivity();
+    checkAndPerformAutoCheckIn();
   }
 });
 window.addEventListener('focus', () => {
   checkAdminInactivity();
+  checkAndPerformAutoCheckIn();
 });
 
 let authEventSeq = 0;
@@ -472,6 +494,7 @@ function syncPermissionScopedSubscriptions() {
   if (!state.isAdmin) {
     unsubscribeAdminHistory();
     unsubscribeAdminPics();
+    unsubscribeAttendanceData();
     state.geminiApiKey = '';
     return;
   }
@@ -480,10 +503,15 @@ function syncPermissionScopedSubscriptions() {
   } else {
     state.geminiApiKey = '';
   }
-  if (hasAnyPermission(['picsRead', 'picSchedulesRead'])) {
+  if (hasAnyPermission(['picsRead', 'picSchedulesRead', 'picAttendanceRead', 'roomsWrite'])) {
     subscribeAdminPics();
   } else {
     unsubscribeAdminPics();
+  }
+  if (hasAnyPermission(['picAttendanceRead', 'roomsWrite'])) {
+    ensureAttendanceSubscribed();
+  } else {
+    unsubscribeAttendanceData();
   }
   if (state.view === 'history' && hasPermission('historyRead')) {
     ensureHistorySubscribed();
@@ -693,6 +721,7 @@ onAuthStateChanged(auth, async (user) => {
     if (resolvedRole === 'Member') {
       unsubscribeAdminHistory();
       unsubscribeAdminPics();
+      unsubscribeAttendanceData();
       state.geminiApiKey = '';
       state.user = user;
       state.isMaster = false;
@@ -768,14 +797,15 @@ onAuthStateChanged(auth, async (user) => {
       return;
     }
 
-    // ---- ADMIN ACCOUNT (DYNAMIC RBAC) ----
+    // ---- ADMIN / KOOR ACCOUNT (DYNAMIC RBAC, EQUAL ACCESS RIGHTS) ----
+    const isKoorAccount = resolvedRole === 'Koor';
     state.user = user;
     state.isMaster = false;
     state.isAdmin = true;
     state.isMember = false;
-    state.accountRole = 'admin';
+    state.accountRole = isKoorAccount ? 'koor' : 'admin';
     state.accountStatus = 'active';
-    state.accountLabel = sanitizePublicLabel(accVal?.label, getDefaultLegacyLabel(user.uid));
+    state.accountLabel = sanitizePublicLabel(accVal?.label, isKoorAccount ? 'Koor' : getDefaultLegacyLabel(user.uid));
     state.linkedPicId = String(accVal?.linkedPicId || '').trim() || null;
     state.permissions = permVal
       ? normalizePermissions(permVal, user.uid)
@@ -796,13 +826,24 @@ onAuthStateChanged(auth, async (user) => {
           forceLogoutDeactivatedAccount(user);
           return;
         }
-        if (liveAcc && resolveAccountRole(liveAcc, user.uid) === 'Member') {
+        const liveRole = liveAcc ? resolveAccountRole(liveAcc, user.uid) : resolvedRole;
+        if (liveRole === 'Member') {
           showToast('Role akun Anda diubah menjadi Member oleh Master. Memuat ulang sesi...', 'info');
           setTimeout(() => window.location.reload(), 600);
           return;
         }
+        const nextRoleKey = liveRole === 'Koor' ? 'koor' : 'admin';
+        if (nextRoleKey !== state.accountRole) {
+          state.accountRole = nextRoleKey;
+          updateAuthUI();
+        }
+        const nextPicId = String(liveAcc?.linkedPicId || '').trim() || null;
+        if (nextPicId !== state.linkedPicId) {
+          state.linkedPicId = nextPicId;
+          checkAndPerformAutoCheckIn();
+        }
         if (liveAcc && typeof liveAcc.label === 'string') {
-          const nextLabel = sanitizePublicLabel(liveAcc.label, getDefaultLegacyLabel(user.uid));
+          const nextLabel = sanitizePublicLabel(liveAcc.label, nextRoleKey === 'koor' ? 'Koor' : getDefaultLegacyLabel(user.uid));
           if (nextLabel !== state.accountLabel) {
             state.accountLabel = nextLabel;
             updateAuthUI();
@@ -842,15 +883,21 @@ onAuthStateChanged(auth, async (user) => {
       logAccountActivity({
         action: 'login',
         category: 'auth',
-        detail: 'Login Admin berhasil'
+        detail: isKoorAccount ? 'Login Koor berhasil' : 'Login Admin berhasil'
       });
-      showToast('Login Admin berhasil. Auto-logout aktif jika tidak ada aktivitas selama 6 jam.', 'success');
+      showToast(
+        isKoorAccount
+          ? 'Login Koor berhasil. Auto-logout aktif jika tidak ada aktivitas selama 6 jam.'
+          : 'Login Admin berhasil. Auto-logout aktif jika tidak ada aktivitas selama 6 jam.',
+        'success'
+      );
     }
   } else {
     stopAdminIdleMonitor();
     clearAdminActivity();
     unsubscribeAdminHistory();
     unsubscribeAdminPics();
+    unsubscribeAttendanceData();
     unsubscribeMemberPicData();
     state.user = null;
     state.isAdmin = false;
@@ -881,6 +928,7 @@ function updateAuthUI() {
   const brandBtn = document.getElementById('btn-brand-home');
   const btnMasterAccounts = document.getElementById('btn-master-accounts');
   const masterActive = isMasterUser();
+  const koorActive = isKoorUser();
   const memberActive = isMemberUser();
   const isSignedIn = state.isAdmin || memberActive;
 
@@ -895,9 +943,13 @@ function updateAuthUI() {
       modePill.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-500/15 border border-amber-400/50 text-[11px] font-bold tracking-wide uppercase shadow-[0_0_16px_rgba(245,158,11,0.16)]';
       modePill.title = 'Mode Master Aktif (Full Control)';
     } else if (memberActive) {
-      modePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span><span class="text-emerald-300">Member</span>`;
-      modePill.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-500/15 border border-emerald-500/40 text-[11px] font-bold tracking-wide uppercase';
+      modePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-slate-400"></span><span class="text-slate-300">Member</span>`;
+      modePill.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-elevated border border-slate-600 text-[11px] font-bold tracking-wide uppercase';
       modePill.title = `Akun Member (PIC) — ${getActorLabel()}`;
+    } else if (koorActive) {
+      modePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span><span class="text-emerald-300">Mode Koor</span>`;
+      modePill.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-500/15 border border-emerald-500/40 text-[11px] font-bold tracking-wide uppercase';
+      modePill.title = `Mode Koor Aktif (${getActorLabel()})`;
     } else {
       modePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-brand"></span><span class="text-brand-soft">Mode Admin</span>`;
       modePill.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-brand/15 border border-brand/40 text-[11px] font-bold tracking-wide uppercase';
@@ -940,7 +992,7 @@ function updateAuthUI() {
     btnMasterAccounts.classList.toggle('border-amber-400/50', !(masterActive && isAccountsView));
   }
 
-  // Fine-grained RBAC visibility overrides for logged-in Admin accounts
+  // Fine-grained RBAC visibility overrides for logged-in Admin / Koor accounts
   if (state.isAdmin) {
     const toggleByPerm = (id, allowed) => {
       const el = document.getElementById(id);
@@ -950,6 +1002,7 @@ function updateAuthUI() {
     const canHistoryRead = hasPermission('historyRead');
     const canJadwalRead = hasPermission('picSchedulesRead');
     const canPicsRead = hasPermission('picsRead');
+    const canAbsensiRead = hasPermission('picAttendanceRead');
     const canSecretsWrite = hasPermission('adminSecretsWrite');
 
     toggleByPerm('btn-add-room', canRoomsWrite);
@@ -966,6 +1019,7 @@ function updateAuthUI() {
     toggleByPerm('nav-jadwal-mobile', canJadwalRead);
     toggleByPerm('nav-pic-data', canPicsRead);
     toggleByPerm('nav-pic-data-mobile', canPicsRead);
+    toggleByPerm('nav-absensi', canAbsensiRead);
     toggleByPerm('btn-toggle-apikey', canSecretsWrite);
     if (!canSecretsWrite) {
       const apiKeyPanel = document.getElementById('import-apikey-panel');
@@ -1111,10 +1165,21 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
     if (req.kind === 'room' && req.roomId) {
       const targetRoom = state.rooms[req.roomId];
       if (targetRoom && targetRoom.status !== 'history') {
-        state.view = 'room';
-        state.selectedRoomId = req.roomId;
-        state.selectedPicId = null;
-        state.selectedAccountUid = null;
+        if (isPicAssignedToRoom(targetRoom, state.linkedPicId)) {
+          state.view = 'room';
+          state.selectedRoomId = req.roomId;
+          state.selectedPicId = null;
+          state.selectedAccountUid = null;
+          return;
+        }
+        if (state.loaded) {
+          state.view = 'monitor';
+          state.selectedRoomId = null;
+          replaceUrlToHash('#monitor');
+          if (!silentRedirect) {
+            showToast('Anda tidak di-assign pada event/rundown ini.', 'warning');
+          }
+        }
         return;
       }
       if (state.loaded) {
@@ -1361,13 +1426,20 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
     return;
   }
 
-  // Future internal module accessed directly via URL while Admin is logged in
+  // Absensi PIC & Event Budget Module (Admin / Koor)
   if (route === 'absensi') {
-    redirectAdminToSafeLanding(mobileMode, { silentRedirect: true });
     if (hasPermission('picAttendanceRead')) {
-      openComingSoonModal('absensi');
-    } else if (!silentRedirect) {
-      showToast('Akun Anda tidak memiliki izin untuk mengakses modul Absensi PIC.', 'error');
+      state.view = 'absensi';
+      state.selectedRoomId = null;
+      state.selectedPicId = null;
+      state.selectedAccountUid = null;
+      ensureAttendanceSubscribed();
+      if (window.location.search) replaceUrlToHash('#absensi');
+    } else {
+      redirectAdminToSafeLanding(mobileMode, {
+        silentRedirect,
+        toastMsg: 'Akun Anda tidak memiliki izin untuk mengakses modul Absensi PIC.'
+      });
     }
     return;
   }
@@ -1379,7 +1451,7 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
 function navigateTo(view, idParam = null) {
   const mobileMode = isMobileOrStandalone();
   const memberActive = isMemberUser();
-  const adminOnlyViews = ['workspace', 'history', 'jadwal', 'pic-data', 'pic-detail', 'accounts', 'account-detail', 'account-logs'];
+  const adminOnlyViews = ['workspace', 'history', 'jadwal', 'pic-data', 'pic-detail', 'absensi', 'accounts', 'account-detail', 'account-logs'];
   const memberOnlyViews = ['my-profile', 'my-attendance'];
   const masterOnlyViews = ['accounts', 'account-detail', 'account-logs'];
 
@@ -1408,7 +1480,7 @@ function navigateTo(view, idParam = null) {
   // Strict State Protection before setting Admin route
   if (adminOnlyViews.includes(view) && !state.isAdmin) {
     if (memberActive) {
-      showToast('Akses halaman tersebut dibatasi khusus Admin.', 'warning');
+      showToast('Akses halaman tersebut dibatasi khusus Admin / Koor.', 'warning');
     } else {
       promptUnauthorizedRedirect();
     }
@@ -1442,6 +1514,18 @@ function navigateTo(view, idParam = null) {
   if (view === 'pic-detail' && !hasAnyPermission(['picsRead', 'picProfilesRead'])) {
     showToast('Akun Anda tidak memiliki izin untuk melihat Detail PIC.', 'error');
     return;
+  }
+  if (view === 'absensi' && !hasPermission('picAttendanceRead')) {
+    showToast('Akun Anda tidak memiliki izin untuk melihat Absensi PIC.', 'error');
+    return;
+  }
+
+  if (view === 'room' && memberActive && idParam) {
+    const targetRoom = state.rooms[idParam];
+    if (targetRoom && !isPicAssignedToRoom(targetRoom, state.linkedPicId)) {
+      showToast('Anda tidak di-assign pada event/rundown ini.', 'warning');
+      return;
+    }
   }
 
   if (view === 'workspace' && mobileMode) {
@@ -1486,6 +1570,9 @@ function navigateTo(view, idParam = null) {
     window.location.hash = '#jadwal';
   } else if (view === 'pic-data') {
     window.location.hash = '#pic-data';
+  } else if (view === 'absensi') {
+    ensureAttendanceSubscribed();
+    window.location.hash = '#absensi';
   } else {
     window.location.hash = '#monitor';
   }
@@ -1592,6 +1679,7 @@ function renderAll() {
   const isJadwalActive = state.isAdmin && hasPermission('picSchedulesRead') && state.view === 'jadwal';
   const isPicDataActive = state.isAdmin && hasPermission('picsRead') && state.view === 'pic-data';
   const isPicDetailActive = state.isAdmin && hasAnyPermission(['picsRead', 'picProfilesRead']) && state.view === 'pic-detail';
+  const isAbsensiActive = state.isAdmin && hasPermission('picAttendanceRead') && state.view === 'absensi';
   const isAccountsListActive = isMasterUser() && state.view === 'accounts';
   const isAccountDetailActive = isMasterUser() && state.view === 'account-detail';
   const isAccountLogsActive = isMasterUser() && state.view === 'account-logs';
@@ -1603,6 +1691,7 @@ function renderAll() {
   const isRundownModule = state.view === 'monitor' || state.view === 'room' || isHistoryActive;
 
   const activeRooms = getActiveRoomList();
+  const visibleActiveRooms = filterRoomsForCurrentUser(activeRooms);
   const historyRooms = (isHistoryActive || state.view === 'monitor' || state.historySubscribed)
     ? getHistoryRoomList()
     : [];
@@ -1625,8 +1714,8 @@ function renderAll() {
 
   // Update Nav Badges
   const activeBadge = document.getElementById('badge-active-count');
-  if (activeBadge) activeBadge.textContent = activeRooms.length;
-  document.getElementById('badge-active-count-mobile').textContent = activeRooms.length;
+  if (activeBadge) activeBadge.textContent = visibleActiveRooms.length;
+  document.getElementById('badge-active-count-mobile').textContent = visibleActiveRooms.length;
 
   // Update Nav Active Styling
   const isMonitorTab = state.view === 'monitor' || state.view === 'room';
@@ -1635,6 +1724,7 @@ function renderAll() {
   setNavBtnStyle('nav-history-mobile', isHistoryActive);
   setNavBtnStyle('nav-jadwal', isJadwalActive);
   setNavBtnStyle('nav-pic-data', isPicDataActive || isPicDetailActive);
+  setNavBtnStyle('nav-absensi', isAbsensiActive);
   setNavBtnStyle('nav-jadwal-mobile', isJadwalActive);
   setNavBtnStyle('nav-pic-data-mobile', isPicDataActive || isPicDetailActive);
   setNavBtnStyle('nav-member-profile', isMemberProfileActive);
@@ -1681,6 +1771,12 @@ function renderAll() {
     renderPicDetailView();
   } else {
     unmountProtectedView('view-pic-detail');
+  }
+
+  if (isAbsensiActive) {
+    renderAbsensiView();
+  } else {
+    unmountAbsensiView();
   }
 
   if (isAccountsModule) {
@@ -1744,8 +1840,8 @@ function renderMemberMobileBottomNav() {
   root.innerHTML = `
     <nav aria-label="Navigasi Bawah Member" class="fixed bottom-0 inset-x-0 z-40 bg-[#0B0F15]/95 backdrop-blur-lg border-t border-line shadow-[0_-8px_24px_rgba(0,0,0,0.45)]" style="padding-bottom: env(safe-area-inset-bottom, 0px);">
       <div class="max-w-lg mx-auto grid grid-cols-3 h-16 px-2">
-        <button type="button" data-action="bottom-nav-monitor" class="relative flex flex-col items-center justify-center gap-1 transition-colors ${isMonitorActive ? 'text-emerald-400' : 'text-slate-400 hover:text-slate-200'}">
-          ${isMonitorActive ? '<span class="absolute top-0 left-1/2 -translate-x-1/2 w-10 h-[2.5px] rounded-b-full bg-emerald-400"></span>' : ''}
+        <button type="button" data-action="bottom-nav-monitor" class="relative flex flex-col items-center justify-center gap-1 transition-colors ${isMonitorActive ? 'text-white' : 'text-slate-400 hover:text-slate-200'}">
+          ${isMonitorActive ? '<span class="absolute top-0 left-1/2 -translate-x-1/2 w-10 h-[2.5px] rounded-b-full bg-slate-300"></span>' : ''}
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2" y="3" width="20" height="14" rx="2"></rect>
             <line x1="8" y1="21" x2="16" y2="21"></line>
@@ -1754,8 +1850,8 @@ function renderMemberMobileBottomNav() {
           <span class="text-[11px] font-bold tracking-tight">Monitor</span>
         </button>
 
-        <button type="button" data-action="member-open-profile" class="relative flex flex-col items-center justify-center gap-1 transition-colors ${isProfileActive ? 'text-emerald-400' : 'text-slate-400 hover:text-slate-200'}">
-          ${isProfileActive ? '<span class="absolute top-0 left-1/2 -translate-x-1/2 w-10 h-[2.5px] rounded-b-full bg-emerald-400"></span>' : ''}
+        <button type="button" data-action="member-open-profile" class="relative flex flex-col items-center justify-center gap-1 transition-colors ${isProfileActive ? 'text-white' : 'text-slate-400 hover:text-slate-200'}">
+          ${isProfileActive ? '<span class="absolute top-0 left-1/2 -translate-x-1/2 w-10 h-[2.5px] rounded-b-full bg-slate-300"></span>' : ''}
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
             <circle cx="12" cy="7" r="4"></circle>
@@ -1763,8 +1859,8 @@ function renderMemberMobileBottomNav() {
           <span class="text-[11px] font-bold tracking-tight">Profil Saya</span>
         </button>
 
-        <button type="button" data-action="member-open-attendance" class="relative flex flex-col items-center justify-center gap-1 transition-colors ${isAttendanceActive ? 'text-emerald-400' : 'text-slate-400 hover:text-slate-200'}">
-          ${isAttendanceActive ? '<span class="absolute top-0 left-1/2 -translate-x-1/2 w-10 h-[2.5px] rounded-b-full bg-emerald-400"></span>' : ''}
+        <button type="button" data-action="member-open-attendance" class="relative flex flex-col items-center justify-center gap-1 transition-colors ${isAttendanceActive ? 'text-white' : 'text-slate-400 hover:text-slate-200'}">
+          ${isAttendanceActive ? '<span class="absolute top-0 left-1/2 -translate-x-1/2 w-10 h-[2.5px] rounded-b-full bg-slate-300"></span>' : ''}
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
             <rect x="9" y="3" width="6" height="4" rx="1"></rect>
@@ -1812,6 +1908,7 @@ document.getElementById('nav-monitor').addEventListener('click', () => navigateT
 document.getElementById('btn-monitor-history').addEventListener('click', () => navigateTo('history'));
 document.getElementById('nav-jadwal').addEventListener('click', () => navigateTo('jadwal'));
 document.getElementById('nav-pic-data').addEventListener('click', () => navigateTo('pic-data'));
+document.getElementById('nav-absensi')?.addEventListener('click', () => navigateTo('absensi'));
 document.getElementById('nav-member-profile')?.addEventListener('click', () => navigateTo('my-profile'));
 document.getElementById('nav-member-attendance')?.addEventListener('click', () => navigateTo('my-attendance'));
 document.getElementById('nav-monitor-mobile').addEventListener('click', () => navigateTo('monitor'));
@@ -1961,7 +2058,7 @@ document.getElementById('form-login').addEventListener('submit', async (e) => {
   }
 });
 
-// Room Form Submit (Add / Edit + Optional Initial Rundown)
+// Room Form Submit (Add / Edit + Event Group + Assign PIC + Optional Initial Rundown)
 document.getElementById('form-room').addEventListener('submit', async (e) => {
   e.preventDefault();
   if (!requirePermission('roomsWrite', 'Akun Anda tidak memiliki izin untuk mengelola ruangan.')) return;
@@ -1972,8 +2069,15 @@ document.getElementById('form-room').addEventListener('submit', async (e) => {
   const location = clampText(document.getElementById('room-input-location').value, 120);
   const rawDate = document.getElementById('room-input-date').value || todayISO();
   const date = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : todayISO();
+  const rawStartTime = document.getElementById('room-input-start-time')?.value || '08:00';
+  const startTime = /^([01]\d|2[0-3]):[0-5]\d$/.test(rawStartTime) ? rawStartTime : '08:00';
 
   if (!name || !eventTitle) return;
+
+  if (!existingId && state.roomEventGroupMode === 'existing' && !state.roomEventGroupId) {
+    showToast('Pilih Event Group tujuan terlebih dahulu, atau ubah ke mode Event Baru.', 'warning');
+    return;
+  }
 
   if (existingId) {
     try {
@@ -1999,14 +2103,21 @@ document.getElementById('form-room').addEventListener('submit', async (e) => {
         });
       }
       await update(ref(db), updates);
+      await saveEventGroupAndAssignments({
+        roomId: existingId,
+        eventTitle,
+        date,
+        startTime,
+        existingRoom
+      });
       logAccountActivity({
         action: 'room_edit',
         category: 'rundown',
-        detail: `Mengubah informasi ruangan "${name}"`,
+        detail: `Mengubah informasi ruangan "${name}" (${state.roomAssignDraft.length} PIC di-assign)`,
         target: existingId
       });
       closeModal('modal-room');
-      showToast('Informasi ruangan diperbarui.', 'success');
+      showToast('Informasi ruangan & assign PIC diperbarui.', 'success');
     } catch (err) {
       handleWriteError(err, 'Gagal menyimpan ruangan.');
     }
@@ -2058,6 +2169,10 @@ document.getElementById('form-room').addEventListener('submit', async (e) => {
         };
       });
 
+      const earliestFromDraft = validRows.length > 0 && isValidHHMM(validRows[0].startTime)
+        ? validRows[0].startTime
+        : startTime;
+
       const roomPayload = {
         id: newRef.key,
         name,
@@ -2078,10 +2193,17 @@ document.getElementById('form-room').addEventListener('submit', async (e) => {
       }
 
       await set(newRef, roomPayload);
+      await saveEventGroupAndAssignments({
+        roomId: newRef.key,
+        eventTitle,
+        date,
+        startTime: earliestFromDraft,
+        existingRoom: null
+      });
       logAccountActivity({
         action: 'room_create',
         category: 'rundown',
-        detail: `Membuat ruangan baru "${name}" (${validRows.length} sesi awal)`,
+        detail: `Membuat ruangan baru "${name}" (${validRows.length} sesi awal, ${state.roomAssignDraft.length} PIC di-assign)`,
         target: newRef.key
       });
       state.draftItems = [];
@@ -2111,6 +2233,88 @@ document.getElementById('form-room').addEventListener('submit', async (e) => {
   }
 
   await executeCreateRoom();
+});
+
+// Decline Attendance Form Submit & Edit Event Assign Modal Save
+document.getElementById('form-decline-attendance')?.addEventListener('submit', (e) => {
+  e.preventDefault();
+  submitDeclineAttendance();
+});
+document.getElementById('btn-save-edit-event-assign')?.addEventListener('click', () => {
+  submitEditEventAssignModal();
+});
+
+// Event Group selector & Assign PIC input delegation (inside modal-room & modal-edit-event-assign)
+document.addEventListener('change', (e) => {
+  const target = e.target;
+  if (!target) return;
+  if (target.id === 'room-input-evg-select') {
+    const evgId = target.value || '';
+    state.roomEventGroupId = evgId;
+    if (evgId) {
+      const eg = state.eventGroups?.[evgId];
+      const sampleRoom = Object.values(state.rooms || {}).find((r) => r && r.eventGroupId === evgId);
+      const eventInput = document.getElementById('room-input-event');
+      const dateInput = document.getElementById('room-input-date');
+      const startInput = document.getElementById('room-input-start-time');
+      if (eventInput && (eg?.eventTitle || sampleRoom?.eventTitle)) {
+        eventInput.value = eg?.eventTitle || sampleRoom?.eventTitle || '';
+      }
+      if (dateInput && (eg?.date || sampleRoom?.date)) {
+        dateInput.value = eg?.date || sampleRoom?.date || todayISO();
+      }
+      if (startInput) {
+        startInput.value = eg?.startTime || getEarliestItemStartTime(sampleRoom) || '08:00';
+      }
+      state.roomAssignDraft = loadAssignmentsForEventGroup(evgId);
+    } else {
+      state.roomAssignDraft = [];
+    }
+    renderRoomEventGroupAndAssignSection();
+    return;
+  }
+  const assignField = target.dataset?.assignField;
+  const assignPicId = target.dataset?.picId;
+  if (assignField && assignPicId) {
+    const entry = state.roomAssignDraft.find((x) => x.picId === assignPicId);
+    if (entry) {
+      if (assignField === 'assigneeRole') {
+        entry.assigneeRole = target.value === 'Koor' ? 'Koor' : 'PIC';
+      } else if (assignField === 'fee') {
+        entry.fee = Math.max(0, parseInt(target.value || '0', 10) || 0);
+      }
+      const scope = target.dataset.scope || 'room';
+      rerenderAssignWidget(scope);
+    }
+  }
+});
+
+document.addEventListener('input', (e) => {
+  const target = e.target;
+  if (!target) return;
+  if (target.dataset?.assignSearch) {
+    const scope = target.dataset.assignSearch;
+    state.roomAssignSearch = target.value;
+    const pos = target.selectionStart;
+    rerenderAssignWidget(scope);
+    const restored = document.getElementById(`assign-pic-search-${scope}`);
+    if (restored) {
+      restored.focus();
+      if (typeof pos === 'number') restored.setSelectionRange(pos, pos);
+    }
+    return;
+  }
+  const assignField = target.dataset?.assignField;
+  const assignPicId = target.dataset?.picId;
+  if (assignField && assignPicId) {
+    const entry = state.roomAssignDraft.find((x) => x.picId === assignPicId);
+    if (!entry) return;
+    if (assignField === 'jobdesk') {
+      entry.jobdesk = target.value;
+    } else if (assignField === 'fee') {
+      entry.fee = Math.max(0, parseInt(target.value || '0', 10) || 0);
+    }
+  }
 });
 
 // Item Form Submit (Add / Edit + Gap Warning + Auto-Cascade + Actual Start/End Time Edit)
@@ -2343,6 +2547,10 @@ document.addEventListener('click', (e) => {
   const itemId = actionEl.dataset.itemId;
   const picId = actionEl.dataset.picId || state.selectedPicId;
 
+  if (handleAttendanceAction(action, actionEl)) {
+    return;
+  }
+
   switch (action) {
     // ---- Mode Master: Account Management ----
     case 'open-account-detail':
@@ -2426,6 +2634,13 @@ document.addEventListener('click', (e) => {
       break;
     case 'workspace-open-jadwal':
       navigateTo('jadwal');
+      break;
+    case 'workspace-open-absensi':
+    case 'bottom-nav-absensi':
+      navigateTo('absensi');
+      break;
+    case 'add-room-in-group':
+      openRoomModal(null, actionEl.dataset.evgId || '');
       break;
     case 'workspace-open-pic-data':
     case 'nav-pic-data':
@@ -2764,12 +2979,12 @@ document.addEventListener('keydown', (e) => {
       resetLoginFormFields();
       return;
     }
-    ['modal-room', 'modal-item', 'modal-history-detail', 'modal-coming-soon'].forEach(closeModal);
+    ['modal-room', 'modal-item', 'modal-history-detail', 'modal-coming-soon', 'modal-decline-attendance', 'modal-edit-event-assign'].forEach(closeModal);
     return;
   }
   const isInputFocused = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
   const anyModalOpen = Boolean(document.getElementById('modal-add-account') || document.getElementById('modal-bulk-accounts')) ||
-    ['modal-login', 'modal-room', 'modal-item', 'modal-history-detail', 'modal-import', 'modal-coming-soon', 'modal-pic-form', 'modal-pic-crop', 'modal-pic-bulk', 'modal-confirm']
+    ['modal-login', 'modal-room', 'modal-item', 'modal-history-detail', 'modal-import', 'modal-coming-soon', 'modal-pic-form', 'modal-pic-crop', 'modal-pic-bulk', 'modal-decline-attendance', 'modal-edit-event-assign', 'modal-confirm']
       .some(id => !document.getElementById(id).classList.contains('d-none'));
 
   if (e.shiftKey && e.key === 'ArrowRight' && !isInputFocused && !anyModalOpen && hasPermission('roomsWrite') && state.view === 'room' && state.selectedRoomId) {

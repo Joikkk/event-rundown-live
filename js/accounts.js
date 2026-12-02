@@ -165,7 +165,10 @@ function getManagedAccountList() {
     }))
     .sort((a, b) => {
       if (a.status !== b.status) return a.status === 'active' ? -1 : 1;
-      if (a.role !== b.role) return a.role === 'Admin' ? -1 : 1;
+      const rank = { Admin: 0, Koor: 1, Member: 2 };
+      const ra = rank[a.role] ?? 3;
+      const rb = rank[b.role] ?? 3;
+      if (ra !== rb) return ra - rb;
       return (a.label || a.email || a.uid).localeCompare(b.label || b.email || b.uid);
     });
 }
@@ -177,7 +180,10 @@ function getUnsyncedLegacyAccounts() {
 
 function renderRoleBadge(role) {
   if (role === 'Member') {
-    return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/40"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>Member</span>`;
+    return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-elevated text-slate-300 border border-slate-600"><span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>Member</span>`;
+  }
+  if (role === 'Koor') {
+    return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/40"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>Koor</span>`;
   }
   return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-brand/15 text-brand-soft border border-brand/40"><span class="w-1.5 h-1.5 rounded-full bg-brand"></span>Admin</span>`;
 }
@@ -235,6 +241,7 @@ function renderAccountsView() {
 
   const activeCount = allAccounts.filter((a) => a.status === 'active').length;
   const memberCount = allAccounts.filter((a) => a.role === 'Member').length;
+  const koorCount = allAccounts.filter((a) => a.role === 'Koor').length;
   const adminCount = allAccounts.filter((a) => a.role === 'Admin').length;
   const unsyncedLegacy = state.managedAccountsLoaded ? getUnsyncedLegacyAccounts() : [];
 
@@ -337,7 +344,7 @@ function renderAccountsView() {
           </div>
           <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">Account Management</h1>
           <p class="text-sm text-slate-400 mt-1">
-            Kelola akun <strong class="text-emerald-300">Member (PIC)</strong> &amp; <strong class="text-brand-soft">Admin</strong>
+            Kelola akun <strong class="text-slate-200">Member (PIC)</strong>, <strong class="text-emerald-300">Koor</strong> &amp; <strong class="text-brand-soft">Admin</strong>
           </p>
         </div>
 
@@ -407,10 +414,11 @@ function renderAccountsView() {
               placeholder="Cari email, nama/label, atau PIC..."
               class="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-line focus:border-amber-400 focus:outline-none text-sm text-white placeholder-slate-500" />
           </div>
-          <div class="flex items-center gap-1.5">
+          <div class="flex items-center gap-1.5 flex-wrap">
             ${[
               { key: 'all', label: `Semua (${allAccounts.length})` },
               { key: 'Admin', label: `Admin (${adminCount})` },
+              { key: 'Koor', label: `Koor (${koorCount})` },
               { key: 'Member', label: `Member (${memberCount})` }
             ].map((f) => `
               <button type="button" data-action="accounts-role-filter" data-role="${f.key}"
@@ -564,7 +572,7 @@ function renderAccountDetailView() {
               ? `<strong class="text-emerald-300">${escapeHtml(linkedPicObj?.name || linkedPicId)}</strong> <span class="font-mono text-[10px] text-slate-500">(${escapeHtml(linkedPicId)})</span>`
               : `<span class="text-slate-500">Belum tertaut</span>`}
             </span>
-            ${currentRole === 'Admin' ? `<span>Izin Aktif: <strong class="text-white">${enabledCount} / ${ALL_PERMISSION_KEYS.length}</strong></span>` : ''}
+            ${currentRole !== 'Member' ? `<span>Izin Aktif: <strong class="text-white">${enabledCount} / ${ALL_PERMISSION_KEYS.length}</strong></span>` : ''}
             ${acc.createdAt ? `<span>Terdaftar: ${escapeHtml(formatDateTimeReadable(acc.createdAt))}</span>` : ''}
           </div>
         </div>
@@ -594,16 +602,17 @@ function renderAccountDetailView() {
         <div>
           <h2 class="text-base font-extrabold text-white">Kategori Role &amp; Label Publik</h2>
           <p class="text-xs text-slate-400 mt-0.5">
-            Pilih <strong class="text-emerald-300">Member</strong> untuk akun PIC (akses terbatas: Monitor read-only, Profil &amp; Jadwal Saya, Absensi &amp; Fee Saya) atau <strong class="text-brand-soft">Admin</strong> untuk pengurus BPH. Label publik ditampilkan pada data rundown sebagai pengganti email login.
+            Pilih <strong class="text-slate-200">Member</strong> untuk akun PIC (portal terbatas), <strong class="text-emerald-300">Koor</strong> untuk koordinator lapangan (hak akses setara Admin), atau <strong class="text-brand-soft">Admin</strong> untuk pengurus BPH. Label publik ditampilkan pada data rundown sebagai pengganti email login.
           </p>
         </div>
         <form id="form-account-label" data-uid="${escapeHtml(uid)}" class="flex flex-col sm:flex-row gap-2.5">
           <select id="input-account-role" class="sm:w-44 px-3.5 py-2.5 rounded-xl bg-canvas border border-line focus:border-amber-400 focus:outline-none text-sm font-semibold text-white">
             <option value="Member" ${currentRole === 'Member' ? 'selected' : ''}>Member (PIC)</option>
+            <option value="Koor" ${currentRole === 'Koor' ? 'selected' : ''}>Koor</option>
             <option value="Admin" ${currentRole === 'Admin' ? 'selected' : ''}>Admin</option>
           </select>
           <input id="input-account-label" type="text" maxlength="60" required value="${escapeHtml(currentLabel)}"
-            placeholder="Contoh: Nama PIC, Admin Utama, Staff Lapangan"
+            placeholder="Contoh: Nama PIC, Koor Lapangan, Admin Utama"
             class="flex-1 px-3.5 py-2.5 rounded-xl bg-canvas border border-line focus:border-amber-400 focus:outline-none text-sm text-white placeholder-slate-500" />
           <button type="submit" class="px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-sm font-extrabold transition-colors shrink-0">
             Simpan Perubahan
@@ -612,14 +621,14 @@ function renderAccountDetailView() {
       </div>
 
       ${currentRole === 'Member' ? `
-        <div class="rounded-2xl bg-emerald-500/15 border border-emerald-500/35 p-5 space-y-1.5">
-          <div class="text-xs font-extrabold uppercase tracking-wider text-emerald-300">Portal Khusus Member (PIC)</div>
+        <div class="rounded-2xl bg-elevated/60 border border-slate-600 p-5 space-y-1.5">
+          <div class="text-xs font-extrabold uppercase tracking-wider text-slate-300">Portal Khusus Member (PIC)</div>
           <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
-            Akun ber-role <strong>Member</strong> secara otomatis hanya dapat mengakses <strong>Rundown Monitor (Read-Only)</strong>, <strong>Profil &amp; Jadwal Saya</strong> (hanya milik <span class="font-mono text-emerald-200">${escapeHtml(linkedPicId || 'PIC tertaut')}</span>), dan <strong>Absensi &amp; Fee Saya</strong> (Read-Only). Jika ingin memberikan akses modul Admin, ubah Role menjadi <strong>Admin</strong> terlebih dahulu.
+            Akun ber-role <strong>Member</strong> secara otomatis hanya dapat mengakses <strong>Rundown Monitor (Read-Only, khusus event yang di-assign)</strong>, <strong>Profil &amp; Jadwal Saya</strong> (hanya milik <span class="font-mono text-white">${escapeHtml(linkedPicId || 'PIC tertaut')}</span>), dan <strong>Absensi &amp; Fee Saya</strong> (Read-Only). Jika ingin memberikan akses modul Koor/Admin, ubah Role menjadi <strong>Koor</strong> atau <strong>Admin</strong> terlebih dahulu.
           </p>
         </div>
       ` : `
-        <!-- Structured Permission Switches (Admin Role) -->
+        <!-- Structured Permission Switches (Admin / Koor Role) -->
         <div class="space-y-4">
           <div>
             <h2 class="text-lg font-extrabold text-white">Kontrol Hak Akses per Modul</h2>
@@ -828,26 +837,27 @@ function openAddAccountModal() {
               <select id="add-account-role"
                 class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-line focus:border-amber-400 focus:outline-none text-sm font-semibold text-white">
                 <option value="Member" selected>Member (PIC)</option>
+                <option value="Koor">Koor (Koordinator)</option>
                 <option value="Admin">Admin (BPH / Staff)</option>
               </select>
             </div>
             <div>
               <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5" for="add-account-label">Nama / Label Publik *</label>
-              <input id="add-account-label" type="text" required maxlength="60" placeholder="Contoh: Nama Lengkap PIC / Staff Rundown"
+              <input id="add-account-label" type="text" required maxlength="60" placeholder="Contoh: Nama Lengkap PIC / Koor / Staff"
                 class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-line focus:border-amber-400 focus:outline-none text-sm text-white placeholder-slate-500" />
             </div>
           </div>
           <p class="text-[11px] text-slate-400 -mt-3">Jika Email cocok dengan Email Student di Data PIC, akun akan otomatis tersambung ke profil &amp; jadwal PIC tersebut.</p>
 
           <!-- Member Role Info Box -->
-          <div id="add-account-member-note" class="rounded-xl bg-emerald-500/15 border border-emerald-500/35 p-3.5 text-xs text-emerald-200 leading-relaxed">
-            <strong>Hak Akses Member (PIC):</strong> Otomatis terbatas hanya ke <strong>Rundown Monitor (Read-Only)</strong>, <strong>Profil &amp; Jadwal Saya</strong> (hanya data sendiri), dan <strong>Absensi &amp; Fee Saya</strong> (Read-Only).
+          <div id="add-account-member-note" class="rounded-xl bg-elevated/60 border border-slate-600 p-3.5 text-xs text-slate-300 leading-relaxed">
+            <strong>Hak Akses Member (PIC):</strong> Otomatis terbatas hanya ke <strong>Rundown Monitor (Read-Only, khusus event yang di-assign)</strong>, <strong>Profil &amp; Jadwal Saya</strong> (hanya data sendiri), dan <strong>Absensi &amp; Fee Saya</strong> (Read-Only).
           </div>
 
-          <!-- Admin Role Custom Permissions (shown when Role === 'Admin') -->
+          <!-- Admin / Koor Role Custom Permissions -->
           <div id="add-account-perms-section" class="d-none space-y-2.5">
             <div class="flex items-center justify-between gap-2 flex-wrap">
-              <div class="text-xs font-bold uppercase tracking-wider text-slate-300">Hak Akses Awal (Admin)</div>
+              <div class="text-xs font-bold uppercase tracking-wider text-slate-300">Hak Akses Awal (Admin / Koor)</div>
               <div class="flex items-center gap-1.5">
                 <button type="button" data-action="add-account-preset" data-preset="standard"
                   class="px-2.5 py-1 rounded-md bg-elevated hover:bg-slate-700 border border-line text-[11px] font-semibold text-slate-200">
@@ -1014,6 +1024,7 @@ async function submitAddAccountForm(e) {
     }
     if (matchedPicId) {
       atomicUpdates[`pics/${matchedPicId}/linkedUid`] = newUid;
+      atomicUpdates[`pics/${matchedPicId}/accountRole`] = role;
     }
 
     await update(ref(db), atomicUpdates);
@@ -1281,7 +1292,7 @@ function renderBulkAccountsModal() {
           <div>
             <h3 class="text-base font-bold text-white">Bulk Create Akun (Google Sheets / CSV)</h3>
             <p class="text-[11px] text-slate-400 mt-0.5">
-              Format kolom: <span class="font-mono text-slate-300">[No (opsional)] | Nama Lengkap PIC | Email Student | Password Awal | Label (Member/Admin) | Status (active/deactive)</span>. Header otomatis diabaikan.
+              Format kolom: <span class="font-mono text-slate-300">[No (opsional)] | Nama Lengkap PIC | Email Student | Password Awal | Label (Member/Koor/Admin) | Status (active/deactive)</span>. Header otomatis diabaikan.
             </p>
           </div>
           <button type="button" data-action="close-bulk-accounts" ${state.bulkAccountRunning ? 'disabled' : ''} class="text-slate-400 hover:text-white disabled:opacity-40 text-2xl leading-none px-1">&times;</button>
@@ -1552,6 +1563,7 @@ async function runBulkCreateAccounts() {
         }
         if (matchedPicId) {
           atomicUpdates[`pics/${matchedPicId}/linkedUid`] = newUid;
+          atomicUpdates[`pics/${matchedPicId}/accountRole`] = row.role;
         }
 
         await update(ref(db), atomicUpdates);
@@ -1663,10 +1675,12 @@ async function syncPicAccountsByStudentEmail() {
         } else {
           newlyLinked += 1;
         }
+        const accRole = resolveAccountRole(acc, uid);
         updates[`userAccounts/${uid}/linkedPicId`] = matchedPicId;
         updates[`userAccounts/${uid}/updatedAt`] = nowTs;
         updates[`userAccounts/${uid}/updatedBy`] = MASTER_UID;
         updates[`pics/${matchedPicId}/linkedUid`] = uid;
+        updates[`pics/${matchedPicId}/accountRole`] = accRole === 'Master' ? 'Admin' : accRole;
       } else {
         // Clear stale link only if the previously linked PIC no longer exists
         if (currentLinkedPicId && !picsObj[currentLinkedPicId]) {
@@ -1764,12 +1778,16 @@ async function saveAccountLabel(uid) {
 
   const nextRole = normalizeAccountRole(roleInput?.value, resolveAccountRole(acc, uid));
   const cleanLabel = sanitizePublicLabel(raw, nextRole);
+  const linkedPicId = String(acc.linkedPicId || '').trim();
   const updates = {
     [`userAccounts/${uid}/label`]: cleanLabel,
     [`userAccounts/${uid}/role`]: nextRole,
     [`userAccounts/${uid}/updatedAt`]: serverNow(),
     [`userAccounts/${uid}/updatedBy`]: MASTER_UID
   };
+  if (linkedPicId && state.pics?.[linkedPicId]) {
+    updates[`pics/${linkedPicId}/accountRole`] = nextRole;
+  }
   if (nextRole === 'Member') {
     updates[`userPermissions/${uid}`] = getMemberDefaultPermissions();
   }

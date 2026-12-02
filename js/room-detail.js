@@ -1,4 +1,9 @@
 import {
+  ensureAttendanceSubscribed,
+  filterRoomsForCurrentUser,
+  initRoomEventGroupAndAssign
+} from './attendance.js';
+import {
   navigateTo
 } from './main.js';
 import {
@@ -36,10 +41,11 @@ function renderRoomDetail(activeRooms) {
     return;
   }
   const room = getEffectiveRoomSnapshot(rawRoom, nowMs);
+  const visibleRooms = filterRoomsForCurrentUser(activeRooms);
 
   // Quick Room Switcher
   const switcher = document.getElementById('quick-room-switcher');
-  switcher.innerHTML = activeRooms.map(rawR => {
+  switcher.innerHTML = visibleRooms.map(rawR => {
     const r = getEffectiveRoomSnapshot(rawR, nowMs);
     const isCurrent = r.id === state.selectedRoomId;
     const rStats = computeRoomStats(r);
@@ -544,7 +550,7 @@ function updateDraftRundownVisibility() {
 
   if (checked) {
     section.classList.remove('d-none');
-    dialog.classList.remove('max-w-lg');
+    dialog.classList.remove('max-w-3xl', 'max-w-lg');
     dialog.classList.add('max-w-5xl');
     if (state.draftItems.length === 0) {
       addDraftRundownRow();
@@ -553,15 +559,18 @@ function updateDraftRundownVisibility() {
     }
   } else {
     section.classList.add('d-none');
-    dialog.classList.remove('max-w-5xl');
-    dialog.classList.add('max-w-lg');
+    dialog.classList.remove('max-w-5xl', 'max-w-lg');
+    dialog.classList.add('max-w-3xl');
   }
 }
 
-function openRoomModal(roomId = null) {
+function openRoomModal(roomId = null, presetEventGroupId = '') {
   if (!requirePermission('roomsWrite', 'Akun Anda tidak memiliki izin untuk mengelola Rooms.')) return;
+  ensureAttendanceSubscribed();
   const isEdit = Boolean(roomId && state.rooms[roomId]);
-  document.getElementById('modal-room-title').textContent = isEdit ? 'Edit Informasi Ruangan' : 'Tambah Ruangan Baru';
+  document.getElementById('modal-room-title').textContent = isEdit
+    ? 'Edit Informasi Ruangan & Assign PIC'
+    : (presetEventGroupId ? 'Tambah Rundown ke Event Group' : 'Tambah Ruangan Baru');
   document.getElementById('room-form-id').value = isEdit ? roomId : '';
 
   const toggleWrap = document.getElementById('room-draft-rundown-toggle-wrap');
@@ -583,9 +592,10 @@ function openRoomModal(roomId = null) {
     document.getElementById('room-input-date').value = todayISO();
     toggleWrap.classList.remove('d-none');
   }
+  initRoomEventGroupAndAssign({ roomId: isEdit ? roomId : null, presetEventGroupId });
   updateDraftRundownVisibility();
   openModal('modal-room');
-  setTimeout(() => document.getElementById('room-input-name').focus(), 40);
+  setTimeout(() => document.getElementById(presetEventGroupId ? 'room-input-name' : 'room-input-event').focus(), 40);
 }
 
 function updateItemGapWarningUI() {
