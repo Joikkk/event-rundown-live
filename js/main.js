@@ -1701,11 +1701,13 @@ function renderAll() {
     ? getHistoryRoomList()
     : [];
 
-  // Desktop Main Nav Visibility (hidden on Workspace)
+  // Desktop Left Icon Rail Visibility (hidden on Workspace, Mobile, and Guest Viewer)
   const desktopNav = document.getElementById('desktop-main-nav');
+  const showDesktopRail = !mobileMode && !isWorkspaceActive && (state.isAdmin || memberActive);
   if (desktopNav) {
-    desktopNav.classList.toggle('d-none', isWorkspaceActive);
+    desktopNav.classList.toggle('d-none', !showDesktopRail);
   }
+  document.body.classList.toggle('has-desktop-rail', showDesktopRail);
 
   // Mobile Contextual Sub-Navs (Admin Only)
   const mobileSubNav = document.getElementById('mobile-sub-nav');
@@ -1889,6 +1891,10 @@ function unmountProtectedView(id) {
 function setNavBtnStyle(id, active) {
   const el = document.getElementById(id);
   if (!el) return;
+  if (el.classList.contains('camvis-rail-item')) {
+    el.classList.toggle('is-active', Boolean(active));
+    return;
+  }
   if (active) {
     el.classList.add('bg-elevated', 'text-white', 'border', 'border-line-strong');
     el.classList.remove('text-slate-400', 'hover:text-white', 'hover:bg-elevated/50', 'border-transparent');
@@ -3013,6 +3019,26 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+
+// Lock viewport zoom on Mobile / PWA / iOS Safari (Safari ignores user-scalable=no in viewport meta)
+(() => {
+  const isCropModalOpen = () => {
+    const cropModal = document.getElementById('modal-pic-crop');
+    return Boolean(cropModal && !cropModal.classList.contains('d-none'));
+  };
+  const preventPinchZoom = (e) => {
+    if (isCropModalOpen()) return;
+    e.preventDefault();
+  };
+  document.addEventListener('gesturestart', preventPinchZoom, { passive: false });
+  document.addEventListener('gesturechange', preventPinchZoom, { passive: false });
+  document.addEventListener('gestureend', preventPinchZoom, { passive: false });
+  document.addEventListener('touchmove', (e) => {
+    if (e.touches && e.touches.length > 1 && !isCropModalOpen()) {
+      e.preventDefault();
+    }
+  }, { passive: false });
+})();
 
 // Start live 1-second timer engine & Smart Rundown Importer listeners
 initImportModalListeners();

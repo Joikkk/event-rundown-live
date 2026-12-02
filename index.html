@@ -2,7 +2,7 @@
 <html lang="id" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://cdn.sheetjs.com https://*.firebasedatabase.app https://*.firebaseio.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https: wss:; frame-src 'self' https://*.firebaseio.com https://*.firebasedatabase.app; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <title>Camvis — Real-Time Live Rundown Monitor</title>
@@ -39,7 +39,7 @@
   <header class="sticky top-0 z-40 bg-surface/95 backdrop-blur-md border-b border-line">
     <div class="max-w-[1440px] mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-3">
 
-      <!-- Left: Brand & Desktop Nav -->
+      <!-- Left: Brand -->
       <div class="flex items-center gap-2.5 sm:gap-4 min-w-0">
         <button id="btn-brand-home" type="button" class="flex items-center gap-2.5 sm:gap-3 text-left group focus:outline-none min-w-0" title="Beranda Camvis">
           <span class="relative inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 shrink-0">
@@ -50,66 +50,6 @@
             <span class="font-extrabold text-base sm:text-lg tracking-tight text-white whitespace-nowrap group-hover:text-brand-soft transition-colors">Camvis</span>
           </div>
         </button>
-
-        <!-- Desktop Main Navigation (3 Active Feature Tabs on all pages except Workspace) -->
-        <nav id="desktop-main-nav" class="hidden md:flex items-center gap-1 ml-2 pl-4 border-l border-line" aria-label="Navigasi Utama">
-          <button id="nav-monitor" type="button" class="nav-tab px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors flex items-center gap-2 whitespace-nowrap">
-            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="2" y="3" width="20" height="14" rx="2"></rect>
-              <line x1="8" y1="21" x2="16" y2="21"></line>
-              <line x1="12" y1="17" x2="12" y2="21"></line>
-            </svg>
-            <span>Rundown Monitor</span>
-            <span id="badge-active-count" class="font-mono text-xs px-1.5 py-0.5 rounded bg-elevated text-slate-300">0</span>
-          </button>
-
-          <button id="nav-jadwal" type="button" class="admin-only d-none nav-tab px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors flex items-center gap-2 whitespace-nowrap">
-            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-              <line x1="16" y1="2" x2="16" y2="6"></line>
-              <line x1="8" y1="2" x2="8" y2="6"></line>
-              <line x1="3" y1="10" x2="21" y2="10"></line>
-            </svg>
-            <span>Jadwal PIC</span>
-          </button>
-
-          <button id="nav-pic-data" type="button" class="admin-only d-none nav-tab px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors flex items-center gap-2 whitespace-nowrap">
-            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-              <circle cx="9" cy="7" r="4"></circle>
-              <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-              <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-            </svg>
-            <span>Data PIC</span>
-          </button>
-
-          <button id="nav-absensi" type="button" class="admin-only d-none nav-tab px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors flex items-center gap-2 whitespace-nowrap">
-            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
-              <rect x="9" y="3" width="6" height="4" rx="1"></rect>
-              <polyline points="9 14 11 16 15 12"></polyline>
-            </svg>
-            <span>Absensi</span>
-          </button>
-
-          <!-- Member-Only Navigation Tabs -->
-          <button id="nav-member-profile" type="button" class="member-only d-none nav-tab px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors flex items-center gap-2 whitespace-nowrap">
-            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-              <circle cx="12" cy="7" r="4"></circle>
-            </svg>
-            <span>Profil &amp; Jadwal Saya</span>
-          </button>
-
-          <button id="nav-member-attendance" type="button" class="member-only d-none nav-tab px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors flex items-center gap-2 whitespace-nowrap">
-            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
-              <rect x="9" y="3" width="6" height="4" rx="1"></rect>
-              <polyline points="9 14 11 16 15 12"></polyline>
-            </svg>
-            <span>Absensi &amp; Fee Saya</span>
-          </button>
-        </nav>
       </div>
 
       <!-- Right: Mode Status, Sync Status, Live Wall Clock, Auth -->
@@ -190,6 +130,80 @@
       </button>
     </div>
   </header>
+
+  <!-- ==================== DESKTOP LEFT ICON RAIL SIDEBAR (ICON + LABEL BELOW) ==================== -->
+  <aside id="desktop-main-nav" class="camvis-side-rail d-none" aria-label="Navigasi Utama">
+    <nav class="camvis-rail-nav">
+      <button id="nav-monitor" type="button" class="camvis-rail-item" title="Rundown Monitor">
+        <span class="camvis-rail-icon-wrap">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="3" width="20" height="14" rx="2"></rect>
+            <line x1="8" y1="21" x2="16" y2="21"></line>
+            <line x1="12" y1="17" x2="12" y2="21"></line>
+          </svg>
+          <span id="badge-active-count" class="camvis-rail-badge font-mono">0</span>
+        </span>
+        <span class="camvis-rail-label">Monitor</span>
+      </button>
+
+      <button id="nav-jadwal" type="button" class="admin-only d-none camvis-rail-item" title="Jadwal PIC">
+        <span class="camvis-rail-icon-wrap">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+            <line x1="16" y1="2" x2="16" y2="6"></line>
+            <line x1="8" y1="2" x2="8" y2="6"></line>
+            <line x1="3" y1="10" x2="21" y2="10"></line>
+          </svg>
+        </span>
+        <span class="camvis-rail-label">Jadwal PIC</span>
+      </button>
+
+      <button id="nav-pic-data" type="button" class="admin-only d-none camvis-rail-item" title="Data PIC">
+        <span class="camvis-rail-icon-wrap">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+            <circle cx="9" cy="7" r="4"></circle>
+            <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+          </svg>
+        </span>
+        <span class="camvis-rail-label">Data PIC</span>
+      </button>
+
+      <button id="nav-absensi" type="button" class="admin-only d-none camvis-rail-item" title="Absensi PIC &amp; Budget">
+        <span class="camvis-rail-icon-wrap">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
+            <rect x="9" y="3" width="6" height="4" rx="1"></rect>
+            <polyline points="9 14 11 16 15 12"></polyline>
+          </svg>
+        </span>
+        <span class="camvis-rail-label">Absensi</span>
+      </button>
+
+      <!-- Member-Only Navigation Tabs -->
+      <button id="nav-member-profile" type="button" class="member-only d-none camvis-rail-item" title="Profil &amp; Jadwal Saya">
+        <span class="camvis-rail-icon-wrap">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+            <circle cx="12" cy="7" r="4"></circle>
+          </svg>
+        </span>
+        <span class="camvis-rail-label">Profil Saya</span>
+      </button>
+
+      <button id="nav-member-attendance" type="button" class="member-only d-none camvis-rail-item" title="Absensi &amp; Fee Saya">
+        <span class="camvis-rail-icon-wrap">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
+            <rect x="9" y="3" width="6" height="4" rx="1"></rect>
+            <polyline points="9 14 11 16 15 12"></polyline>
+          </svg>
+        </span>
+        <span class="camvis-rail-label">Absensi</span>
+      </button>
+    </nav>
+  </aside>
 
   <!-- ==================== PERMISSION / ERROR BANNER ==================== -->
   <div id="global-alert" class="d-none bg-red-950/90 border-b border-red-700 text-red-100">
