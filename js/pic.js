@@ -2,6 +2,7 @@ import {
   openPicCropModal
 } from './cropper.js';
 import {
+  MASTER_UID,
   db,
   get,
   onValue,
@@ -1816,7 +1817,7 @@ async function resolveUidByStudentEmail(rawStudentEmail) {
     try {
       const idxSnap = await get(ref(db, `accountEmailIndex/${idxKey}`));
       const indexedUid = String(idxSnap.val() || '').trim();
-      if (indexedUid) return indexedUid;
+      if (indexedUid && indexedUid !== MASTER_UID) return indexedUid;
     } catch (_) {}
   }
 
@@ -1827,7 +1828,7 @@ async function resolveUidByStudentEmail(rawStudentEmail) {
         ? (state.managedAccounts || {})
         : ((await get(ref(db, 'userAccounts'))).val() || {});
       for (const [uid, acc] of Object.entries(accountsObj)) {
-        if (acc && normalizeEmail(acc.email) === norm) {
+        if (uid && uid !== MASTER_UID && acc && normalizeEmail(acc.email) === norm) {
           return uid;
         }
       }
@@ -1843,8 +1844,9 @@ async function fetchAllAccountEmailToUidMap() {
     const idxSnap = await get(ref(db, 'accountEmailIndex'));
     const rawIdx = idxSnap.val() || {};
     Object.entries(rawIdx).forEach(([encodedKey, uid]) => {
-      if (encodedKey && typeof uid === 'string' && uid.trim()) {
-        emailToUid.set(`key:${encodedKey}`, uid.trim());
+      const cleanUid = typeof uid === 'string' ? uid.trim() : '';
+      if (encodedKey && cleanUid && cleanUid !== MASTER_UID) {
+        emailToUid.set(`key:${encodedKey}`, cleanUid);
       }
     });
   } catch (_) {}
@@ -1855,7 +1857,7 @@ async function fetchAllAccountEmailToUidMap() {
       const accSnap = await get(ref(db, 'userAccounts'));
       const rawAcc = accSnap.val() || {};
       Object.entries(rawAcc).forEach(([uid, acc]) => {
-        if (!acc || typeof acc !== 'object') return;
+        if (!uid || uid === MASTER_UID || !acc || typeof acc !== 'object') return;
         const norm = normalizeEmail(acc.email);
         if (norm) {
           emailToUid.set(`email:${norm}`, uid);
@@ -1870,9 +1872,10 @@ async function fetchAllAccountEmailToUidMap() {
     const norm = normalizeEmail(rawStudentEmail);
     if (!norm) return '';
     const direct = emailToUid.get(`email:${norm}`);
-    if (direct) return direct;
+    if (direct && direct !== MASTER_UID) return direct;
     const k = encodeEmailIndexKey(norm);
-    return k ? (emailToUid.get(`key:${k}`) || '') : '';
+    const viaKey = k ? (emailToUid.get(`key:${k}`) || '') : '';
+    return viaKey !== MASTER_UID ? viaKey : '';
   };
 }
 
@@ -1974,12 +1977,12 @@ async function savePicForm() {
   }
 
   try {
-    // Auto-Link check: if Email Student matches an existing account, sync linkedUid <-> linkedPicId
+    // Auto-Link check: if Email Student matches an existing non-Master account, sync linkedUid <-> linkedPicId
     let resolvedUid = '';
     if (studentEmail) {
       resolvedUid = await resolveUidByStudentEmail(studentEmail);
     }
-    const effectiveLinkedUid = resolvedUid || prevLinkedUid;
+    const effectiveLinkedUid = (resolvedUid || prevLinkedUid);
 
     const picPayload = {
       name,
@@ -1988,7 +1991,7 @@ async function savePicForm() {
       createdAt: existingCreatedAt,
       updatedAt: nowTs
     };
-    if (effectiveLinkedUid) {
+    if (effectiveLinkedUid && effectiveLinkedUid !== MASTER_UID) {
       picPayload.linkedUid = effectiveLinkedUid;
     }
 
@@ -2001,27 +2004,38 @@ async function savePicForm() {
     if (hasPermission('picProfilesWrite')) {
       atomicUpdates[`picProfiles/${picId}`] = profilePayload;
     }
-    if (resolvedUid) {
-      atomicUpdates[`userAccounts/${resolvedUid}/linkedPicId`] = picId;
-      if (prevLinkedUid && prevLinkedUid !== resolvedUid) {
-        atomicUpdates[`userAccounts/${prevLinkedUid}/linkedPicId`] = null;
-      }
-    }
 
+    // 1. Primary write: PIC data, schedule, and profile
     await update(ref(db), atomicUpdates);
     if (hasPermission('picProfilesWrite')) {
       state.picProfilesCache[picId] = profilePayload;
     }
+
+    // 2. Non-blocking secondary write: sync userAccounts/{uid}/linkedPicId so account-link issues never block PIC edits
+    let accountLinked = false;
+    if (resolvedUid && resolvedUid !== MASTER_UID) {
+      try {
+        const linkUpdates = { [`userAccounts/${resolvedUid}/linkedPicId`]: picId };
+        if (prevLinkedUid && prevLinkedUid !== resolvedUid && prevLinkedUid !== MASTER_UID) {
+          linkUpdates[`userAccounts/${prevLinkedUid}/linkedPicId`] = null;
+        }
+        await update(ref(db), linkUpdates);
+        accountLinked = true;
+      } catch (linkErr) {
+        console.warn('Auto-link userAccounts/linkedPicId skipped:', linkErr?.code || linkErr?.message);
+      }
+    }
+
     logAccountActivity({
       action: isEdit ? 'pic_edit' : 'pic_create',
       category: 'pic',
-      detail: `${isEdit ? 'Memperbarui' : 'Menambahkan'} data PIC "${name}"${resolvedUid ? ' (Auto-Link akun Member)' : ''}`,
+      detail: `${isEdit ? 'Memperbarui' : 'Menambahkan'} data PIC "${name}"${accountLinked ? ' (Auto-Link akun Member)' : ''}`,
       target: picId
     });
     state.picEditDraft = null;
     closeModal('modal-pic-form');
     showToast(
-      resolvedUid
+      accountLinked
         ? `Data PIC "${name}" tersimpan & otomatis tersinkronisasi ke akun Member.`
         : (isEdit ? `Data PIC "${name}" berhasil diperbarui.` : `PIC "${name}" berhasil ditambahkan.`),
       'success'
@@ -2057,8 +2071,12 @@ function confirmDeletePic(picId) {
         const delUpdates = { [`pics/${picId}`]: null };
         if (hasPermission('picSchedulesWrite')) delUpdates[`picSchedules/${picId}`] = null;
         if (hasPermission('picProfilesWrite')) delUpdates[`picProfiles/${picId}`] = null;
-        if (pic.linkedUid) delUpdates[`userAccounts/${pic.linkedUid}/linkedPicId`] = null;
         await update(ref(db), delUpdates);
+        if (pic.linkedUid && pic.linkedUid !== MASTER_UID) {
+          try {
+            await update(ref(db), { [`userAccounts/${pic.linkedUid}/linkedPicId`]: null });
+          } catch (_) {}
+        }
         delete state.picProfilesCache[picId];
         logAccountActivity({
           action: 'pic_delete',

@@ -545,6 +545,7 @@ async function savePicBulkImport() {
 
     const nowTs = Date.now();
     const atomicUpdates = {};
+    const accountLinkUpdates = {};
     const cacheUpdates = {};
     let newCount = 0;
     let updatedCount = 0;
@@ -574,7 +575,7 @@ async function savePicBulkImport() {
       const matchedUid = row.studentEmail ? resolveUidForEmail(row.studentEmail) : '';
       const effectiveLinkedUid = matchedUid || prevLinkedUid;
 
-      const profilePayload = {
+      const profileFields = {
         major: resolvePicMajorCode(row.major),
         phone: String(row.phone || '').replace(/\D+/g, '').slice(0, 20),
         personalEmail: clampText(row.personalEmail, 120),
@@ -582,13 +583,12 @@ async function savePicBulkImport() {
         bankName: clampText(row.bankName, 60) || 'BCA',
         bankAccount: clampText(row.bankAccount, 60),
         notes: clampText(row.notes, 500),
-        photoDataUrl: getSafePhotoDataUrl(existingProfile.photoDataUrl),
         updatedAt: nowTs
       };
 
       const picPayload = {
         name: clampText(row.name, 100),
-        major: profilePayload.major,
+        major: profileFields.major,
         active: true,
         createdAt,
         updatedAt: nowTs
@@ -599,22 +599,49 @@ async function savePicBulkImport() {
 
       atomicUpdates[`pics/${picId}`] = picPayload;
       if (matchedUid) {
-        atomicUpdates[`userAccounts/${matchedUid}/linkedPicId`] = picId;
-        linkedCount += 1;
+        accountLinkUpdates[`userAccounts/${matchedUid}/linkedPicId`] = picId;
       }
       if (canWriteSchedules) {
         atomicUpdates[`picSchedules/${picId}`] = row.schedule;
       }
       if (canWriteProfiles) {
-        atomicUpdates[`picProfiles/${picId}`] = profilePayload;
-        cacheUpdates[picId] = profilePayload;
+        if (isUpdate) {
+          // Update individual fields so existing photoDataUrl is NEVER overwritten, wiped, or re-validated
+          Object.entries(profileFields).forEach(([fieldKey, fieldVal]) => {
+            atomicUpdates[`picProfiles/${picId}/${fieldKey}`] = fieldVal;
+          });
+          cacheUpdates[picId] = {
+            ...existingProfile,
+            ...profileFields,
+            photoDataUrl: getSafePhotoDataUrl(existingProfile.photoDataUrl)
+          };
+        } else {
+          const newProfilePayload = {
+            ...profileFields,
+            photoDataUrl: ''
+          };
+          atomicUpdates[`picProfiles/${picId}`] = newProfilePayload;
+          cacheUpdates[picId] = newProfilePayload;
+        }
       }
     });
 
+    // 1. Primary write: pics, picSchedules, picProfiles
     await update(ref(db), atomicUpdates);
     Object.entries(cacheUpdates).forEach(([pid, prof]) => {
       state.picProfilesCache[pid] = prof;
     });
+
+    // 2. Non-blocking secondary write: sync userAccounts/{uid}/linkedPicId
+    const linkKeys = Object.keys(accountLinkUpdates);
+    if (linkKeys.length > 0) {
+      try {
+        await update(ref(db), accountLinkUpdates);
+        linkedCount = linkKeys.length;
+      } catch (linkErr) {
+        console.warn('Secondary auto-link userAccounts/linkedPicId skipped:', linkErr?.code || linkErr?.message);
+      }
+    }
 
     logAccountActivity({
       action: 'pic_bulk_import',
