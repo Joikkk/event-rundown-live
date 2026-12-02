@@ -236,7 +236,6 @@ function renderAccountsView() {
   const activeCount = allAccounts.filter((a) => a.status === 'active').length;
   const memberCount = allAccounts.filter((a) => a.role === 'Member').length;
   const adminCount = allAccounts.filter((a) => a.role === 'Admin').length;
-  const linkedCount = allAccounts.filter((a) => Boolean(a.linkedPicId)).length;
   const unsyncedLegacy = state.managedAccountsLoaded ? getUnsyncedLegacyAccounts() : [];
 
   const legacyBannerHtml = unsyncedLegacy.length > 0
@@ -338,7 +337,7 @@ function renderAccountsView() {
           </div>
           <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">Account Management</h1>
           <p class="text-sm text-slate-400 mt-1">
-            Kelola akun <strong class="text-emerald-300">Member (PIC)</strong> &amp; <strong class="text-brand-soft">Admin</strong>, buat akun massal dari Sheets/CSV, dan sinkronkan tautan Email Student ke Data PIC.
+            Kelola akun <strong class="text-emerald-300">Member (PIC)</strong> &amp; <strong class="text-brand-soft">Admin</strong>
           </p>
         </div>
 
@@ -396,14 +395,6 @@ function renderAccountsView() {
           <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-slate-400">Active</div>
           <div class="font-mono text-2xl sm:text-3xl font-extrabold text-emerald-400 mt-1 tabular-nums">${activeCount}</div>
         </div>
-        <div class="bg-surface border border-line rounded-xl p-4">
-          <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-slate-400">Member / Admin</div>
-          <div class="font-mono text-2xl sm:text-3xl font-extrabold text-brand-soft mt-1 tabular-nums">${memberCount} <span class="text-sm text-slate-500 font-bold">/ ${adminCount}</span></div>
-        </div>
-        <div class="bg-surface border border-line rounded-xl p-4">
-          <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-slate-400">Terhubung PIC</div>
-          <div class="font-mono text-2xl sm:text-3xl font-extrabold text-emerald-300 mt-1 tabular-nums">${linkedCount}</div>
-        </div>
       </div>
 
       ${legacyBannerHtml}
@@ -419,8 +410,8 @@ function renderAccountsView() {
           <div class="flex items-center gap-1.5">
             ${[
               { key: 'all', label: `Semua (${allAccounts.length})` },
-              { key: 'Member', label: `Member (${memberCount})` },
-              { key: 'Admin', label: `Admin (${adminCount})` }
+              { key: 'Admin', label: `Admin (${adminCount})` },
+              { key: 'Member', label: `Member (${memberCount})` }
             ].map((f) => `
               <button type="button" data-action="accounts-role-filter" data-role="${f.key}"
                 class="px-3 py-2 rounded-lg border text-xs font-bold transition-colors ${
