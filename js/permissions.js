@@ -155,7 +155,7 @@ function getFullPermissions() {
 function getDefaultPermissionsForNewAccount() {
   const perms = {};
   ALL_PERMISSION_KEYS.forEach((k) => {
-    perms[k] = k !== 'adminSecretsRead' && k !== 'adminSecretsWrite';
+    perms[k] = k === 'roomsRead';
   });
   return perms;
 }
