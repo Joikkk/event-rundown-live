@@ -511,7 +511,6 @@ async function discoverGeminiModels(apiKey) {
 }
 
 const AI_PROVIDER_KEY = 'rundown_ai_provider';
-const AI_CUSTOM_URL_KEY = 'rundown_ai_custom_url';
 const AI_MODEL_KEY = 'rundown_ai_model';
 
 function getCustomAiModel() {
@@ -527,61 +526,39 @@ function getSelectedAiProvider(apiKey) {
   try {
     stored = localStorage.getItem(AI_PROVIDER_KEY) || 'auto';
   } catch (_) {}
-  if (stored !== 'auto') return stored;
-  if (apiKey.startsWith('AIza')) return 'google';
+  if (stored === 'google' || stored === 'helipod') return stored;
   if (apiKey.startsWith('hel_ai_')) return 'helipod';
-  if (apiKey.startsWith('sk-or-')) return 'openrouter';
-  if (apiKey.startsWith('sk-')) return 'openai';
   return 'google';
+}
+
+function populateAiModelDatalist(models) {
+  const listEl = document.getElementById('import-ai-model-list');
+  if (!listEl || !Array.isArray(models)) return;
+  listEl.innerHTML = '';
+  models.forEach((id) => {
+    const opt = document.createElement('option');
+    opt.value = id;
+    listEl.appendChild(opt);
+  });
 }
 
 let cachedOpenAiModels = null;
 let cachedOpenAiModelsCacheKey = null;
 
-function getOpenAICompatibleConfig(provider) {
-  if (provider === 'helipod') {
-    return {
-      url: 'https://ai.helipod.io/v1/chat/completions',
-      modelsUrl: 'https://ai.helipod.io/v1/models',
-      models: ['gemini-2.5-flash', 'gemini-2.0-flash', 'gpt-4o-mini', 'gpt-4.1-mini'],
-      label: 'Helipod'
-    };
-  }
-  if (provider === 'openrouter') {
-    return {
-      url: 'https://openrouter.ai/api/v1/chat/completions',
-      modelsUrl: null,
-      models: ['google/gemini-2.5-flash', 'google/gemini-2.0-flash-001', 'openai/gpt-4o-mini'],
-      label: 'OpenRouter'
-    };
-  }
-  if (provider === 'openai') {
-    return {
-      url: 'https://api.openai.com/v1/chat/completions',
-      modelsUrl: 'https://api.openai.com/v1/models',
-      models: ['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-4o'],
-      label: 'OpenAI'
-    };
-  }
-  let customUrl = '';
-  try {
-    customUrl = (localStorage.getItem(AI_CUSTOM_URL_KEY) || '').trim();
-  } catch (_) {}
-  const customModelsUrl = customUrl.endsWith('/chat/completions')
-    ? customUrl.replace(/\/chat\/completions$/, '/models')
-    : null;
+function getOpenAICompatibleConfig() {
   return {
-    url: customUrl,
-    modelsUrl: customModelsUrl,
-    models: ['gemini-2.5-flash', 'gemini-2.0-flash', 'gpt-4o-mini'],
-    label: 'Custom Endpoint'
+    url: 'https://ai.helipod.io/v1/chat/completions',
+    modelsUrl: 'https://ai.helipod.io/v1/models',
+    models: ['gemini-2.5-flash', 'gemini-2.0-flash', 'gpt-4o-mini', 'gpt-4.1-mini'],
+    label: 'Helipod'
   };
 }
 
-async function discoverOpenAICompatibleModels(apiKey, provider, cfg) {
+async function discoverOpenAICompatibleModels(apiKey, provider, cfg, forceRefresh = false) {
   if (!cfg.modelsUrl) return cfg.models;
   const cacheKey = `${provider}:${cfg.modelsUrl}:${apiKey}`;
-  if (cachedOpenAiModels && cachedOpenAiModelsCacheKey === cacheKey) {
+  if (!forceRefresh && cachedOpenAiModels && cachedOpenAiModelsCacheKey === cacheKey) {
+    populateAiModelDatalist(cachedOpenAiModels);
     return cachedOpenAiModels;
   }
 
@@ -609,20 +586,12 @@ async function discoverOpenAICompatibleModels(apiKey, provider, cfg) {
           !n.includes('embedding') &&
           !n.includes('whisper') &&
           !n.includes('tts') &&
-          !n.includes('audio') &&
           !n.includes('dall-e') &&
           !n.includes('imagen') &&
           !n.includes('veo') &&
           !n.includes('moderation') &&
           !n.includes('rerank') &&
-          !n.includes('bge') &&
-          !n.includes('speech') &&
-          !n.includes('realtime') &&
-          !n.includes('transcribe') &&
-          !n.includes('codex') &&
-          !n.includes('image-gen') &&
-          !n.includes('music') &&
-          !n.includes('video')
+          !n.includes('transcribe')
         );
       });
 
@@ -646,9 +615,10 @@ async function discoverOpenAICompatibleModels(apiKey, provider, cfg) {
     };
 
     usable.sort((a, b) => scoreModel(b) - scoreModel(a));
-    const ranked = [...new Set([...usable.slice(0, 8), ...cfg.models])].slice(0, 10);
+    const ranked = [...new Set(usable)];
     cachedOpenAiModels = ranked;
     cachedOpenAiModelsCacheKey = cacheKey;
+    populateAiModelDatalist(ranked);
     return ranked;
   } catch (err) {
     if (err.message && err.message.includes('API Key ditolak')) throw err;
@@ -656,14 +626,45 @@ async function discoverOpenAICompatibleModels(apiKey, provider, cfg) {
   }
 }
 
+async function refreshAvailableAiModels(silent = false) {
+  const hintEl = document.getElementById('import-apikey-hint');
+  const inputKey = (document.getElementById('import-apikey-input')?.value || '').trim();
+  const apiKey = inputKey || (state.geminiApiKey || '').trim();
+  if (!apiKey) {
+    if (!silent && hintEl) {
+      hintEl.textContent = 'Masukkan atau simpan API Key terlebih dahulu untuk mengecek daftar model yang tersedia.';
+    }
+    return;
+  }
+
+  const provider = getSelectedAiProvider(apiKey);
+  if (!silent && hintEl) {
+    hintEl.textContent = `Mengambil daftar model dari ${provider === 'helipod' ? 'Helipod' : 'Google AI Studio'}...`;
+  }
+  try {
+    let models = [];
+    if (provider === 'helipod') {
+      models = await discoverOpenAICompatibleModels(apiKey, provider, getOpenAICompatibleConfig(), !silent);
+    } else {
+      models = await discoverGeminiModels(apiKey);
+      populateAiModelDatalist(models);
+    }
+    if (hintEl && models.length > 0) {
+      const preview = models.slice(0, 6).join(', ');
+      hintEl.textContent = `Tersedia ${models.length} model (${provider === 'helipod' ? 'Helipod' : 'Google AI Studio'}): ${preview}${models.length > 6 ? `, +${models.length - 6} lainnya (klik kotak Model AI untuk melihat semua)` : ''}`;
+    }
+  } catch (err) {
+    if (!silent && hintEl) {
+      hintEl.textContent = `Gagal memuat daftar model: ${err?.message || err}`;
+    }
+  }
+}
+
 async function parseWithOpenAICompatibleAI(apiKey, provider, prompt, inlinePart) {
   if (inlinePart.mimeType === 'application/pdf') {
-    throw new Error('Format PDF saat ini hanya didukung langsung oleh Google AI Studio. Untuk provider lain, silakan upload/paste screenshot gambar (PNG/JPG/WEBP).');
+    throw new Error('Format PDF saat ini hanya didukung langsung oleh Google AI Studio. Untuk Helipod, silakan upload/paste screenshot gambar (PNG/JPG/WEBP).');
   }
-  const cfg = getOpenAICompatibleConfig(provider);
-  if (!cfg.url || !/^https:\/\/.+/i.test(cfg.url)) {
-    throw new Error('URL Endpoint Custom belum diisi atau tidak valid (harus diawali https://).');
-  }
+  const cfg = getOpenAICompatibleConfig();
 
   const customModel = getCustomAiModel();
   const candidateModels = customModel
@@ -1152,30 +1153,33 @@ function initImportModalListeners() {
   document.getElementById('btn-import-room').addEventListener('click', () => openImportModal('room'));
   document.getElementById('btn-toggle-apikey').addEventListener('click', () => {
     if (!requirePermission('adminSecretsWrite', 'Akun Anda tidak memiliki izin untuk mengelola API Key AI.')) return;
-    document.getElementById('import-apikey-panel').classList.toggle('d-none');
+    const panel = document.getElementById('import-apikey-panel');
+    panel.classList.toggle('d-none');
+    if (!panel.classList.contains('d-none')) {
+      refreshAvailableAiModels(true);
+    }
   });
   const providerSel = document.getElementById('import-ai-provider');
-  const customUrlEl = document.getElementById('import-ai-custom-url');
   const customModelEl = document.getElementById('import-ai-model');
-  if (providerSel && customUrlEl) {
+  const refreshModelsBtn = document.getElementById('btn-refresh-ai-models');
+  if (providerSel) {
     try {
-      providerSel.value = localStorage.getItem(AI_PROVIDER_KEY) || 'auto';
-      customUrlEl.value = localStorage.getItem(AI_CUSTOM_URL_KEY) || '';
+      const savedProvider = localStorage.getItem(AI_PROVIDER_KEY) || 'auto';
+      providerSel.value = ['auto', 'google', 'helipod'].includes(savedProvider) ? savedProvider : 'auto';
       if (customModelEl) customModelEl.value = localStorage.getItem(AI_MODEL_KEY) || '';
     } catch (_) {}
-    customUrlEl.classList.toggle('d-none', providerSel.value !== 'custom');
     providerSel.addEventListener('change', () => {
       try { localStorage.setItem(AI_PROVIDER_KEY, providerSel.value); } catch (_) {}
-      customUrlEl.classList.toggle('d-none', providerSel.value !== 'custom');
-    });
-    customUrlEl.addEventListener('input', () => {
-      try { localStorage.setItem(AI_CUSTOM_URL_KEY, customUrlEl.value.trim()); } catch (_) {}
+      refreshAvailableAiModels(true);
     });
     if (customModelEl) {
       customModelEl.addEventListener('input', () => {
         try { localStorage.setItem(AI_MODEL_KEY, customModelEl.value.trim()); } catch (_) {}
       });
     }
+  }
+  if (refreshModelsBtn) {
+    refreshModelsBtn.addEventListener('click', () => refreshAvailableAiModels(false));
   }
   document.getElementById('btn-save-apikey').addEventListener('click', saveAdminGeminiApiKey);
   document.getElementById('btn-clear-apikey').addEventListener('click', clearAdminGeminiApiKey);

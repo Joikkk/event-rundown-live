@@ -702,7 +702,7 @@
             <div>
               <h4 class="text-xs font-bold uppercase tracking-wider text-brand-soft">Pengaturan API Key (Untuk Scan Foto / PDF)</h4>
               <p class="text-[11px] text-slate-400 mt-0.5">
-                Mendukung Google AI Studio, Helipod, OpenRouter, OpenAI, &amp; gateway lain. File Excel/CSV tetap bisa dibaca instan tanpa API Key.
+                Mendukung Google AI Studio dan Helipod AI Gateway. File Excel/CSV tetap bisa dibaca instan tanpa API Key.
               </p>
             </div>
             <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-brand hover:text-brand-hover underline">
@@ -711,20 +711,22 @@
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
-            <select id="import-ai-provider" class="sm:col-span-6 px-3 py-2 rounded-lg bg-surface border border-line-strong focus:border-brand focus:outline-none text-xs text-slate-200">
+            <select id="import-ai-provider" class="sm:col-span-5 px-3 py-2 rounded-lg bg-surface border border-line-strong focus:border-brand focus:outline-none text-xs text-slate-200">
               <option value="auto">Provider: Otomatis (Deteksi Key)</option>
               <option value="google">Google AI Studio</option>
               <option value="helipod">Helipod AI Gateway</option>
-              <option value="openrouter">OpenRouter</option>
-              <option value="openai">OpenAI</option>
-              <option value="custom">Custom Endpoint (OpenAI-Compatible)</option>
             </select>
-            <input id="import-ai-model" type="text" autocomplete="off" placeholder="Model AI (opsional, kosongkan = otomatis)" class="sm:col-span-6 px-3.5 py-2 rounded-lg bg-surface border border-line-strong focus:border-brand focus:outline-none text-xs text-white font-mono placeholder-slate-500" />
-            <input id="import-ai-custom-url" type="url" autocomplete="off" placeholder="https://api.example.com/v1/chat/completions" class="d-none sm:col-span-12 px-3.5 py-2 rounded-lg bg-surface border border-line-strong focus:border-brand focus:outline-none text-xs text-white font-mono placeholder-slate-500" />
+            <div class="sm:col-span-7 flex gap-2">
+              <input id="import-ai-model" list="import-ai-model-list" type="text" autocomplete="off" placeholder="Model AI (kosongkan = otomatis, atau pilih model)" class="flex-1 min-w-0 px-3.5 py-2 rounded-lg bg-surface border border-line-strong focus:border-brand focus:outline-none text-xs text-white font-mono placeholder-slate-500" />
+              <datalist id="import-ai-model-list"></datalist>
+              <button id="btn-refresh-ai-models" type="button" class="px-3 py-2 rounded-lg bg-elevated hover:bg-surface border border-line text-xs font-semibold text-slate-300 transition-colors shrink-0">
+                Cek Model
+              </button>
+            </div>
           </div>
 
           <div class="flex flex-col sm:flex-row gap-2">
-            <input id="import-apikey-input" type="password" autocomplete="off" placeholder="Tempel API Key Anda (AIzaSy..., hel_ai_..., sk-or-..., sk-...)" class="flex-1 px-3.5 py-2 rounded-lg bg-surface border border-line-strong focus:border-brand focus:outline-none text-xs sm:text-sm text-white font-mono placeholder-slate-500" />
+            <input id="import-apikey-input" type="password" autocomplete="off" placeholder="Tempel API Key Anda (AIzaSy... atau hel_ai_...)" class="flex-1 px-3.5 py-2 rounded-lg bg-surface border border-line-strong focus:border-brand focus:outline-none text-xs sm:text-sm text-white font-mono placeholder-slate-500" />
             <button id="btn-save-apikey" type="button" class="px-4 py-2 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-xs sm:text-sm font-bold transition-colors shrink-0">
               Simpan Key
             </button>
