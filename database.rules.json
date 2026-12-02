@@ -95,7 +95,7 @@
           ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 100"
         },
         "major": {
-          ".validate": "newData.isString() && newData.val().matches(/^(|IF|SI|TF|TE|TK|AI|SC|JR|MAN|AKUN|DKV|FILM|ARSI|HTL)$/)"
+          ".validate": "newData.isString() && (newData.val() === '' || newData.val() === 'IF' || newData.val() === 'SI' || newData.val() === 'TF' || newData.val() === 'TE' || newData.val() === 'TK' || newData.val() === 'AI' || newData.val() === 'SC' || newData.val() === 'JR' || newData.val() === 'MAN' || newData.val() === 'AKUN' || newData.val() === 'DKV' || newData.val() === 'FILM' || newData.val() === 'ARSI' || newData.val() === 'HTL')"
         },
         "active": {
           ".validate": "newData.isBoolean()"
@@ -120,7 +120,7 @@
         ".read": "auth != null && root.child('pics').child($picId).child('linkedUid').val() === auth.uid && root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive'",
         ".write": "auth != null && root.child('pics').child($picId).child('linkedUid').val() === auth.uid && root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive'",
         "major": {
-          ".validate": "newData.isString() && newData.val().matches(/^(|IF|SI|TF|TE|TK|AI|SC|JR|MAN|AKUN|DKV|FILM|ARSI|HTL)$/)"
+          ".validate": "newData.isString() && (newData.val() === '' || newData.val() === 'IF' || newData.val() === 'SI' || newData.val() === 'TF' || newData.val() === 'TE' || newData.val() === 'TK' || newData.val() === 'AI' || newData.val() === 'SC' || newData.val() === 'JR' || newData.val() === 'MAN' || newData.val() === 'AKUN' || newData.val() === 'DKV' || newData.val() === 'FILM' || newData.val() === 'ARSI' || newData.val() === 'HTL')"
         },
         "phone": {
           ".validate": "newData.isString() && newData.val().matches(/^[0-9]{0,20}$/)"
