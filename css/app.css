@@ -120,7 +120,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   min-height: 100vh;
   min-height: 100dvh;
   width: 100%;
-  max-width: 1380px;
+  max-width: 1260px;
   margin: 0 auto;
   padding: 0 1.25rem 2rem;
   display: flex;
@@ -135,9 +135,9 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 .camvis-login-hero-mobile {
   position: relative;
   width: calc(100% + 2.5rem);
-  max-width: 460px;
-  margin: 0 -1.25rem -5.25rem;
-  padding-top: 2.25rem;
+  max-width: 400px;
+  margin: 0 -1.25rem -4.25rem;
+  padding-top: 2rem;
   display: flex;
   justify-content: center;
   align-items: flex-start;
@@ -147,7 +147,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 }
 
 .camvis-login-hero-mobile-img {
-  width: 108%;
+  width: 96%;
   max-width: none;
   height: auto;
   object-fit: contain;
@@ -169,10 +169,16 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 .camvis-login-tower-wrap {
   position: relative;
   width: 100%;
-  max-width: 780px;
+  max-width: 650px;
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.camvis-login-tower-wrap img {
+  max-height: 74vh;
+  width: auto;
+  max-width: 100%;
 }
 
 .camvis-login-tower-aura {
@@ -297,9 +303,9 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   .camvis-login-shell {
     padding: 2.5rem 2.5rem;
     display: grid;
-    grid-template-columns: minmax(0, 1.38fr) minmax(0, 0.82fr);
+    grid-template-columns: minmax(0, 1.24fr) minmax(0, 0.84fr);
     align-items: center;
-    gap: 2.5rem;
+    gap: 2.25rem;
     overflow-x: visible;
   }
   .camvis-login-hero-mobile {
