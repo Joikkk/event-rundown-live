@@ -511,15 +511,6 @@ async function discoverGeminiModels(apiKey) {
 }
 
 const AI_PROVIDER_KEY = 'rundown_ai_provider';
-const AI_MODEL_KEY = 'rundown_ai_model';
-
-function getCustomAiModel() {
-  try {
-    return (localStorage.getItem(AI_MODEL_KEY) || '').trim();
-  } catch (_) {
-    return '';
-  }
-}
 
 function getSelectedAiProvider(apiKey) {
   let stored = 'auto';
@@ -531,15 +522,43 @@ function getSelectedAiProvider(apiKey) {
   return 'google';
 }
 
-function populateAiModelDatalist(models) {
-  const listEl = document.getElementById('import-ai-model-list');
-  if (!listEl || !Array.isArray(models)) return;
-  listEl.innerHTML = '';
-  models.forEach((id) => {
-    const opt = document.createElement('option');
-    opt.value = id;
-    listEl.appendChild(opt);
-  });
+function parseAiJsonText(rawText) {
+  const cleaned = String(rawText || '')
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch (_) {
+    const objMatch = cleaned.match(/\{[\s\S]*\}/);
+    if (objMatch) return JSON.parse(objMatch[0]);
+    const arrMatch = cleaned.match(/\[[\s\S]*\]/);
+    if (arrMatch) return JSON.parse(arrMatch[0]);
+    throw new Error('AI tidak mengembalikan format JSON yang valid. Coba foto yang lebih jelas/terang.');
+  }
+}
+
+function normalizeImportedItems(rawItems) {
+  return (Array.isArray(rawItems) ? rawItems : [])
+    .filter(it => it && (it.title || it.acara || it.name))
+    .map((it, idx, arr) => {
+      let st = normalizeTimeHHMM(it.startTime || it.start || it.jamMulai);
+      const dur = Math.max(1, parseDurationMinutes(it.duration || it.durasi) || 15);
+      if (!st && idx > 0 && arr[idx - 1]._normStart) {
+        st = addMinutesToHHMM(arr[idx - 1]._normStart, arr[idx - 1]._normDur) || '09:00';
+      }
+      if (!st) st = '09:00';
+      it._normStart = st;
+      it._normDur = dur;
+      return {
+        startTime: st,
+        duration: dur,
+        title: String(it.title || it.acara || it.name || '').trim(),
+        pic: String(it.pic || it.pj || '-').trim() || '-',
+        notes: String(it.notes || it.lokasi || it.catatan || '').trim(),
+        hardTime: false
+      };
+    });
 }
 
 let cachedOpenAiModels = null;
@@ -554,11 +573,10 @@ function getOpenAICompatibleConfig() {
   };
 }
 
-async function discoverOpenAICompatibleModels(apiKey, provider, cfg, forceRefresh = false) {
+async function discoverOpenAICompatibleModels(apiKey, provider, cfg) {
   if (!cfg.modelsUrl) return cfg.models;
   const cacheKey = `${provider}:${cfg.modelsUrl}:${apiKey}`;
-  if (!forceRefresh && cachedOpenAiModels && cachedOpenAiModelsCacheKey === cacheKey) {
-    populateAiModelDatalist(cachedOpenAiModels);
+  if (cachedOpenAiModels && cachedOpenAiModelsCacheKey === cacheKey) {
     return cachedOpenAiModels;
   }
 
@@ -618,45 +636,10 @@ async function discoverOpenAICompatibleModels(apiKey, provider, cfg, forceRefres
     const ranked = [...new Set(usable)];
     cachedOpenAiModels = ranked;
     cachedOpenAiModelsCacheKey = cacheKey;
-    populateAiModelDatalist(ranked);
     return ranked;
   } catch (err) {
     if (err.message && err.message.includes('API Key ditolak')) throw err;
     return cfg.models;
-  }
-}
-
-async function refreshAvailableAiModels(silent = false) {
-  const hintEl = document.getElementById('import-apikey-hint');
-  const inputKey = (document.getElementById('import-apikey-input')?.value || '').trim();
-  const apiKey = inputKey || (state.geminiApiKey || '').trim();
-  if (!apiKey) {
-    if (!silent && hintEl) {
-      hintEl.textContent = 'Masukkan atau simpan API Key terlebih dahulu untuk mengecek daftar model yang tersedia.';
-    }
-    return;
-  }
-
-  const provider = getSelectedAiProvider(apiKey);
-  if (!silent && hintEl) {
-    hintEl.textContent = `Mengambil daftar model dari ${provider === 'helipod' ? 'Helipod' : 'Google AI Studio'}...`;
-  }
-  try {
-    let models = [];
-    if (provider === 'helipod') {
-      models = await discoverOpenAICompatibleModels(apiKey, provider, getOpenAICompatibleConfig(), !silent);
-    } else {
-      models = await discoverGeminiModels(apiKey);
-      populateAiModelDatalist(models);
-    }
-    if (hintEl && models.length > 0) {
-      const preview = models.slice(0, 6).join(', ');
-      hintEl.textContent = `Tersedia ${models.length} model (${provider === 'helipod' ? 'Helipod' : 'Google AI Studio'}): ${preview}${models.length > 6 ? `, +${models.length - 6} lainnya (klik kotak Model AI untuk melihat semua)` : ''}`;
-    }
-  } catch (err) {
-    if (!silent && hintEl) {
-      hintEl.textContent = `Gagal memuat daftar model: ${err?.message || err}`;
-    }
   }
 }
 
@@ -666,16 +649,11 @@ async function parseWithOpenAICompatibleAI(apiKey, provider, prompt, inlinePart)
   }
   const cfg = getOpenAICompatibleConfig();
 
-  const customModel = getCustomAiModel();
-  const candidateModels = customModel
-    ? [customModel]
-    : await discoverOpenAICompatibleModels(apiKey, provider, cfg);
+  const candidateModels = await discoverOpenAICompatibleModels(apiKey, provider, cfg);
   const dataUri = `data:${inlinePart.mimeType};base64,${inlinePart.data}`;
   let lastError = null;
-  const triedModels = [];
 
   for (const model of candidateModels) {
-    triedModels.push(model);
     let resp;
     try {
       resp = await fetch(cfg.url, {
@@ -737,9 +715,6 @@ async function parseWithOpenAICompatibleAI(apiKey, provider, prompt, inlinePart)
     }
   }
 
-  if (lastError && !customModel && triedModels.length > 1) {
-    throw new Error(`${lastError.message} (Model dicoba: ${triedModels.slice(0, 4).join(', ')}${triedModels.length > 4 ? ', ...' : ''}. Anda bisa mengetik nama model spesifik di kotak "Model AI" pada Pengaturan API Key.)`);
-  }
   throw lastError || new Error(`Gagal membaca gambar menggunakan ${cfg.label}.`);
 }
 
@@ -782,9 +757,7 @@ Aturan wajib:
     return parseWithOpenAICompatibleAI(apiKey, provider, prompt, inlinePart);
   }
 
-  const customModel = getCustomAiModel();
-  const discoveredModels = await discoverGeminiModels(apiKey);
-  const models = customModel ? [customModel, ...discoveredModels.filter(m => m !== customModel)] : discoveredModels;
+  const models = await discoverGeminiModels(apiKey);
   let lastError = null;
   let rateLimitedCount = 0;
 
@@ -1153,33 +1126,17 @@ function initImportModalListeners() {
   document.getElementById('btn-import-room').addEventListener('click', () => openImportModal('room'));
   document.getElementById('btn-toggle-apikey').addEventListener('click', () => {
     if (!requirePermission('adminSecretsWrite', 'Akun Anda tidak memiliki izin untuk mengelola API Key AI.')) return;
-    const panel = document.getElementById('import-apikey-panel');
-    panel.classList.toggle('d-none');
-    if (!panel.classList.contains('d-none')) {
-      refreshAvailableAiModels(true);
-    }
+    document.getElementById('import-apikey-panel').classList.toggle('d-none');
   });
   const providerSel = document.getElementById('import-ai-provider');
-  const customModelEl = document.getElementById('import-ai-model');
-  const refreshModelsBtn = document.getElementById('btn-refresh-ai-models');
   if (providerSel) {
     try {
       const savedProvider = localStorage.getItem(AI_PROVIDER_KEY) || 'auto';
       providerSel.value = ['auto', 'google', 'helipod'].includes(savedProvider) ? savedProvider : 'auto';
-      if (customModelEl) customModelEl.value = localStorage.getItem(AI_MODEL_KEY) || '';
     } catch (_) {}
     providerSel.addEventListener('change', () => {
       try { localStorage.setItem(AI_PROVIDER_KEY, providerSel.value); } catch (_) {}
-      refreshAvailableAiModels(true);
     });
-    if (customModelEl) {
-      customModelEl.addEventListener('input', () => {
-        try { localStorage.setItem(AI_MODEL_KEY, customModelEl.value.trim()); } catch (_) {}
-      });
-    }
-  }
-  if (refreshModelsBtn) {
-    refreshModelsBtn.addEventListener('click', () => refreshAvailableAiModels(false));
   }
   document.getElementById('btn-save-apikey').addEventListener('click', saveAdminGeminiApiKey);
   document.getElementById('btn-clear-apikey').addEventListener('click', clearAdminGeminiApiKey);
