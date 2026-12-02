@@ -14,6 +14,7 @@ import {
 import {
   PIC_DAYS,
   ensurePicListProfilesLoaded,
+  fetchAllAccountEmailToUidMap,
   getPicMajorFullName,
   minutesToHHMM,
   normalizePicPhoneForStorage,
@@ -539,11 +540,15 @@ async function savePicBulkImport() {
       await ensurePicListProfilesLoaded();
     }
 
+    // Load email -> uid map once for batch Auto-Link (works for both Master and Admin with picsWrite)
+    const resolveUidForEmail = await fetchAllAccountEmailToUidMap();
+
     const nowTs = Date.now();
     const atomicUpdates = {};
     const cacheUpdates = {};
     let newCount = 0;
     let updatedCount = 0;
+    let linkedCount = 0;
     const canWriteSchedules = hasPermission('picSchedulesWrite');
     const canWriteProfiles = hasPermission('picProfilesWrite');
 
@@ -565,6 +570,9 @@ async function savePicBulkImport() {
       const existingPic = state.pics[picId] || {};
       const existingProfile = state.picProfilesCache[picId] || {};
       const createdAt = existingPic.createdAt ? Number(existingPic.createdAt) : (nowTs + i);
+      const prevLinkedUid = String(existingPic.linkedUid || '').trim();
+      const matchedUid = row.studentEmail ? resolveUidForEmail(row.studentEmail) : '';
+      const effectiveLinkedUid = matchedUid || prevLinkedUid;
 
       const profilePayload = {
         major: resolvePicMajorCode(row.major),
@@ -578,13 +586,22 @@ async function savePicBulkImport() {
         updatedAt: nowTs
       };
 
-      atomicUpdates[`pics/${picId}`] = {
+      const picPayload = {
         name: clampText(row.name, 100),
         major: profilePayload.major,
         active: true,
         createdAt,
         updatedAt: nowTs
       };
+      if (effectiveLinkedUid) {
+        picPayload.linkedUid = effectiveLinkedUid;
+      }
+
+      atomicUpdates[`pics/${picId}`] = picPayload;
+      if (matchedUid) {
+        atomicUpdates[`userAccounts/${matchedUid}/linkedPicId`] = picId;
+        linkedCount += 1;
+      }
       if (canWriteSchedules) {
         atomicUpdates[`picSchedules/${picId}`] = row.schedule;
       }
@@ -602,7 +619,7 @@ async function savePicBulkImport() {
     logAccountActivity({
       action: 'pic_bulk_import',
       category: 'pic',
-      detail: `Import Bulk PIC: ${newCount} baru, ${updatedCount} diperbarui`,
+      detail: `Import Bulk PIC: ${newCount} baru, ${updatedCount} diperbarui${linkedCount > 0 ? `, ${linkedCount} auto-link akun Member` : ''}`,
       target: state.picBulkSourceName || 'bulk'
     });
 
@@ -610,6 +627,7 @@ async function savePicBulkImport() {
     const summaryParts = [];
     if (newCount > 0) summaryParts.push(`${newCount} PIC baru ditambahkan`);
     if (updatedCount > 0) summaryParts.push(`${updatedCount} PIC diperbarui`);
+    if (linkedCount > 0) summaryParts.push(`${linkedCount} tersinkron ke akun Member`);
     showToast(`Import Bulk berhasil: ${summaryParts.join(', ')}.`, 'success');
     renderAll();
   } catch (err) {

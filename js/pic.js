@@ -16,8 +16,12 @@ import {
   unmountProtectedView
 } from './main.js';
 import {
+  encodeEmailIndexKey,
   hasPermission,
-  logAccountActivity
+  isMasterUser,
+  isMemberUser,
+  logAccountActivity,
+  normalizeEmail
 } from './permissions.js';
 import {
   state
@@ -26,6 +30,8 @@ import {
   clampText,
   closeModal,
   escapeHtml,
+  formatDateReadable,
+  formatDateTimeReadable,
   getSafePhotoDataUrl,
   handleWriteError,
   openConfirm,
@@ -1799,6 +1805,77 @@ function renderPicFormModal() {
   }
 }
 
+// ==================== ACCOUNT LINKING HELPERS (EMAIL STUDENT <-> USER ACCOUNT) ====================
+async function resolveUidByStudentEmail(rawStudentEmail) {
+  const norm = normalizeEmail(rawStudentEmail);
+  if (!norm || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(norm)) return '';
+
+  // 1. Primary O(1) lookup via /accountEmailIndex (readable by Master & Admin with picsWrite)
+  const idxKey = encodeEmailIndexKey(norm);
+  if (idxKey) {
+    try {
+      const idxSnap = await get(ref(db, `accountEmailIndex/${idxKey}`));
+      const indexedUid = String(idxSnap.val() || '').trim();
+      if (indexedUid) return indexedUid;
+    } catch (_) {}
+  }
+
+  // 2. Master fallback: scan /userAccounts in case accountEmailIndex hasn't been synced yet
+  if (isMasterUser()) {
+    try {
+      const accountsObj = state.managedAccountsLoaded
+        ? (state.managedAccounts || {})
+        : ((await get(ref(db, 'userAccounts'))).val() || {});
+      for (const [uid, acc] of Object.entries(accountsObj)) {
+        if (acc && normalizeEmail(acc.email) === norm) {
+          return uid;
+        }
+      }
+    } catch (_) {}
+  }
+  return '';
+}
+
+async function fetchAllAccountEmailToUidMap() {
+  const emailToUid = new Map();
+  // Read /accountEmailIndex (encodedKey -> uid)
+  try {
+    const idxSnap = await get(ref(db, 'accountEmailIndex'));
+    const rawIdx = idxSnap.val() || {};
+    Object.entries(rawIdx).forEach(([encodedKey, uid]) => {
+      if (encodedKey && typeof uid === 'string' && uid.trim()) {
+        emailToUid.set(`key:${encodedKey}`, uid.trim());
+      }
+    });
+  } catch (_) {}
+
+  // Master can also read /userAccounts directly as fallback
+  if (isMasterUser()) {
+    try {
+      const accSnap = await get(ref(db, 'userAccounts'));
+      const rawAcc = accSnap.val() || {};
+      Object.entries(rawAcc).forEach(([uid, acc]) => {
+        if (!acc || typeof acc !== 'object') return;
+        const norm = normalizeEmail(acc.email);
+        if (norm) {
+          emailToUid.set(`email:${norm}`, uid);
+          const k = encodeEmailIndexKey(norm);
+          if (k) emailToUid.set(`key:${k}`, uid);
+        }
+      });
+    } catch (_) {}
+  }
+
+  return (rawStudentEmail) => {
+    const norm = normalizeEmail(rawStudentEmail);
+    if (!norm) return '';
+    const direct = emailToUid.get(`email:${norm}`);
+    if (direct) return direct;
+    const k = encodeEmailIndexKey(norm);
+    return k ? (emailToUid.get(`key:${k}`) || '') : '';
+  };
+}
+
 async function savePicForm() {
   if (!requirePermission('picsWrite', 'Akun Anda tidak memiliki izin untuk menyimpan Data PIC.') || !state.picEditDraft) return;
   syncPicDraftFromDom();
@@ -1875,7 +1952,9 @@ async function savePicForm() {
   const isEdit = Boolean(draft.id);
   const picId = isEdit ? draft.id : push(ref(db, 'pics')).key;
   const nowTs = Date.now();
-  const existingCreatedAt = isEdit && state.pics[picId]?.createdAt ? state.pics[picId].createdAt : nowTs;
+  const existingPicObj = isEdit ? (state.pics[picId] || {}) : {};
+  const existingCreatedAt = existingPicObj.createdAt ? existingPicObj.createdAt : nowTs;
+  const prevLinkedUid = String(existingPicObj.linkedUid || '').trim();
 
   const profilePayload = {
     major: majorCode,
@@ -1889,28 +1968,46 @@ async function savePicForm() {
     updatedAt: nowTs
   };
 
-  const atomicUpdates = {
-    [`pics/${picId}`]: {
-      name,
-      major: majorCode,
-      active: true,
-      createdAt: existingCreatedAt,
-      updatedAt: nowTs
-    }
-  };
-  if (hasPermission('picSchedulesWrite')) {
-    atomicUpdates[`picSchedules/${picId}`] = cleanSchedule;
-  }
-  if (hasPermission('picProfilesWrite')) {
-    atomicUpdates[`picProfiles/${picId}`] = profilePayload;
-  }
-
   if (saveBtn) {
     saveBtn.disabled = true;
     saveBtn.textContent = 'Menyimpan...';
   }
 
   try {
+    // Auto-Link check: if Email Student matches an existing account, sync linkedUid <-> linkedPicId
+    let resolvedUid = '';
+    if (studentEmail) {
+      resolvedUid = await resolveUidByStudentEmail(studentEmail);
+    }
+    const effectiveLinkedUid = resolvedUid || prevLinkedUid;
+
+    const picPayload = {
+      name,
+      major: majorCode,
+      active: true,
+      createdAt: existingCreatedAt,
+      updatedAt: nowTs
+    };
+    if (effectiveLinkedUid) {
+      picPayload.linkedUid = effectiveLinkedUid;
+    }
+
+    const atomicUpdates = {
+      [`pics/${picId}`]: picPayload
+    };
+    if (hasPermission('picSchedulesWrite')) {
+      atomicUpdates[`picSchedules/${picId}`] = cleanSchedule;
+    }
+    if (hasPermission('picProfilesWrite')) {
+      atomicUpdates[`picProfiles/${picId}`] = profilePayload;
+    }
+    if (resolvedUid) {
+      atomicUpdates[`userAccounts/${resolvedUid}/linkedPicId`] = picId;
+      if (prevLinkedUid && prevLinkedUid !== resolvedUid) {
+        atomicUpdates[`userAccounts/${prevLinkedUid}/linkedPicId`] = null;
+      }
+    }
+
     await update(ref(db), atomicUpdates);
     if (hasPermission('picProfilesWrite')) {
       state.picProfilesCache[picId] = profilePayload;
@@ -1918,12 +2015,17 @@ async function savePicForm() {
     logAccountActivity({
       action: isEdit ? 'pic_edit' : 'pic_create',
       category: 'pic',
-      detail: isEdit ? `Memperbarui data PIC "${name}"` : `Menambahkan PIC baru "${name}"`,
+      detail: `${isEdit ? 'Memperbarui' : 'Menambahkan'} data PIC "${name}"${resolvedUid ? ' (Auto-Link akun Member)' : ''}`,
       target: picId
     });
     state.picEditDraft = null;
     closeModal('modal-pic-form');
-    showToast(isEdit ? `Data PIC "${name}" berhasil diperbarui.` : `PIC "${name}" berhasil ditambahkan.`, 'success');
+    showToast(
+      resolvedUid
+        ? `Data PIC "${name}" tersimpan & otomatis tersinkronisasi ke akun Member.`
+        : (isEdit ? `Data PIC "${name}" berhasil diperbarui.` : `PIC "${name}" berhasil ditambahkan.`),
+      'success'
+    );
     if (!isEdit && state.view !== 'pic-detail') {
       navigateTo('pic-detail', picId);
     } else {
@@ -1955,6 +2057,7 @@ function confirmDeletePic(picId) {
         const delUpdates = { [`pics/${picId}`]: null };
         if (hasPermission('picSchedulesWrite')) delUpdates[`picSchedules/${picId}`] = null;
         if (hasPermission('picProfilesWrite')) delUpdates[`picProfiles/${picId}`] = null;
+        if (pic.linkedUid) delUpdates[`userAccounts/${pic.linkedUid}/linkedPicId`] = null;
         await update(ref(db), delUpdates);
         delete state.picProfilesCache[picId];
         logAccountActivity({
@@ -1972,10 +2075,835 @@ function confirmDeletePic(picId) {
   });
 }
 
+// ==================== 7E. PORTAL KHUSUS MEMBER (PIC): PROFIL, JADWAL & ABSENSI SAYA ====================
+function unsubscribeMemberPicData() {
+  if (Array.isArray(state.memberPicUnsubs)) {
+    state.memberPicUnsubs.forEach((fn) => {
+      if (typeof fn === 'function') {
+        try { fn(); } catch (_) {}
+      }
+    });
+  }
+  state.memberPicUnsubs = [];
+  state.memberPic = null;
+  state.memberProfile = null;
+  state.memberSchedule = null;
+  state.memberAttendance = {};
+  state.memberPicLoading = false;
+  state.memberProfileEditMode = false;
+  state.memberProfileDraft = null;
+}
+
+function subscribeMemberPicData(picId) {
+  unsubscribeMemberPicData();
+  if (!isMemberUser() || !picId) return;
+
+  state.memberPicLoading = true;
+  const unsubs = [];
+
+  unsubs.push(onValue(
+    ref(db, `pics/${picId}`),
+    (snap) => {
+      state.memberPic = snap.val() || null;
+      state.memberPicLoading = false;
+      scheduleRender();
+    },
+    () => {
+      state.memberPic = null;
+      state.memberPicLoading = false;
+      scheduleRender();
+    }
+  ));
+
+  unsubs.push(onValue(
+    ref(db, `picProfiles/${picId}`),
+    (snap) => {
+      state.memberProfile = snap.val() || {};
+      scheduleRender();
+    },
+    () => {
+      state.memberProfile = {};
+      scheduleRender();
+    }
+  ));
+
+  unsubs.push(onValue(
+    ref(db, `picSchedules/${picId}`),
+    (snap) => {
+      state.memberSchedule = snap.val() || {};
+      scheduleRender();
+    },
+    () => {
+      state.memberSchedule = {};
+      scheduleRender();
+    }
+  ));
+
+  unsubs.push(onValue(
+    ref(db, `picAttendance/${picId}`),
+    (snap) => {
+      state.memberAttendance = snap.val() || {};
+      scheduleRender();
+    },
+    () => {
+      state.memberAttendance = {};
+      scheduleRender();
+    }
+  ));
+
+  state.memberPicUnsubs = unsubs;
+}
+
+function formatRupiah(amount) {
+  const num = Number(amount || 0);
+  if (Number.isNaN(num)) return 'Rp 0';
+  return `Rp ${new Intl.NumberFormat('id-ID').format(Math.round(num))}`;
+}
+
+function compressMemberPhotoSquare(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Format gambar tidak didukung.'));
+      img.onload = () => {
+        const size = 280;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const minSide = Math.min(img.width, img.height);
+        const sx = Math.floor((img.width - minSide) / 2);
+        const sy = Math.floor((img.height - minSide) / 2);
+        ctx.fillStyle = '#0F141B';
+        ctx.fillRect(0, 0, size, size);
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+
+        let quality = 0.82;
+        let dataUrl = canvas.toDataURL('image/jpeg', quality);
+        while (dataUrl.length > 56000 && quality > 0.35) {
+          quality -= 0.1;
+          dataUrl = canvas.toDataURL('image/jpeg', quality);
+        }
+        if (dataUrl.length > 59000) {
+          reject(new Error('Ukuran foto terlalu besar. Coba gambar dengan resolusi lebih kecil.'));
+          return;
+        }
+        resolve(dataUrl);
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function startMemberProfileEdit() {
+  if (!isMemberUser() || !state.linkedPicId || !state.memberPic) return;
+  const pic = state.memberPic;
+  const prof = state.memberProfile || {};
+  const rawSched = state.memberSchedule || {};
+  const schedDraft = {};
+  PIC_DAYS.forEach((d) => {
+    schedDraft[d.key] = normalizeDaySlots(rawSched[d.key]).map((s) => ({ ...s }));
+  });
+
+  state.memberProfileDraft = {
+    major: resolvePicMajorCode(prof.major || pic.major || ''),
+    phone: normalizePicPhoneForStorage(prof.phone || ''),
+    personalEmail: String(prof.personalEmail || ''),
+    studentEmail: String(prof.studentEmail || state.user?.email || ''),
+    bankName: String(prof.bankName || 'BCA'),
+    bankAccount: String(prof.bankAccount || ''),
+    notes: String(prof.notes || ''),
+    photoDataUrl: String(prof.photoDataUrl || ''),
+    schedule: schedDraft
+  };
+  state.memberProfileEditMode = true;
+  renderMemberPortalView();
+}
+
+function cancelMemberProfileEdit() {
+  state.memberProfileEditMode = false;
+  state.memberProfileDraft = null;
+  renderMemberPortalView();
+}
+
+function syncMemberDraftFromDom() {
+  const draft = state.memberProfileDraft;
+  if (!draft) return;
+  const majorEl = document.getElementById('member-form-major');
+  const phoneEl = document.getElementById('member-form-phone');
+  const personalEmailEl = document.getElementById('member-form-email-personal');
+  const bankEl = document.getElementById('member-form-bank');
+  const accEl = document.getElementById('member-form-account');
+  const notesEl = document.getElementById('member-form-notes');
+
+  if (majorEl) draft.major = resolvePicMajorCode(majorEl.value);
+  if (phoneEl) draft.phone = sanitizePicPhoneDigits(phoneEl.value);
+  if (personalEmailEl) draft.personalEmail = personalEmailEl.value;
+  if (bankEl) draft.bankName = bankEl.value;
+  if (accEl) draft.bankAccount = accEl.value;
+  if (notesEl) draft.notes = notesEl.value;
+
+  document.querySelectorAll('[data-member-slot-day]').forEach((input) => {
+    const dayKey = input.dataset.memberSlotDay;
+    const idx = Number(input.dataset.memberSlotIdx);
+    const field = input.dataset.memberSlotField;
+    if (draft.schedule[dayKey] && draft.schedule[dayKey][idx] && field) {
+      draft.schedule[dayKey][idx][field] = input.value;
+    }
+  });
+}
+
+function addMemberScheduleSlot(dayKey) {
+  if (!state.memberProfileDraft || !state.memberProfileDraft.schedule[dayKey]) return;
+  syncMemberDraftFromDom();
+  const existing = state.memberProfileDraft.schedule[dayKey];
+  let nextStart = '08:00';
+  let nextEnd = '11:00';
+  if (existing.length > 0) {
+    const lastEndMin = timeToMinutes(existing[existing.length - 1].end);
+    if (lastEndMin !== null && lastEndMin <= 20 * 60) {
+      nextStart = minutesToHHMM(Math.min(21 * 60, lastEndMin + 60));
+      nextEnd = minutesToHHMM(Math.min(23 * 60, lastEndMin + 180));
+    } else {
+      nextStart = '14:00';
+      nextEnd = '16:00';
+    }
+  }
+  existing.push({ start: nextStart, end: nextEnd, label: '' });
+  renderMemberPortalView();
+}
+
+function removeMemberScheduleSlot(dayKey, idx) {
+  if (!state.memberProfileDraft || !state.memberProfileDraft.schedule[dayKey]) return;
+  syncMemberDraftFromDom();
+  if (!Number.isNaN(idx)) {
+    state.memberProfileDraft.schedule[dayKey].splice(idx, 1);
+    renderMemberPortalView();
+  }
+}
+
+function removeMemberProfilePhoto() {
+  if (!state.memberProfileDraft) return;
+  syncMemberDraftFromDom();
+  state.memberProfileDraft.photoDataUrl = '';
+  renderMemberPortalView();
+}
+
+async function saveMemberSelfProfile() {
+  if (!isMemberUser() || !state.linkedPicId || !state.memberProfileDraft) return;
+  syncMemberDraftFromDom();
+
+  const picId = state.linkedPicId;
+  const draft = state.memberProfileDraft;
+  const errBox = document.getElementById('member-form-error');
+  const saveBtn = document.getElementById('btn-save-member-profile');
+  if (errBox) errBox.classList.add('d-none');
+
+  const showErr = (msg) => {
+    if (errBox) {
+      errBox.textContent = msg;
+      errBox.classList.remove('d-none');
+    }
+  };
+
+  const personalEmail = clampText(draft.personalEmail, 120);
+  const basicEmailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (personalEmail && !basicEmailRe.test(personalEmail)) {
+    showErr('Format Email Pribadi tidak valid. Kosongkan jika tidak ingin diisi.');
+    return;
+  }
+
+  const normalizedPhone = normalizePicPhoneForStorage(draft.phone).replace(/\D+/g, '').slice(0, 20);
+  const majorCode = resolvePicMajorCode(draft.major);
+  const safePhotoForWrite = sanitizePhotoDataUrlForWrite(draft.photoDataUrl);
+  if (safePhotoForWrite === null) {
+    showErr('Format atau ukuran foto profil tidak valid (maks. 60 KB JPEG).');
+    return;
+  }
+
+  const cleanSchedule = {};
+  for (const d of PIC_DAYS) {
+    const rawList = draft.schedule[d.key] || [];
+    const dayClean = [];
+    for (const slot of rawList) {
+      const sm = timeToMinutes(slot.start);
+      const em = timeToMinutes(slot.end);
+      if (sm === null || em === null || em <= sm) {
+        showErr(`Slot jadwal hari ${d.label} tidak valid (${slot.start || '--:--'} – ${slot.end || '--:--'}). Pastikan Jam Selesai lebih besar dari Jam Mulai.`);
+        return;
+      }
+      dayClean.push({
+        start: minutesToHHMM(sm),
+        end: minutesToHHMM(em),
+        label: clampText(slot.label, 120)
+      });
+    }
+    dayClean.sort((a, b) => timeToMinutes(a.start) - timeToMinutes(b.start));
+    cleanSchedule[d.key] = dayClean;
+  }
+
+  // Keep studentEmail locked to existing linked value so Member never breaks their own account link
+  const lockedStudentEmail = clampText(state.memberProfile?.studentEmail || state.user?.email || '', 120);
+  const nowTs = Date.now();
+  const profilePayload = {
+    major: majorCode,
+    phone: normalizedPhone,
+    personalEmail,
+    studentEmail: lockedStudentEmail,
+    bankName: clampText(draft.bankName, 60) || 'BCA',
+    bankAccount: clampText(draft.bankAccount, 60),
+    notes: clampText(draft.notes, 500),
+    photoDataUrl: safePhotoForWrite,
+    updatedAt: nowTs
+  };
+
+  if (saveBtn) {
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Menyimpan...';
+  }
+
+  try {
+    // Member writes ONLY to own /picProfiles/{linkedPicId} and /picSchedules/{linkedPicId}
+    await update(ref(db), {
+      [`picProfiles/${picId}`]: profilePayload,
+      [`picSchedules/${picId}`]: cleanSchedule
+    });
+    logAccountActivity({
+      action: 'member_profile_edit',
+      category: 'pic',
+      detail: `Member memperbarui profil & jadwal pribadinya (${state.memberPic?.name || picId})`,
+      target: picId
+    });
+    state.memberProfileEditMode = false;
+    state.memberProfileDraft = null;
+    showToast('Profil & jadwal Anda berhasil diperbarui.', 'success');
+    renderMemberPortalView();
+  } catch (err) {
+    handleWriteError(err, 'Gagal menyimpan profil Anda. Pastikan akun tertaut dan Rules database sudah diperbarui.');
+  } finally {
+    if (saveBtn) {
+      saveBtn.disabled = false;
+      saveBtn.textContent = 'Simpan Perubahan';
+    }
+  }
+}
+
+function renderMemberPortalView() {
+  const container = document.getElementById('view-member-portal');
+  if (!container) return;
+
+  if (!isMemberUser() || (state.view !== 'my-profile' && state.view !== 'my-attendance')) {
+    unmountProtectedView('view-member-portal');
+    return;
+  }
+
+  container.classList.remove('d-none');
+  container.dataset.mounted = '1';
+
+  const isAttendanceTab = state.view === 'my-attendance';
+  const picId = state.linkedPicId;
+
+  const subTabsHtml = `
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div>
+        <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold uppercase tracking-wider mb-1.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+          Portal Member (PIC)
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+          ${isAttendanceTab ? 'Absensi &amp; Fee Saya' : 'Profil &amp; Jadwal Saya'}
+        </h1>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button type="button" data-action="member-open-profile"
+          class="px-3.5 py-2 rounded-lg border text-xs sm:text-sm font-bold transition-colors ${
+            !isAttendanceTab
+              ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-200'
+              : 'bg-surface border-line text-slate-300 hover:text-white hover:bg-elevated'
+          }">
+          Profil &amp; Jadwal Saya
+        </button>
+        <button type="button" data-action="member-open-attendance"
+          class="px-3.5 py-2 rounded-lg border text-xs sm:text-sm font-bold transition-colors ${
+            isAttendanceTab
+              ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-200'
+              : 'bg-surface border-line text-slate-300 hover:text-white hover:bg-elevated'
+          }">
+          Absensi &amp; Fee Saya
+        </button>
+      </div>
+    </div>
+  `;
+
+  if (!picId) {
+    container.innerHTML = `
+      ${subTabsHtml}
+      <div class="bg-surface border border-amber-500/40 rounded-2xl p-8 sm:p-10 text-center space-y-3">
+        <div class="w-12 h-12 mx-auto rounded-2xl bg-amber-500/15 border border-amber-400/40 text-amber-300 flex items-center justify-center">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="12" y1="8" x2="12" y2="12"></line>
+            <line x1="12" y1="16" x2="12.01" y2="16"></line>
+          </svg>
+        </div>
+        <h2 class="text-lg font-bold text-white">Akun Belum Tertaut ke Data PIC</h2>
+        <p class="text-sm text-slate-400 max-w-lg mx-auto leading-relaxed">
+          Email akun Anda (<span class="font-mono text-slate-200">${escapeHtml(state.user?.email || '-')}</span>) belum terhubung dengan profil PIC di database. Hubungi Admin / Master untuk memastikan Email Student Anda sudah diisi di Data PIC lalu klik <strong>Sync / Migrasi Data PIC</strong>.
+        </p>
+      </div>
+    `;
+    return;
+  }
+
+  if (state.memberPicLoading && !state.memberPic) {
+    container.innerHTML = `
+      ${subTabsHtml}
+      <div class="bg-surface border border-line rounded-2xl p-10 text-center text-sm text-slate-400">
+        Memuat data pribadi Anda...
+      </div>
+    `;
+    return;
+  }
+
+  const pic = state.memberPic;
+  if (!pic) {
+    container.innerHTML = `
+      ${subTabsHtml}
+      <div class="bg-surface border border-red-700/60 rounded-2xl p-8 text-center space-y-2">
+        <h2 class="text-base font-bold text-white">Data PIC Tidak Dapat Diakses</h2>
+        <p class="text-xs sm:text-sm text-slate-400 max-w-md mx-auto">
+          Data PIC tertaut (<span class="font-mono">${escapeHtml(picId)}</span>) tidak ditemukan atau tautan perlu disinkronkan ulang oleh Master Admin.
+        </p>
+      </div>
+    `;
+    return;
+  }
+
+  // ---- TAB 2: ABSENSI & FEE SAYA (READ-ONLY FOUNDATION) ----
+  if (isAttendanceTab) {
+    const rawAtt = state.memberAttendance || {};
+    const records = Object.entries(rawAtt)
+      .filter(([, rec]) => rec && typeof rec === 'object')
+      .map(([id, rec]) => ({
+        id,
+        eventName: String(rec.eventName || 'Event Camvis').trim(),
+        date: String(rec.date || '').trim(),
+        status: String(rec.status || 'incharge').trim().toLowerCase(),
+        fee: Number(rec.fee || 0),
+        paymentStatus: rec.paymentStatus === 'paid' ? 'paid' : 'unpaid',
+        paidAt: rec.paidAt ? Number(rec.paidAt) : null
+      }))
+      .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+    const totalIncharge = records.filter((r) => r.status === 'incharge' || r.status === 'hadir').length;
+    const totalFee = records.reduce((sum, r) => sum + (Number.isNaN(r.fee) ? 0 : r.fee), 0);
+    const paidFee = records.filter((r) => r.paymentStatus === 'paid').reduce((sum, r) => sum + (Number.isNaN(r.fee) ? 0 : r.fee), 0);
+    const unpaidFee = Math.max(0, totalFee - paidFee);
+
+    const historyRowsHtml = records.length === 0
+      ? `
+        <div class="p-10 text-center space-y-2.5">
+          <div class="w-12 h-12 mx-auto rounded-2xl bg-elevated border border-line text-slate-400 flex items-center justify-center">
+            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
+              <rect x="9" y="3" width="6" height="4" rx="1"></rect>
+              <polyline points="9 14 11 16 15 12"></polyline>
+            </svg>
+          </div>
+          <div class="text-sm font-bold text-white">Belum Ada Riwayat Absensi &amp; Fee</div>
+          <p class="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
+            Riwayat kehadiran incharge dan status pembayaran fee Anda akan muncul otomatis di sini setelah dicatat oleh Admin pada modul Absensi PIC.
+          </p>
+        </div>
+      `
+      : `
+        <div class="divide-y divide-line/70">
+          ${records.map((rec) => {
+            const isPaid = rec.paymentStatus === 'paid';
+            const payBadge = isPaid
+              ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/40"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>Paid</span>`
+              : `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-400/40"><span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>Unpaid</span>`;
+            return `
+              <div class="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-elevated/35 transition-colors">
+                <div class="min-w-0 space-y-1">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="text-sm font-bold text-white">${escapeHtml(rec.eventName)}</span>
+                    <span class="px-2 py-0.5 rounded bg-brand/15 border border-brand/35 text-[10px] font-bold uppercase tracking-wider text-brand-soft">${escapeHtml(rec.status)}</span>
+                  </div>
+                  <div class="text-xs text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span>Tanggal: <strong class="text-slate-200">${escapeHtml(rec.date ? formatDateReadable(rec.date) : '-')}</strong></span>
+                    ${isPaid && rec.paidAt ? `<span>Dibayar: <span class="text-emerald-300">${escapeHtml(formatDateTimeReadable(rec.paidAt))}</span></span>` : ''}
+                  </div>
+                </div>
+                <div class="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                  <div class="font-mono text-sm font-extrabold text-white">${escapeHtml(formatRupiah(rec.fee))}</div>
+                  ${payBadge}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+
+    container.innerHTML = `
+      ${subTabsHtml}
+
+      <!-- Development Status Notice -->
+      <div class="rounded-2xl bg-amber-500/10 border border-amber-400/35 px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-amber-500/20 text-amber-200 border border-amber-400/50">Dalam Pengembangan</span>
+          <span class="text-xs sm:text-sm text-slate-300">Data kehadiran &amp; status pembayaran dikelola oleh Admin (tampilan khusus baca / read-only).</span>
+        </div>
+      </div>
+
+      <!-- Summary Counters -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
+        <div class="bg-surface border border-line rounded-2xl p-5">
+          <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Incharge (Hadir)</div>
+          <div class="font-mono text-2xl sm:text-3xl font-extrabold text-white mt-1.5 tabular-nums">${totalIncharge} <span class="text-sm font-semibold text-slate-400">event</span></div>
+        </div>
+        <div class="bg-surface border border-line rounded-2xl p-5">
+          <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Estimasi Fee</div>
+          <div class="font-mono text-2xl sm:text-3xl font-extrabold text-brand-soft mt-1.5 tabular-nums">${escapeHtml(formatRupiah(totalFee))}</div>
+        </div>
+        <div class="bg-surface border border-line rounded-2xl p-5">
+          <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Rincian Pembayaran</div>
+          <div class="mt-1.5 space-y-1 text-xs">
+            <div class="flex items-center justify-between">
+              <span class="text-emerald-300 font-semibold">Paid</span>
+              <span class="font-mono font-bold text-emerald-300">${escapeHtml(formatRupiah(paidFee))}</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-amber-300 font-semibold">Unpaid</span>
+              <span class="font-mono font-bold text-amber-300">${escapeHtml(formatRupiah(unpaidFee))}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Attendance & Payment History Card -->
+      <div class="bg-surface border border-line rounded-2xl overflow-hidden">
+        <div class="px-5 py-4 border-b border-line flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-extrabold text-white">Riwayat Kehadiran &amp; Status Fee</h2>
+            <p class="text-xs text-slate-400 mt-0.5">Menampilkan seluruh catatan incharge milik ${escapeHtml(pic.name)}.</p>
+          </div>
+          <span class="font-mono text-xs px-2.5 py-1 rounded-lg bg-elevated border border-line text-slate-300">${records.length} catatan</span>
+        </div>
+        ${historyRowsHtml}
+      </div>
+    `;
+    return;
+  }
+
+  // ---- TAB 1: PROFIL & JADWAL SAYA (VIEW OR INLINE EDIT) ----
+  const profile = state.memberProfile || {};
+  const schedule = state.memberSchedule || {};
+
+  if (state.memberProfileEditMode && state.memberProfileDraft) {
+    const draft = state.memberProfileDraft;
+    const majorOptionsHtml = PIC_MAJORS.map((m) =>
+      `<option value="${escapeHtml(m.code)}" ${draft.major === m.code ? 'selected' : ''}>${escapeHtml(m.name)} (${escapeHtml(m.code)})</option>`
+    ).join('');
+
+    const daysEditorHtml = PIC_DAYS.map((d) => {
+      const slots = draft.schedule[d.key] || [];
+      return `
+        <div class="p-3.5 rounded-xl bg-canvas border border-line space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-extrabold uppercase tracking-wider text-white">${d.label}</span>
+              <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-elevated text-slate-400">${slots.length} slot</span>
+            </div>
+            <button type="button" data-action="member-add-slot" data-day="${d.key}" class="px-2.5 py-1 rounded-lg bg-elevated hover:bg-emerald-500 hover:text-slate-950 border border-line-strong text-[11px] font-bold text-emerald-300 transition-colors">
+              + Tambah Slot
+            </button>
+          </div>
+          ${slots.length === 0
+            ? `<div class="text-[11px] text-slate-500 italic">Kosong (tidak ada jadwal sibuk di hari ${d.label}).</div>`
+            : `<div class="space-y-2">
+                ${slots.map((slot, idx) => `
+                  <div class="grid grid-cols-12 gap-2 items-center">
+                    <div class="col-span-5 sm:col-span-3">
+                      <input type="time" value="${escapeHtml(slot.start)}" data-member-slot-day="${d.key}" data-member-slot-idx="${idx}" data-member-slot-field="start" class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-line-strong focus:border-emerald-400 focus:outline-none text-xs font-mono text-white" />
+                    </div>
+                    <div class="col-span-1 text-center text-xs text-slate-500 font-bold">&ndash;</div>
+                    <div class="col-span-5 sm:col-span-3">
+                      <input type="time" value="${escapeHtml(slot.end)}" data-member-slot-day="${d.key}" data-member-slot-idx="${idx}" data-member-slot-field="end" class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-line-strong focus:border-emerald-400 focus:outline-none text-xs font-mono text-white" />
+                    </div>
+                    <div class="col-span-10 sm:col-span-4">
+                      <input type="text" value="${escapeHtml(slot.label || '')}" placeholder="Keterangan (misal: Kuliah)" data-member-slot-day="${d.key}" data-member-slot-idx="${idx}" data-member-slot-field="label" class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-line focus:border-emerald-400 focus:outline-none text-xs text-white placeholder-slate-500" />
+                    </div>
+                    <div class="col-span-2 sm:col-span-1 flex justify-end">
+                      <button type="button" data-action="member-remove-slot" data-day="${d.key}" data-idx="${idx}" class="p-1.5 rounded-lg bg-elevated hover:bg-red-900 hover:text-red-200 text-slate-400 border border-line transition-colors" title="Hapus Slot">
+                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                      </button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>`
+          }
+        </div>
+      `;
+    }).join('');
+
+    container.innerHTML = `
+      ${subTabsHtml}
+
+      <div class="bg-surface border border-emerald-500/40 rounded-2xl overflow-hidden">
+        <div class="px-5 sm:px-6 py-4 border-b border-line flex items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-extrabold text-white">Edit Profil &amp; Jadwal Saya</h2>
+            <p class="text-xs text-slate-400 mt-0.5">Perubahan hanya berlaku pada data pribadi Anda sendiri dan tersinkronisasi real-time.</p>
+          </div>
+          <button type="button" data-action="member-cancel-edit" class="px-3 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line text-xs font-semibold text-slate-300">
+            Batal
+          </button>
+        </div>
+
+        <div class="p-5 sm:p-6 space-y-6">
+          <div id="member-form-error" class="d-none p-3 rounded-lg bg-red-950/80 border border-red-700 text-xs font-medium text-red-200"></div>
+
+          <!-- Profile Photo -->
+          <div class="flex items-center gap-4 p-3.5 rounded-xl bg-canvas border border-line">
+            <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-emerald-500/15 border-2 border-emerald-500/60 flex items-center justify-center text-emerald-300 overflow-hidden shrink-0">
+              ${getSafePhotoDataUrl(draft.photoDataUrl)
+                ? `<img src="${escapeHtml(getSafePhotoDataUrl(draft.photoDataUrl))}" alt="Preview Foto" class="w-full h-full object-cover" />`
+                : `<svg class="w-9 h-9" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4.2"></circle><path d="M4.5 20.5c0-3.9 3.4-6.5 7.5-6.5s7.5 2.6 7.5 6.5" opacity="0.9"></path></svg>`
+              }
+            </div>
+            <div class="space-y-1.5">
+              <div class="text-sm font-bold text-white">Foto Profil</div>
+              <div class="flex flex-wrap items-center gap-2">
+                <label class="px-3 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-xs font-semibold text-emerald-300 cursor-pointer transition-colors">
+                  <span>${draft.photoDataUrl ? 'Ganti Foto' : 'Upload Foto'}</span>
+                  <input id="member-photo-input" type="file" accept="image/*" class="hidden" />
+                </label>
+                ${draft.photoDataUrl ? `
+                  <button type="button" data-action="member-remove-photo" class="px-3 py-1.5 rounded-lg bg-elevated hover:bg-red-950/80 hover:border-red-700 hover:text-red-200 border border-line text-xs font-semibold text-slate-400 transition-colors">
+                    Hapus Foto
+                  </button>
+                ` : ''}
+              </div>
+              <p class="text-[11px] text-slate-500">Foto otomatis dipotong 1:1 dan dikompresi aman (&lt; 60 KB).</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Nama Lengkap (Dikelola Admin)</label>
+              <input type="text" readonly value="${escapeHtml(pic.name)}" class="w-full px-3.5 py-2.5 rounded-lg bg-elevated/60 border border-line text-sm text-slate-400 cursor-not-allowed" />
+            </div>
+            <div>
+              <label for="member-form-major" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">Jurusan</label>
+              <select id="member-form-major" class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line-strong focus:border-emerald-400 focus:outline-none text-sm text-white">
+                <option value="">— Pilih Jurusan —</option>
+                ${majorOptionsHtml}
+              </select>
+            </div>
+            <div>
+              <label for="member-form-phone" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">Nomor HP / WhatsApp</label>
+              <input id="member-form-phone" type="tel" inputmode="numeric" value="${escapeHtml(sanitizePicPhoneDigits(draft.phone))}" placeholder="081234567890" class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line-strong focus:border-emerald-400 focus:outline-none text-sm font-mono text-white" />
+            </div>
+            <div>
+              <label for="member-form-email-personal" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">Email Pribadi</label>
+              <input id="member-form-email-personal" type="email" value="${escapeHtml(draft.personalEmail)}" placeholder="nama@gmail.com" class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line-strong focus:border-emerald-400 focus:outline-none text-sm text-white" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Email Student (Tautan Akun)</label>
+              <input type="email" readonly value="${escapeHtml(draft.studentEmail)}" class="w-full px-3.5 py-2.5 rounded-lg bg-elevated/60 border border-line text-sm text-slate-400 cursor-not-allowed" />
+            </div>
+            <div>
+              <label for="member-form-bank" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">Nama Bank</label>
+              <input id="member-form-bank" type="text" value="${escapeHtml(draft.bankName)}" placeholder="BCA" class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line-strong focus:border-emerald-400 focus:outline-none text-sm text-white" />
+            </div>
+            <div>
+              <label for="member-form-account" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">Nomor Rekening</label>
+              <input id="member-form-account" type="text" value="${escapeHtml(draft.bankAccount)}" placeholder="1234567890" class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line-strong focus:border-emerald-400 focus:outline-none text-sm font-mono text-white" />
+            </div>
+            <div>
+              <label for="member-form-notes" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">Catatan</label>
+              <input id="member-form-notes" type="text" value="${escapeHtml(draft.notes)}" placeholder="Catatan tambahan (opsional)" class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line-strong focus:border-emerald-400 focus:outline-none text-sm text-white" />
+            </div>
+          </div>
+
+          <div class="space-y-3 pt-2 border-t border-line">
+            <div>
+              <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-300">Jadwal Sibuk / Kuliah Mingguan (Senin – Sabtu)</h3>
+              <p class="text-xs text-slate-400 mt-0.5">Isi jam sibuk / jadwal kuliah Anda agar tim dapat menjadwalkan tugas dengan tepat.</p>
+            </div>
+            <div class="space-y-2.5">${daysEditorHtml}</div>
+          </div>
+
+          <div class="pt-3 border-t border-line flex items-center justify-end gap-2.5">
+            <button type="button" data-action="member-cancel-edit" class="px-4 py-2.5 rounded-xl bg-elevated hover:bg-slate-700 border border-line text-sm font-semibold text-slate-200">
+              Batal
+            </button>
+            <button id="btn-save-member-profile" type="button" data-action="member-save-profile" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-extrabold transition-colors">
+              Simpan Perubahan
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const photoInput = document.getElementById('member-photo-input');
+    if (photoInput) {
+      photoInput.addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (!file || !state.memberProfileDraft) return;
+        syncMemberDraftFromDom();
+        try {
+          const dataUrl = await compressMemberPhotoSquare(file);
+          state.memberProfileDraft.photoDataUrl = dataUrl;
+          renderMemberPortalView();
+          showToast('Foto profil siap disimpan.', 'success');
+        } catch (err) {
+          showToast(err?.message || 'Gagal memproses foto profil.', 'error');
+        }
+      });
+    }
+    return;
+  }
+
+  // ---- READ VIEW FOR MEMBER PROFILE & SCHEDULE ----
+  const safePhoto = getSafePhotoDataUrl(profile.photoDataUrl);
+  const majorMeta = getPicMajorMeta(profile.major || pic.major || '');
+  const majorDisplay = majorMeta ? `${majorMeta.name} (${majorMeta.code})` : 'Belum diisi';
+  const phoneDisplay = profile.phone ? normalizePicPhoneForStorage(profile.phone) : 'Belum diisi';
+  const personalEmailDisplay = profile.personalEmail || 'Belum diisi';
+  const studentEmailDisplay = profile.studentEmail || state.user?.email || 'Belum diisi';
+  const bankLabel = profile.bankName ? `Rekening ${profile.bankName}` : 'Rekening Bank';
+  const bankAccDisplay = profile.bankAccount || 'Belum diisi';
+
+  const daySummaryPills = PIC_DAYS.map((d) => {
+    const slots = normalizeDaySlots(schedule[d.key]);
+    return `
+      <div class="rounded-xl bg-canvas border border-line p-3 space-y-1.5">
+        <div class="flex items-center justify-between gap-1">
+          <span class="text-xs font-extrabold uppercase tracking-wider text-slate-200">${d.label}</span>
+          <span class="font-mono text-[10px] px-1.5 py-0.5 rounded ${slots.length > 0 ? 'bg-orange-500/15 text-orange-300' : 'bg-emerald-500/15 text-emerald-300'}">${slots.length} slot</span>
+        </div>
+        ${slots.length === 0
+          ? `<div class="text-[11px] text-emerald-400/90 font-medium">Kosong (Tersedia)</div>`
+          : `<div class="space-y-1">
+              ${slots.map((s) => `
+                <div class="text-[11px] font-mono text-slate-300 leading-tight">
+                  ${escapeHtml(s.start)}–${escapeHtml(s.end)}${s.label ? ` <span class="font-sans text-slate-400">(${escapeHtml(s.label)})</span>` : ''}
+                </div>
+              `).join('')}
+            </div>`
+        }
+      </div>
+    `;
+  }).join('');
+
+  container.innerHTML = `
+    ${subTabsHtml}
+
+    <!-- Member Profile Card -->
+    <div class="bg-surface border border-line rounded-2xl p-5 sm:p-6 flex flex-col xl:flex-row xl:items-center justify-between gap-6">
+      <div class="flex flex-col sm:flex-row sm:items-center gap-5 min-w-0 flex-1">
+        <div class="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-emerald-500/15 border-2 border-emerald-500/70 flex items-center justify-center text-emerald-300 overflow-hidden shrink-0">
+          ${safePhoto
+            ? `<img src="${escapeHtml(safePhoto)}" alt="Foto ${escapeHtml(pic.name)}" class="w-full h-full object-cover" />`
+            : `<svg class="w-11 h-11" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4.2"></circle><path d="M4.5 20.5c0-3.9 3.4-6.5 7.5-6.5s7.5 2.6 7.5 6.5" opacity="0.9"></path></svg>`
+          }
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-8 gap-y-4 min-w-0 flex-1">
+          <div class="space-y-3 min-w-0">
+            <div>
+              <div class="text-xs font-medium text-slate-400">Nama Lengkap</div>
+              <div class="text-base sm:text-lg font-extrabold text-white mt-0.5 break-words">${escapeHtml(pic.name)}</div>
+            </div>
+            <div>
+              <div class="text-xs font-medium text-slate-400">Jurusan</div>
+              <div class="text-xs sm:text-sm font-semibold ${majorMeta ? 'text-emerald-300' : 'text-slate-500'} mt-0.5 break-words">${escapeHtml(majorDisplay)}</div>
+            </div>
+            <div>
+              <div class="text-xs font-medium text-slate-400">Nomor HP / WhatsApp</div>
+              <div class="text-sm font-bold text-slate-100 font-mono mt-0.5">${escapeHtml(phoneDisplay)}</div>
+            </div>
+          </div>
+
+          <div class="space-y-3 sm:border-l sm:border-line sm:pl-6 min-w-0">
+            <div>
+              <div class="text-xs font-medium text-slate-400">Email Pribadi</div>
+              <div class="text-xs sm:text-sm font-semibold ${profile.personalEmail ? 'text-slate-100' : 'text-slate-500'} mt-0.5 break-all">${escapeHtml(personalEmailDisplay)}</div>
+            </div>
+            <div>
+              <div class="text-xs font-medium text-slate-400">Email Student</div>
+              <div class="text-xs sm:text-sm font-semibold text-emerald-300 mt-0.5 break-all">${escapeHtml(studentEmailDisplay)}</div>
+            </div>
+          </div>
+
+          <div class="space-y-3 xl:border-l xl:border-line xl:pl-6 min-w-0">
+            <div>
+              <div class="text-xs font-medium text-slate-400">${escapeHtml(bankLabel)}</div>
+              <div class="text-sm sm:text-base font-bold text-white font-mono mt-0.5">${escapeHtml(bankAccDisplay)}</div>
+            </div>
+            ${profile.notes ? `
+              <div>
+                <div class="text-xs font-medium text-slate-400">Catatan</div>
+                <div class="text-xs text-slate-300 mt-0.5 leading-relaxed">${escapeHtml(profile.notes)}</div>
+              </div>
+            ` : ''}
+          </div>
+        </div>
+      </div>
+
+      <div class="shrink-0">
+        <button type="button" data-action="member-start-edit" class="w-full xl:w-auto px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-extrabold transition-colors flex items-center justify-center gap-2 shadow-sm">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+          </svg>
+          <span>Edit Profil &amp; Jadwal</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Weekly Schedule Card -->
+    <div class="bg-surface border border-line rounded-2xl p-5 sm:p-6 space-y-5">
+      <div class="flex items-center justify-between gap-3 flex-wrap">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+              <line x1="16" y1="2" x2="16" y2="6"></line>
+              <line x1="8" y1="2" x2="8" y2="6"></line>
+              <line x1="3" y1="10" x2="21" y2="10"></line>
+            </svg>
+          </div>
+          <div>
+            <h2 class="text-lg font-extrabold text-white">Jadwal Mingguan Saya</h2>
+            <p class="text-xs sm:text-sm text-slate-400">Overview jadwal kuliah / sibuk Anda dalam satu minggu (Senin–Sabtu).</p>
+          </div>
+        </div>
+      </div>
+
+      ${renderWeeklyTimetableGrid(schedule)}
+
+      <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5 pt-1">
+        ${daySummaryPills}
+      </div>
+    </div>
+  `;
+}
+
 export {
   PIC_DAYS,
+  addMemberScheduleSlot,
+  cancelMemberProfileEdit,
   confirmDeletePic,
   ensurePicListProfilesLoaded,
+  fetchAllAccountEmailToUidMap,
   getDayMetaFromISO,
   getPicMajorFullName,
   loadPicPhotoOnDemand,
@@ -1983,15 +2911,23 @@ export {
   minutesToHHMM,
   normalizePicPhoneForStorage,
   openPicFormModal,
+  removeMemberProfilePhoto,
+  removeMemberScheduleSlot,
   renderJadwalPicView,
+  renderMemberPortalView,
   renderPicDataView,
   renderPicDetailView,
   renderPicFormModal,
   renderPicMajorFilterUI,
   resolvePicMajorCode,
+  resolveUidByStudentEmail,
+  saveMemberSelfProfile,
   savePicForm,
+  startMemberProfileEdit,
   subscribeAdminPics,
+  subscribeMemberPicData,
   syncPicDraftFromDom,
   timeToMinutes,
-  unsubscribeAdminPics
+  unsubscribeAdminPics,
+  unsubscribeMemberPicData
 };

@@ -5,6 +5,7 @@ import {
   db,
   deleteApp,
   firebaseConfig,
+  get,
   getAuth,
   inMemoryPersistence,
   initializeApp,
@@ -21,13 +22,18 @@ import { state } from './state.js';
 import {
   ALL_PERMISSION_KEYS,
   PERMISSION_GROUPS,
+  encodeEmailIndexKey,
   getDefaultLegacyLabel,
   getDefaultPermissionsForNewAccount,
   getLegacyFallbackPermissions,
+  getMemberDefaultPermissions,
   getPermissionLabel,
   isMasterUser,
   logAccountActivity,
+  normalizeAccountRole,
+  normalizeEmail,
   normalizePermissions,
+  resolveAccountRole,
   sanitizePublicLabel
 } from './permissions.js';
 import {
@@ -139,6 +145,7 @@ function unmountAccountsView() {
     delete el.dataset.mounted;
   }
   closeAddAccountModal();
+  closeBulkAccountsModal();
   unsubscribeMasterAccountLogs();
 }
 
@@ -150,19 +157,48 @@ function getManagedAccountList() {
       uid,
       email: String(acc.email || '').trim(),
       label: sanitizePublicLabel(acc.label, getDefaultLegacyLabel(uid)),
+      role: resolveAccountRole(acc, uid),
+      linkedPicId: String(acc.linkedPicId || '').trim(),
       status: acc.status === 'deactive' ? 'deactive' : 'active',
       createdAt: Number(acc.createdAt || 0),
       updatedAt: Number(acc.updatedAt || 0)
     }))
     .sort((a, b) => {
       if (a.status !== b.status) return a.status === 'active' ? -1 : 1;
-      return (a.email || a.uid).localeCompare(b.email || b.uid);
+      if (a.role !== b.role) return a.role === 'Admin' ? -1 : 1;
+      return (a.label || a.email || a.uid).localeCompare(b.label || b.email || b.uid);
     });
 }
 
 function getUnsyncedLegacyAccounts() {
   const existing = state.managedAccounts || {};
   return LEGACY_KNOWN_ACCOUNTS.filter((item) => item.uid !== MASTER_UID && !existing[item.uid]);
+}
+
+function renderRoleBadge(role) {
+  if (role === 'Member') {
+    return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/40"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>Member</span>`;
+  }
+  return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-brand/15 text-brand-soft border border-brand/40"><span class="w-1.5 h-1.5 rounded-full bg-brand"></span>Admin</span>`;
+}
+
+// Fetch live /pics + /picProfiles map keyed by normalized studentEmail for Auto-Link
+async function fetchStudentEmailToPicMap() {
+  const [picsSnap, profilesSnap] = await Promise.all([
+    get(ref(db, 'pics')),
+    get(ref(db, 'picProfiles'))
+  ]);
+  const picsObj = picsSnap.val() || {};
+  const profilesObj = profilesSnap.val() || {};
+  const emailToPicId = new Map();
+  Object.entries(profilesObj).forEach(([picId, prof]) => {
+    if (!picsObj[picId] || !prof) return;
+    const normEmail = normalizeEmail(prof.studentEmail);
+    if (normEmail && !emailToPicId.has(normEmail)) {
+      emailToPicId.set(normEmail, picId);
+    }
+  });
+  return { emailToPicId, picsObj, profilesObj };
 }
 
 // ==================== 1. MAIN VIEW: ACCOUNT MANAGEMENT (READ-ONLY LIST) ====================
@@ -180,17 +216,27 @@ function renderAccountsView() {
   viewEl.classList.remove('d-none');
 
   const allAccounts = getManagedAccountList();
+  const roleFilter = state.accountRoleFilter || 'all';
   const q = (state.accountSearch || '').trim().toLowerCase();
-  const filtered = q
-    ? allAccounts.filter((acc) =>
-        acc.email.toLowerCase().includes(q) ||
-        acc.label.toLowerCase().includes(q) ||
-        acc.uid.toLowerCase().includes(q)
-      )
-    : allAccounts;
+  const filtered = allAccounts.filter((acc) => {
+    if (roleFilter !== 'all' && acc.role !== roleFilter) return false;
+    if (!q) return true;
+    const picName = acc.linkedPicId && state.pics?.[acc.linkedPicId]?.name
+      ? String(state.pics[acc.linkedPicId].name).toLowerCase()
+      : '';
+    return (
+      acc.email.toLowerCase().includes(q) ||
+      acc.label.toLowerCase().includes(q) ||
+      acc.role.toLowerCase().includes(q) ||
+      acc.uid.toLowerCase().includes(q) ||
+      picName.includes(q)
+    );
+  });
 
   const activeCount = allAccounts.filter((a) => a.status === 'active').length;
-  const deactiveCount = allAccounts.filter((a) => a.status === 'deactive').length;
+  const memberCount = allAccounts.filter((a) => a.role === 'Member').length;
+  const adminCount = allAccounts.filter((a) => a.role === 'Admin').length;
+  const linkedCount = allAccounts.filter((a) => Boolean(a.linkedPicId)).length;
   const unsyncedLegacy = state.managedAccountsLoaded ? getUnsyncedLegacyAccounts() : [];
 
   const legacyBannerHtml = unsyncedLegacy.length > 0
@@ -221,16 +267,16 @@ function renderAccountsView() {
           <p class="text-sm font-bold text-white">${allAccounts.length === 0 ? 'Belum Ada Akun Terdaftar' : 'Tidak Ada Akun yang Cocok'}</p>
           <p class="text-xs text-slate-400 mt-1.5">
             ${allAccounts.length === 0
-              ? 'Tambahkan akun baru menggunakan tombol "Tambah Akun Baru" atau sinkronkan akun eksisting.'
-              : 'Coba ubah kata kunci pencarian Anda.'}
+              ? 'Tambahkan akun baru menggunakan tombol "Tambah Akun Baru" atau "Bulk Create Akun".'
+              : 'Coba ubah filter role atau kata kunci pencarian Anda.'}
           </p>
         </div>
       `
       : `
         <div class="bg-surface border border-line rounded-2xl overflow-hidden">
           <div class="hidden sm:grid grid-cols-12 gap-3 px-5 py-3 bg-canvas/70 border-b border-line text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            <div class="col-span-5">Email Akun Terdaftar</div>
-            <div class="col-span-3">Label Publik</div>
+            <div class="col-span-5">Email &amp; Tautan PIC</div>
+            <div class="col-span-3">Role &amp; Label</div>
             <div class="col-span-2">Status</div>
             <div class="col-span-2 text-right">Aksi</div>
           </div>
@@ -240,15 +286,24 @@ function renderAccountsView() {
               const statusBadge = isActive
                 ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/40"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>Active</span>`
                 : `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-red-500/15 text-red-300 border border-red-500/40"><span class="w-1.5 h-1.5 rounded-full bg-red-400"></span>Deactive</span>`;
+              const linkedPicName = acc.linkedPicId ? (state.pics?.[acc.linkedPicId]?.name || '') : '';
+              const linkBadgeHtml = acc.linkedPicId
+                ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-semibold text-emerald-300" title="PIC ID: ${escapeHtml(acc.linkedPicId)}">Terhubung PIC${linkedPicName ? `: ${escapeHtml(linkedPicName)}` : ''}</span>`
+                : (acc.role === 'Member'
+                  ? `<span class="inline-flex items-center px-2 py-0.5 rounded bg-elevated border border-line text-[10px] font-medium text-slate-400">Belum tertaut Data PIC</span>`
+                  : '');
               return `
                 <div class="px-4 sm:px-5 py-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-center hover:bg-elevated/40 transition-colors">
                   <div class="sm:col-span-5 min-w-0">
                     <div class="text-sm font-bold text-white truncate">${escapeHtml(acc.email || '(Email tidak tersedia)')}</div>
-                    <div class="font-mono text-[11px] text-slate-500 truncate mt-0.5">UID: ${escapeHtml(acc.uid)}</div>
+                    <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                      ${linkBadgeHtml}
+                      <span class="font-mono text-[10px] text-slate-500 truncate">UID: ${escapeHtml(acc.uid)}</span>
+                    </div>
                   </div>
-                  <div class="sm:col-span-3 min-w-0 flex items-center gap-2">
-                    <span class="sm:hidden text-[11px] text-slate-400">Label:</span>
-                    <span class="inline-flex items-center px-2.5 py-1 rounded-lg bg-elevated border border-line text-xs font-semibold text-slate-200 truncate max-w-full">
+                  <div class="sm:col-span-3 min-w-0 flex flex-wrap items-center gap-1.5">
+                    ${renderRoleBadge(acc.role)}
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-lg bg-elevated border border-line text-xs font-semibold text-slate-200 truncate max-w-full">
                       ${escapeHtml(acc.label)}
                     </span>
                   </div>
@@ -283,13 +338,13 @@ function renderAccountsView() {
           </div>
           <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">Account Management</h1>
           <p class="text-sm text-slate-400 mt-1">
-            Daftar seluruh akun terdaftar beserta status keaktifannya. Klik <strong class="text-slate-200">Detail Akun</strong> untuk mengatur label publik, hak akses, atau status Active/Deactive.
+            Kelola akun <strong class="text-emerald-300">Member (PIC)</strong> &amp; <strong class="text-brand-soft">Admin</strong>, buat akun massal dari Sheets/CSV, dan sinkronkan tautan Email Student ke Data PIC.
           </p>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2.5">
+        <div class="flex flex-wrap items-center gap-2">
           <button type="button" data-action="open-add-account"
-            class="px-4 py-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-sm font-extrabold transition-colors flex items-center gap-2 shadow-sm">
+            class="px-4 py-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-extrabold transition-colors flex items-center gap-2 shadow-sm">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
               <line x1="12" y1="5" x2="12" y2="19"></line>
               <line x1="5" y1="12" x2="19" y2="12"></line>
@@ -297,8 +352,29 @@ function renderAccountsView() {
             <span>Tambah Akun Baru</span>
           </button>
 
+          <button type="button" data-action="open-bulk-accounts"
+            class="px-4 py-2.5 rounded-lg bg-brand/15 hover:bg-brand/25 border border-brand/50 text-brand-soft hover:text-white text-xs sm:text-sm font-bold transition-colors flex items-center gap-2">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+              <circle cx="9" cy="7" r="4"></circle>
+              <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+              <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+            </svg>
+            <span>Bulk Create Akun</span>
+          </button>
+
+          <button id="btn-sync-pic-accounts" type="button" data-action="sync-pic-accounts"
+            class="px-3.5 py-2.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 hover:text-white text-xs sm:text-sm font-bold transition-colors flex items-center gap-2">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="23 4 23 10 17 10"></polyline>
+              <polyline points="1 20 1 14 7 14"></polyline>
+              <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+            </svg>
+            <span>Sync / Migrasi Data PIC</span>
+          </button>
+
           <button type="button" data-action="open-account-logs"
-            class="px-4 py-2.5 rounded-lg bg-surface hover:bg-elevated border border-line-strong text-sm font-semibold text-slate-200 hover:text-white transition-colors flex items-center gap-2">
+            class="px-3.5 py-2.5 rounded-lg bg-surface hover:bg-elevated border border-line-strong text-xs sm:text-sm font-semibold text-slate-200 hover:text-white transition-colors flex items-center gap-2">
             <svg class="w-4 h-4 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
               <polyline points="14 2 14 8 20 8"></polyline>
@@ -311,7 +387,7 @@ function renderAccountsView() {
       </div>
 
       <!-- Summary Counters -->
-      <div class="grid grid-cols-3 gap-3 sm:gap-4">
+      <div class="grid gap-3 sm:gap-4" style="grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));">
         <div class="bg-surface border border-line rounded-xl p-4">
           <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-slate-400">Total Akun</div>
           <div class="font-mono text-2xl sm:text-3xl font-extrabold text-white mt-1 tabular-nums">${allAccounts.length}</div>
@@ -321,22 +397,44 @@ function renderAccountsView() {
           <div class="font-mono text-2xl sm:text-3xl font-extrabold text-emerald-400 mt-1 tabular-nums">${activeCount}</div>
         </div>
         <div class="bg-surface border border-line rounded-xl p-4">
-          <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-slate-400">Deactive</div>
-          <div class="font-mono text-2xl sm:text-3xl font-extrabold text-red-400 mt-1 tabular-nums">${deactiveCount}</div>
+          <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-slate-400">Member / Admin</div>
+          <div class="font-mono text-2xl sm:text-3xl font-extrabold text-brand-soft mt-1 tabular-nums">${memberCount} <span class="text-sm text-slate-500 font-bold">/ ${adminCount}</span></div>
+        </div>
+        <div class="bg-surface border border-line rounded-xl p-4">
+          <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-slate-400">Terhubung PIC</div>
+          <div class="font-mono text-2xl sm:text-3xl font-extrabold text-emerald-300 mt-1 tabular-nums">${linkedCount}</div>
         </div>
       </div>
 
       ${legacyBannerHtml}
 
-      <!-- Read-only Search Filter -->
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div class="relative w-full sm:max-w-sm">
-          <input id="accounts-search-input" type="text" value="${escapeHtml(state.accountSearch || '')}"
-            placeholder="Cari email atau label akun..."
-            class="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-line focus:border-amber-400 focus:outline-none text-sm text-white placeholder-slate-500" />
+      <!-- Search & Role Filter -->
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div class="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1">
+          <div class="relative w-full sm:max-w-sm">
+            <input id="accounts-search-input" type="text" value="${escapeHtml(state.accountSearch || '')}"
+              placeholder="Cari email, nama/label, atau PIC..."
+              class="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-line focus:border-amber-400 focus:outline-none text-sm text-white placeholder-slate-500" />
+          </div>
+          <div class="flex items-center gap-1.5">
+            ${[
+              { key: 'all', label: `Semua (${allAccounts.length})` },
+              { key: 'Member', label: `Member (${memberCount})` },
+              { key: 'Admin', label: `Admin (${adminCount})` }
+            ].map((f) => `
+              <button type="button" data-action="accounts-role-filter" data-role="${f.key}"
+                class="px-3 py-2 rounded-lg border text-xs font-bold transition-colors ${
+                  roleFilter === f.key
+                    ? 'bg-amber-500/15 border-amber-400/60 text-amber-200'
+                    : 'bg-surface border-line text-slate-400 hover:text-white hover:border-line-strong'
+                }">
+                ${escapeHtml(f.label)}
+              </button>
+            `).join('')}
+          </div>
         </div>
         <p class="text-xs text-slate-500">
-          Akun Master terlindungi secara permanen dan tidak ditampilkan dalam daftar yang dapat diubah.
+          Akun Master terlindungi permanen.
         </p>
       </div>
 
@@ -397,7 +495,10 @@ function renderAccountDetailView() {
   }
 
   const isActive = acc.status !== 'deactive';
+  const currentRole = resolveAccountRole(acc, uid);
   const currentLabel = sanitizePublicLabel(acc.label, getDefaultLegacyLabel(uid));
+  const linkedPicId = String(acc.linkedPicId || '').trim();
+  const linkedPicObj = linkedPicId ? state.pics?.[linkedPicId] : null;
   const perms = normalizePermissions(state.managedPermissions?.[uid], uid);
   const enabledCount = ALL_PERMISSION_KEYS.filter((k) => perms[k]).length;
 
@@ -462,12 +563,17 @@ function renderAccountDetailView() {
         <div class="space-y-1.5 min-w-0">
           <div class="flex items-center gap-2.5 flex-wrap">
             <h1 class="text-xl sm:text-2xl font-extrabold text-white break-all">${escapeHtml(acc.email || '(Email tidak tersedia)')}</h1>
+            ${renderRoleBadge(currentRole)}
             ${statusBadge}
           </div>
           <div class="text-xs text-slate-400 font-mono break-all">UID: ${escapeHtml(uid)}</div>
           <div class="text-xs text-slate-400 flex flex-wrap items-center gap-x-4 gap-y-1 pt-1">
             <span>Label Publik: <strong class="text-amber-300">${escapeHtml(currentLabel)}</strong></span>
-            <span>Izin Aktif: <strong class="text-white">${enabledCount} / ${ALL_PERMISSION_KEYS.length}</strong></span>
+            <span>Tautan PIC: ${linkedPicId
+              ? `<strong class="text-emerald-300">${escapeHtml(linkedPicObj?.name || linkedPicId)}</strong> <span class="font-mono text-[10px] text-slate-500">(${escapeHtml(linkedPicId)})</span>`
+              : `<span class="text-slate-500">Belum tertaut</span>`}
+            </span>
+            ${currentRole === 'Admin' ? `<span>Izin Aktif: <strong class="text-white">${enabledCount} / ${ALL_PERMISSION_KEYS.length}</strong></span>` : ''}
             ${acc.createdAt ? `<span>Terdaftar: ${escapeHtml(formatDateTimeReadable(acc.createdAt))}</span>` : ''}
           </div>
         </div>
@@ -492,34 +598,47 @@ function renderAccountDetailView() {
         </div>
       ` : ''}
 
-      <!-- Public Identifier Label Editor (Non-sensitive replacement for email in public /rooms) -->
+      <!-- Role & Public Identifier Label Editor -->
       <div class="bg-surface border border-line rounded-2xl p-5 space-y-3">
         <div>
-          <h2 class="text-base font-extrabold text-white">Label Publik (Pengganti Email di Data Publik)</h2>
+          <h2 class="text-base font-extrabold text-white">Kategori Role &amp; Label Publik</h2>
           <p class="text-xs text-slate-400 mt-0.5">
-            Label ini dicatat pada field <span class="font-mono text-slate-300">createdBy</span> / <span class="font-mono text-slate-300">updatedBy</span> di Rundown Monitor publik agar alamat email login tidak terekspos.
+            Pilih <strong class="text-emerald-300">Member</strong> untuk akun PIC (akses terbatas: Monitor read-only, Profil &amp; Jadwal Saya, Absensi &amp; Fee Saya) atau <strong class="text-brand-soft">Admin</strong> untuk pengurus BPH. Label publik ditampilkan pada data rundown sebagai pengganti email login.
           </p>
         </div>
         <form id="form-account-label" data-uid="${escapeHtml(uid)}" class="flex flex-col sm:flex-row gap-2.5">
-          <input id="input-account-label" type="text" maxlength="40" required value="${escapeHtml(currentLabel)}"
-            placeholder="Contoh: Admin Utama, Ketua, Staff Lapangan"
+          <select id="input-account-role" class="sm:w-44 px-3.5 py-2.5 rounded-xl bg-canvas border border-line focus:border-amber-400 focus:outline-none text-sm font-semibold text-white">
+            <option value="Member" ${currentRole === 'Member' ? 'selected' : ''}>Member (PIC)</option>
+            <option value="Admin" ${currentRole === 'Admin' ? 'selected' : ''}>Admin</option>
+          </select>
+          <input id="input-account-label" type="text" maxlength="60" required value="${escapeHtml(currentLabel)}"
+            placeholder="Contoh: Nama PIC, Admin Utama, Staff Lapangan"
             class="flex-1 px-3.5 py-2.5 rounded-xl bg-canvas border border-line focus:border-amber-400 focus:outline-none text-sm text-white placeholder-slate-500" />
           <button type="submit" class="px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-sm font-extrabold transition-colors shrink-0">
-            Simpan Label
+            Simpan Perubahan
           </button>
         </form>
       </div>
 
-      <!-- Structured Permission Switches -->
-      <div class="space-y-4">
-        <div>
-          <h2 class="text-lg font-extrabold text-white">Kontrol Hak Akses per Modul</h2>
-          <p class="text-xs text-slate-400 mt-0.5">Setiap perubahan switch langsung tersimpan real-time ke Firebase Realtime Database.</p>
+      ${currentRole === 'Member' ? `
+        <div class="rounded-2xl bg-emerald-500/15 border border-emerald-500/35 p-5 space-y-1.5">
+          <div class="text-xs font-extrabold uppercase tracking-wider text-emerald-300">Portal Khusus Member (PIC)</div>
+          <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+            Akun ber-role <strong>Member</strong> secara otomatis hanya dapat mengakses <strong>Rundown Monitor (Read-Only)</strong>, <strong>Profil &amp; Jadwal Saya</strong> (hanya milik <span class="font-mono text-emerald-200">${escapeHtml(linkedPicId || 'PIC tertaut')}</span>), dan <strong>Absensi &amp; Fee Saya</strong> (Read-Only). Jika ingin memberikan akses modul Admin, ubah Role menjadi <strong>Admin</strong> terlebih dahulu.
+          </p>
         </div>
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          ${permissionGroupsHtml}
+      ` : `
+        <!-- Structured Permission Switches (Admin Role) -->
+        <div class="space-y-4">
+          <div>
+            <h2 class="text-lg font-extrabold text-white">Kontrol Hak Akses per Modul</h2>
+            <p class="text-xs text-slate-400 mt-0.5">Setiap perubahan switch langsung tersimpan real-time ke Firebase Realtime Database.</p>
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            ${permissionGroupsHtml}
+          </div>
         </div>
-      </div>
+      `}
     </div>
   `;
 
@@ -690,7 +809,7 @@ function openAddAccountModal() {
             </div>
             <div>
               <h3 class="text-base font-bold text-white">Tambah Akun Baru</h3>
-              <p class="text-[11px] text-slate-400">Akun dibuat via secondary auth instance — sesi Master tetap aman.</p>
+              <p class="text-[11px] text-slate-400">Akun dibuat via secondary auth instance — sesi Master tetap aman &amp; auto-link Email Student ke Data PIC.</p>
             </div>
           </div>
           <button type="button" data-action="close-add-account" class="text-slate-400 hover:text-white text-xl leading-none px-1">&times;</button>
@@ -702,7 +821,7 @@ function openAddAccountModal() {
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5" for="add-account-email">Email Akun Baru *</label>
-              <input id="add-account-email" type="email" required autocomplete="off" placeholder="nama@camvis.com"
+              <input id="add-account-email" type="email" required autocomplete="off" placeholder="nama@student.umn.ac.id"
                 class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-line focus:border-amber-400 focus:outline-none text-sm text-white placeholder-slate-500" />
             </div>
             <div>
@@ -712,16 +831,32 @@ function openAddAccountModal() {
             </div>
           </div>
 
-          <div>
-            <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5" for="add-account-label">Label Publik (Non-Sensitif) *</label>
-            <input id="add-account-label" type="text" required maxlength="40" placeholder="Contoh: Staff Rundown 1, Koordinator PIC"
-              class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-line focus:border-amber-400 focus:outline-none text-sm text-white placeholder-slate-500" />
-            <p class="text-[11px] text-slate-400 mt-1">Ditampilkan pada data rundown publik sebagai pengganti email login (tidak boleh berupa email).</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5" for="add-account-role">Kategori / Role Akun *</label>
+              <select id="add-account-role"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-line focus:border-amber-400 focus:outline-none text-sm font-semibold text-white">
+                <option value="Member" selected>Member (PIC)</option>
+                <option value="Admin">Admin (BPH / Staff)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5" for="add-account-label">Nama / Label Publik *</label>
+              <input id="add-account-label" type="text" required maxlength="60" placeholder="Contoh: Nama Lengkap PIC / Staff Rundown"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-line focus:border-amber-400 focus:outline-none text-sm text-white placeholder-slate-500" />
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-400 -mt-3">Jika Email cocok dengan Email Student di Data PIC, akun akan otomatis tersambung ke profil &amp; jadwal PIC tersebut.</p>
+
+          <!-- Member Role Info Box -->
+          <div id="add-account-member-note" class="rounded-xl bg-emerald-500/15 border border-emerald-500/35 p-3.5 text-xs text-emerald-200 leading-relaxed">
+            <strong>Hak Akses Member (PIC):</strong> Otomatis terbatas hanya ke <strong>Rundown Monitor (Read-Only)</strong>, <strong>Profil &amp; Jadwal Saya</strong> (hanya data sendiri), dan <strong>Absensi &amp; Fee Saya</strong> (Read-Only).
           </div>
 
-          <div class="space-y-2.5">
+          <!-- Admin Role Custom Permissions (shown when Role === 'Admin') -->
+          <div id="add-account-perms-section" class="d-none space-y-2.5">
             <div class="flex items-center justify-between gap-2 flex-wrap">
-              <div class="text-xs font-bold uppercase tracking-wider text-slate-300">Hak Akses Awal</div>
+              <div class="text-xs font-bold uppercase tracking-wider text-slate-300">Hak Akses Awal (Admin)</div>
               <div class="flex items-center gap-1.5">
                 <button type="button" data-action="add-account-preset" data-preset="standard"
                   class="px-2.5 py-1 rounded-md bg-elevated hover:bg-slate-700 border border-line text-[11px] font-semibold text-slate-200">
@@ -751,6 +886,19 @@ function openAddAccountModal() {
     </div>
   `;
 
+  const roleSelect = document.getElementById('add-account-role');
+  const memberNote = document.getElementById('add-account-member-note');
+  const permsSection = document.getElementById('add-account-perms-section');
+  if (roleSelect && memberNote && permsSection) {
+    const syncRoleUi = () => {
+      const isMember = roleSelect.value === 'Member';
+      memberNote.classList.toggle('d-none', !isMember);
+      permsSection.classList.toggle('d-none', isMember);
+    };
+    roleSelect.addEventListener('change', syncRoleUi);
+    syncRoleUi();
+  }
+
   const form = document.getElementById('form-add-account');
   if (form) {
     form.addEventListener('submit', submitAddAccountForm);
@@ -775,12 +923,14 @@ async function submitAddAccountForm(e) {
 
   const emailEl = document.getElementById('add-account-email');
   const passEl = document.getElementById('add-account-password');
+  const roleEl = document.getElementById('add-account-role');
   const labelEl = document.getElementById('add-account-label');
   const errBox = document.getElementById('add-account-error');
   const submitBtn = document.getElementById('btn-submit-add-account');
 
-  const email = (emailEl?.value || '').trim().toLowerCase();
+  const email = normalizeEmail(emailEl?.value);
   const password = passEl?.value || '';
+  const role = normalizeAccountRole(roleEl?.value, 'Member');
   const rawLabel = (labelEl?.value || '').trim();
 
   const showErr = (msg) => {
@@ -800,16 +950,21 @@ async function submitAddAccountForm(e) {
     return;
   }
   if (!rawLabel || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawLabel)) {
-    showErr('Masukkan Label Publik yang valid dan bukan alamat email.');
+    showErr('Masukkan Nama / Label Publik yang valid dan bukan alamat email.');
     return;
   }
 
-  const label = sanitizePublicLabel(rawLabel, 'Admin');
-  const initialPerms = {};
-  ALL_PERMISSION_KEYS.forEach((k) => {
-    const cb = document.querySelector(`[data-add-perm-key="${k}"]`);
-    initialPerms[k] = Boolean(cb && cb.checked);
-  });
+  const label = sanitizePublicLabel(rawLabel, role);
+  let initialPerms;
+  if (role === 'Member') {
+    initialPerms = getMemberDefaultPermissions();
+  } else {
+    initialPerms = {};
+    ALL_PERMISSION_KEYS.forEach((k) => {
+      const cb = document.querySelector(`[data-add-perm-key="${k}"]`);
+      initialPerms[k] = Boolean(cb && cb.checked);
+    });
+  }
 
   if (submitBtn) {
     submitBtn.disabled = true;
@@ -819,6 +974,15 @@ async function submitAddAccountForm(e) {
   let secondaryApp = null;
   let secondaryAuth = null;
   try {
+    // Check Email Student match in /picProfiles before creating so we can auto-link atomically
+    let matchedPicId = '';
+    let matchedPicName = '';
+    try {
+      const { emailToPicId, picsObj } = await fetchStudentEmailToPicMap();
+      matchedPicId = emailToPicId.get(email) || '';
+      matchedPicName = matchedPicId ? String(picsObj[matchedPicId]?.name || '') : '';
+    } catch (_) {}
+
     // Dedicated secondary Firebase App instance so Master's primary login session is NEVER overwritten
     secondaryApp = initializeApp(firebaseConfig, `camvis-account-creator-${Date.now()}`);
     secondaryAuth = getAuth(secondaryApp);
@@ -835,30 +999,48 @@ async function submitAddAccountForm(e) {
     } catch (_) {}
 
     const nowTs = serverNow();
+    const accountPayload = {
+      email,
+      label,
+      role,
+      status: 'active',
+      createdAt: nowTs,
+      updatedAt: nowTs,
+      createdBy: MASTER_UID,
+      updatedBy: MASTER_UID
+    };
+    if (matchedPicId) {
+      accountPayload.linkedPicId = matchedPicId;
+    }
+
     const atomicUpdates = {
-      [`userAccounts/${newUid}`]: {
-        email,
-        label,
-        status: 'active',
-        createdAt: nowTs,
-        updatedAt: nowTs,
-        createdBy: MASTER_UID,
-        updatedBy: MASTER_UID
-      },
+      [`userAccounts/${newUid}`]: accountPayload,
       [`userPermissions/${newUid}`]: initialPerms
     };
+    const emailIdxKey = encodeEmailIndexKey(email);
+    if (emailIdxKey) {
+      atomicUpdates[`accountEmailIndex/${emailIdxKey}`] = newUid;
+    }
+    if (matchedPicId) {
+      atomicUpdates[`pics/${matchedPicId}/linkedUid`] = newUid;
+    }
 
     await update(ref(db), atomicUpdates);
 
     logAccountActivity({
       action: 'account_create',
       category: 'account',
-      detail: `Master membuat akun baru ${email} (Label: ${label})`,
+      detail: `Master membuat akun ${role} baru ${email} (Label: ${label})${matchedPicId ? ` • Auto-Link PIC: ${matchedPicName || matchedPicId}` : ''}`,
       target: newUid
     });
 
     closeAddAccountModal();
-    showToast(`Akun "${email}" berhasil dibuat dan langsung aktif.`, 'success');
+    showToast(
+      matchedPicId
+        ? `Akun ${role} "${email}" dibuat & otomatis terhubung ke Data PIC "${matchedPicName || matchedPicId}".`
+        : `Akun ${role} "${email}" berhasil dibuat dan langsung aktif.`,
+      'success'
+    );
   } catch (err) {
     let msg = 'Gagal membuat akun baru.';
     if (err?.code === 'auth/email-already-in-use') {
@@ -882,6 +1064,659 @@ async function submitAddAccountForm(e) {
     if (submitBtn) {
       submitBtn.disabled = false;
       submitBtn.textContent = 'Buat Akun';
+    }
+  }
+}
+
+// ==================== 4B. MODAL: BULK CREATE AKUN (SHEETS TSV / CSV, SECONDARY APP) ====================
+let bulkPicEmailMapCache = new Map();
+let bulkPicNamesCache = {};
+
+function parseDelimitedMatrix(rawText, delimiter = '\t') {
+  const rows = [];
+  let curRow = [];
+  let curCell = '';
+  let inQuotes = false;
+  const str = String(rawText || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+
+  for (let i = 0; i < str.length; i += 1) {
+    const ch = str[i];
+    if (inQuotes) {
+      if (ch === '"' && str[i + 1] === '"') {
+        curCell += '"';
+        i += 1;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        curCell += ch;
+      }
+    } else if (ch === '"' && curCell === '') {
+      inQuotes = true;
+    } else if (ch === delimiter) {
+      curRow.push(curCell);
+      curCell = '';
+    } else if (ch === '\n') {
+      curRow.push(curCell);
+      rows.push(curRow);
+      curRow = [];
+      curCell = '';
+    } else {
+      curCell += ch;
+    }
+  }
+  if (curCell !== '' || curRow.length > 0) {
+    curRow.push(curCell);
+    rows.push(curRow);
+  }
+  return rows;
+}
+
+function parseBulkAccountsText(rawText) {
+  const trimmed = String(rawText || '').trim();
+  if (!trimmed) return [];
+
+  const firstLine = trimmed.split(/\r?\n/)[0] || '';
+  const tabCount = (firstLine.match(/\t/g) || []).length;
+  const commaCount = (firstLine.match(/,/g) || []).length;
+  const semiCount = (firstLine.match(/;/g) || []).length;
+  const delimiter = tabCount >= 2 ? '\t' : (semiCount > commaCount ? ';' : ',');
+
+  const matrix = parseDelimitedMatrix(trimmed, delimiter)
+    .filter((row) => row.some((c) => String(c ?? '').trim() !== ''));
+  if (matrix.length === 0) return [];
+
+  // Detect header row automatically
+  const firstNorm = matrix[0].map((c) => String(c ?? '').trim().toLowerCase());
+  const findCol = (preds) => firstNorm.findIndex((h) => preds.some((re) => re.test(h)));
+  const hEmail = findCol([/email/]);
+  const hPass = findCol([/pass/, /sandi/]);
+  const hName = findCol([/nama/, /name/]);
+  const hRole = findCol([/label/, /role/, /peran/, /kategori/]);
+  const hStatus = findCol([/status/]);
+
+  const hasHeader = hEmail !== -1 || (hName !== -1 && (hPass !== -1 || hRole !== -1 || hStatus !== -1));
+  const dataRows = hasHeader ? matrix.slice(1) : matrix;
+
+  let colMap;
+  if (hasHeader && hEmail !== -1) {
+    colMap = {
+      name: hName !== -1 ? hName : Math.max(0, hEmail - 1),
+      email: hEmail,
+      password: hPass !== -1 ? hPass : hEmail + 1,
+      role: hRole !== -1 ? hRole : hEmail + 2,
+      status: hStatus !== -1 ? hStatus : hEmail + 3
+    };
+  } else {
+    // Auto-detect optional leading "No" column (e.g. "1", "2", "3")
+    const firstDataRow = dataRows[0] || [];
+    const firstCell = String(firstDataRow[0] ?? '').trim();
+    const secondCell = String(firstDataRow[1] ?? '').trim();
+    const thirdCell = String(firstDataRow[2] ?? '').trim();
+    const hasLeadingNo =
+      (firstDataRow.length >= 6 && /^\d+$/.test(firstCell)) ||
+      (/^\d+$/.test(firstCell) && !secondCell.includes('@') && thirdCell.includes('@'));
+    const offset = hasLeadingNo ? 1 : 0;
+    colMap = {
+      name: offset,
+      email: offset + 1,
+      password: offset + 2,
+      role: offset + 3,
+      status: offset + 4
+    };
+  }
+
+  const existingEmails = new Set(
+    Object.values(state.managedAccounts || {})
+      .map((a) => normalizeEmail(a?.email))
+      .filter(Boolean)
+  );
+  const seenInBatch = new Set();
+  const basicEmailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+  const getCell = (row, idx) => (idx >= 0 && idx < row.length ? String(row[idx] ?? '').trim() : '');
+
+  const parsed = [];
+  dataRows.forEach((row, idx) => {
+    const rawName = getCell(row, colMap.name);
+    const email = normalizeEmail(getCell(row, colMap.email));
+    const password = getCell(row, colMap.password);
+    const rawRole = getCell(row, colMap.role);
+    const rawStatus = getCell(row, colMap.status).toLowerCase();
+
+    if (!rawName && !email && !password) return;
+
+    const role = normalizeAccountRole(rawRole, 'Member');
+    const status = rawStatus === 'deactive' || rawStatus === 'nonaktif' || rawStatus === 'inactive'
+      ? 'deactive'
+      : 'active';
+    const label = sanitizePublicLabel(rawName, role);
+
+    const errors = [];
+    if (!rawName) errors.push('Nama kosong');
+    if (!email || !basicEmailRe.test(email)) errors.push('Email tidak valid');
+    if (!password || password.length < 6) errors.push('Password < 6 karakter');
+    if (email && seenInBatch.has(email)) errors.push('Duplikat email di daftar ini');
+    if (email) seenInBatch.add(email);
+
+    const alreadyInDb = Boolean(email && existingEmails.has(email));
+    const matchedPicId = email ? (bulkPicEmailMapCache.get(email) || '') : '';
+    const matchedPicName = matchedPicId ? String(bulkPicNamesCache[matchedPicId]?.name || '') : '';
+
+    parsed.push({
+      rowNum: hasHeader ? idx + 2 : idx + 1,
+      name: rawName,
+      label,
+      email,
+      password,
+      role,
+      status,
+      errors,
+      alreadyInDb,
+      matchedPicId,
+      matchedPicName,
+      execStatus: alreadyInDb ? 'exists' : (errors.length > 0 ? 'invalid' : 'pending'),
+      execMessage: alreadyInDb ? 'Email sudah ada di database' : (errors.length > 0 ? errors.join(' • ') : '')
+    });
+  });
+
+  return parsed;
+}
+
+function closeBulkAccountsModal() {
+  if (state.bulkAccountRunning) {
+    showToast('Proses pembuatan akun sedang berjalan, tunggu hingga selesai.', 'warning');
+    return;
+  }
+  state.bulkAccountRows = [];
+  state.bulkAccountSourceName = '';
+  state.bulkAccountProgress = { done: 0, total: 0, success: 0, exists: 0, failed: 0, linked: 0 };
+  const root = document.getElementById('modal-bulk-accounts-root');
+  if (root) root.innerHTML = '';
+}
+
+async function openBulkAccountsModal() {
+  if (!isMasterUser()) return;
+  state.bulkAccountRows = [];
+  state.bulkAccountSourceName = '';
+  state.bulkAccountRunning = false;
+  state.bulkAccountProgress = { done: 0, total: 0, success: 0, exists: 0, failed: 0, linked: 0 };
+
+  // Preload Email Student -> picId map so preview immediately shows Auto-Link matches
+  try {
+    const { emailToPicId, picsObj } = await fetchStudentEmailToPicMap();
+    bulkPicEmailMapCache = emailToPicId;
+    bulkPicNamesCache = picsObj;
+  } catch (_) {
+    bulkPicEmailMapCache = new Map();
+    bulkPicNamesCache = {};
+  }
+
+  renderBulkAccountsModal();
+}
+
+function renderBulkAccountsModal() {
+  const root = document.getElementById('modal-bulk-accounts-root');
+  if (!root || !isMasterUser()) return;
+
+  const rows = state.bulkAccountRows || [];
+  const runnableRows = rows.filter((r) => r.execStatus === 'pending');
+  const invalidCount = rows.filter((r) => r.execStatus === 'invalid').length;
+  const existsCount = rows.filter((r) => r.execStatus === 'exists').length;
+  const successCount = rows.filter((r) => r.execStatus === 'success').length;
+  const failedCount = rows.filter((r) => r.execStatus === 'failed').length;
+  const prog = state.bulkAccountProgress || { done: 0, total: 0, success: 0, exists: 0, failed: 0, linked: 0 };
+  const pct = prog.total > 0 ? Math.min(100, Math.round((prog.done / prog.total) * 100)) : 0;
+
+  const statusPill = (r) => {
+    if (r.execStatus === 'success') {
+      return `<span class="inline-flex px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-bold">Berhasil</span>`;
+    }
+    if (r.execStatus === 'processing') {
+      return `<span class="inline-flex px-2 py-0.5 rounded bg-brand/20 border border-brand/40 text-brand-soft font-bold">Memproses...</span>`;
+    }
+    if (r.execStatus === 'exists') {
+      return `<span class="inline-flex px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-amber-200 font-bold">Sudah Terdaftar</span>`;
+    }
+    if (r.execStatus === 'failed' || r.execStatus === 'invalid') {
+      return `<span class="inline-flex px-2 py-0.5 rounded bg-red-500/20 border border-red-500/40 text-red-300 font-bold">${r.execStatus === 'invalid' ? 'Error' : 'Gagal'}</span>`;
+    }
+    return `<span class="inline-flex px-2 py-0.5 rounded bg-elevated border border-line text-slate-300 font-bold">Siap</span>`;
+  };
+
+  root.innerHTML = `
+    <div id="modal-bulk-accounts" class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-4">
+      <div class="bg-surface border border-line-strong rounded-2xl max-w-5xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+        <div class="px-6 py-4 border-b border-line flex items-center justify-between gap-4 shrink-0">
+          <div>
+            <h3 class="text-base font-bold text-white">Bulk Create Akun (Google Sheets / CSV)</h3>
+            <p class="text-[11px] text-slate-400 mt-0.5">
+              Format kolom: <span class="font-mono text-slate-300">[No (opsional)] | Nama Lengkap PIC | Email Student | Password Awal | Label (Member/Admin) | Status (active/deactive)</span>. Header otomatis diabaikan.
+            </p>
+          </div>
+          <button type="button" data-action="close-bulk-accounts" ${state.bulkAccountRunning ? 'disabled' : ''} class="text-slate-400 hover:text-white disabled:opacity-40 text-2xl leading-none px-1">&times;</button>
+        </div>
+
+        <div class="flex-1 overflow-y-auto p-5 sm:p-6 space-y-4">
+          ${!state.bulkAccountRunning ? `
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              <!-- Paste TSV from Google Sheets -->
+              <div class="space-y-1.5">
+                <label for="bulk-accounts-paste" class="block text-xs font-bold uppercase tracking-wider text-slate-300">
+                  1. Paste Langsung dari Google Sheets (TSV / CSV)
+                </label>
+                <textarea id="bulk-accounts-paste" rows="4"
+                  placeholder="Paste baris dari Google Sheets di sini (Ctrl+V)...&#10;Contoh:&#10;1	Budi Santoso	budi@student.umn.ac.id	Camvis2026	Member	active"
+                  class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-line-strong focus:border-brand focus:outline-none text-xs font-mono text-white placeholder-slate-500"></textarea>
+                <div class="flex items-center justify-end">
+                  <button id="btn-parse-bulk-paste" type="button" class="px-3.5 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-xs font-bold text-brand-soft transition-colors">
+                    Baca Data Paste
+                  </button>
+                </div>
+              </div>
+
+              <!-- Upload CSV File -->
+              <div class="space-y-1.5 flex flex-col">
+                <span class="block text-xs font-bold uppercase tracking-wider text-slate-300">
+                  2. Atau Upload File CSV / TSV
+                </span>
+                <div id="bulk-accounts-dropzone" tabindex="0" class="flex-1 rounded-xl border-2 border-dashed border-brand/60 hover:border-brand bg-canvas/80 p-4 flex flex-col items-center justify-center text-center cursor-pointer transition-colors">
+                  <input id="bulk-accounts-file-input" type="file" accept=".csv,.tsv,.txt" class="d-none" />
+                  <div class="text-xs font-bold text-white">Klik untuk pilih file .csv / .tsv atau tarik ke sini</div>
+                  <p class="text-[11px] text-slate-400 mt-1">
+                    ${state.bulkAccountSourceName
+                      ? `Sumber aktif: <strong class="text-brand-soft">${escapeHtml(state.bulkAccountSourceName)}</strong>`
+                      : 'Akun dibuat berurutan via secondary auth app (sesi Master tetap aman).'}
+                  </p>
+                </div>
+              </div>
+            </div>
+          ` : ''}
+
+          ${prog.total > 0 ? `
+            <div class="rounded-xl bg-canvas border border-line p-4 space-y-2">
+              <div class="flex items-center justify-between gap-2 text-xs">
+                <span class="font-bold text-white">${state.bulkAccountRunning ? 'Sedang membuat akun secara berurutan...' : 'Eksekusi Selesai'}</span>
+                <span class="font-mono font-bold text-brand-soft">${prog.done} / ${prog.total} (${pct}%)</span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-elevated overflow-hidden">
+                <div class="h-full bg-brand transition-all" style="width: ${pct}%;"></div>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 text-[11px]">
+                <span class="text-emerald-300 font-bold">Berhasil: ${prog.success}</span>
+                <span class="text-emerald-200">Auto-Link PIC: ${prog.linked}</span>
+                <span class="text-amber-300">Sudah Terdaftar: ${prog.exists}</span>
+                <span class="text-red-300">Gagal: ${prog.failed}</span>
+              </div>
+            </div>
+          ` : ''}
+
+          ${rows.length > 0 ? `
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <span class="px-2.5 py-1 rounded-lg bg-elevated border border-line text-slate-200 font-bold">Total: ${rows.length}</span>
+              <span class="px-2.5 py-1 rounded-lg bg-brand/15 border border-brand/35 text-brand-soft font-bold">Siap Dibuat: ${runnableRows.length}</span>
+              ${successCount > 0 ? `<span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 font-bold">Berhasil: ${successCount}</span>` : ''}
+              ${existsCount > 0 ? `<span class="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-400/35 text-amber-200 font-bold">Sudah Ada: ${existsCount}</span>` : ''}
+              ${(invalidCount + failedCount) > 0 ? `<span class="px-2.5 py-1 rounded-lg bg-red-500/15 border border-red-500/35 text-red-300 font-bold">Error/Gagal: ${invalidCount + failedCount}</span>` : ''}
+            </div>
+
+            <div class="rounded-xl border border-line overflow-hidden bg-canvas">
+              <div class="overflow-x-auto max-h-[38vh]">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead class="bg-elevated/80 sticky top-0 z-10 text-[11px] uppercase tracking-wider text-slate-400 border-b border-line">
+                    <tr>
+                      <th class="px-3 py-2.5">Status</th>
+                      <th class="px-3 py-2.5">Nama Lengkap PIC</th>
+                      <th class="px-3 py-2.5">Email Student</th>
+                      <th class="px-3 py-2.5">Role</th>
+                      <th class="px-3 py-2.5">Akun</th>
+                      <th class="px-3 py-2.5">Auto-Link PIC</th>
+                      <th class="px-3 py-2.5">Keterangan</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-line/70">
+                    ${rows.map((r) => `
+                      <tr class="${r.execStatus === 'failed' || r.execStatus === 'invalid' ? 'bg-red-950/25' : r.execStatus === 'success' ? 'bg-emerald-950/20' : ''}">
+                        <td class="px-3 py-2.5 whitespace-nowrap">${statusPill(r)}</td>
+                        <td class="px-3 py-2.5 font-semibold text-white">${escapeHtml(r.name || '(Kosong)')}</td>
+                        <td class="px-3 py-2.5 font-mono text-slate-200">${escapeHtml(r.email || '-')}</td>
+                        <td class="px-3 py-2.5 whitespace-nowrap">${renderRoleBadge(r.role)}</td>
+                        <td class="px-3 py-2.5 whitespace-nowrap">
+                          <span class="font-semibold ${r.status === 'active' ? 'text-emerald-300' : 'text-red-300'}">${escapeHtml(r.status)}</span>
+                        </td>
+                        <td class="px-3 py-2.5 whitespace-nowrap">
+                          ${r.matchedPicId
+                            ? `<span class="text-emerald-300 font-semibold">Cocok: ${escapeHtml(r.matchedPicName || r.matchedPicId)}</span>`
+                            : `<span class="text-slate-500">Belum cocok</span>`}
+                        </td>
+                        <td class="px-3 py-2.5 text-[11px] text-slate-400">${escapeHtml(r.execMessage || '-')}</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ` : `
+            <div class="rounded-xl bg-canvas border border-line p-8 text-center text-xs text-slate-400">
+              Paste baris dari Google Sheets atau upload file CSV untuk melihat preview sebelum akun dibuat.
+            </div>
+          `}
+        </div>
+
+        <div class="px-6 py-4 border-t border-line bg-elevated/40 flex flex-wrap items-center justify-between gap-3 shrink-0">
+          <div class="text-xs text-slate-400">
+            ${runnableRows.length > 0
+              ? `${runnableRows.length} akun valid siap dibuat berurutan (jeda 350ms/akun agar aman dari rate-limit).`
+              : (rows.length > 0 ? 'Tidak ada baris baru yang perlu dieksekusi.' : 'Belum ada data dimuat.')}
+          </div>
+          <div class="flex items-center gap-2.5">
+            <button type="button" data-action="close-bulk-accounts" ${state.bulkAccountRunning ? 'disabled' : ''} class="px-4 py-2 rounded-lg bg-elevated hover:bg-slate-700 disabled:opacity-40 text-sm font-semibold text-slate-200 transition-colors">
+              Tutup
+            </button>
+            <button id="btn-run-bulk-accounts" type="button" data-action="run-bulk-accounts" ${state.bulkAccountRunning || runnableRows.length === 0 ? 'disabled' : ''} class="px-5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 text-sm font-extrabold transition-colors">
+              ${state.bulkAccountRunning ? 'Memproses...' : `Buat ${runnableRows.length} Akun`}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  // Bind Paste & File Dropzone Listeners
+  const pasteArea = document.getElementById('bulk-accounts-paste');
+  const parseBtn = document.getElementById('btn-parse-bulk-paste');
+  const parseFromTextarea = () => {
+    const raw = pasteArea?.value || '';
+    const parsed = parseBulkAccountsText(raw);
+    if (parsed.length === 0) {
+      showToast('Tidak ada baris data akun yang terbaca dari teks tersebut.', 'warning');
+      return;
+    }
+    state.bulkAccountRows = parsed;
+    state.bulkAccountSourceName = 'Paste Google Sheets';
+    state.bulkAccountProgress = { done: 0, total: 0, success: 0, exists: 0, failed: 0, linked: 0 };
+    renderBulkAccountsModal();
+    showToast(`${parsed.length} baris berhasil dibaca ke preview.`, 'success');
+  };
+  if (parseBtn) {
+    parseBtn.addEventListener('click', parseFromTextarea);
+  }
+  if (pasteArea) {
+    pasteArea.addEventListener('paste', () => {
+      setTimeout(parseFromTextarea, 30);
+    });
+  }
+
+  const dz = document.getElementById('bulk-accounts-dropzone');
+  const fileInput = document.getElementById('bulk-accounts-file-input');
+  const handleFile = async (file) => {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = parseBulkAccountsText(text);
+      if (parsed.length === 0) {
+        showToast('Tidak ada baris data akun valid ditemukan dalam file CSV/TSV.', 'error');
+        return;
+      }
+      state.bulkAccountRows = parsed;
+      state.bulkAccountSourceName = file.name;
+      state.bulkAccountProgress = { done: 0, total: 0, success: 0, exists: 0, failed: 0, linked: 0 };
+      renderBulkAccountsModal();
+      showToast(`${parsed.length} baris berhasil dibaca dari "${file.name}".`, 'success');
+    } catch (err) {
+      showToast(`Gagal membaca file: ${err?.message || err}`, 'error');
+    }
+  };
+  if (dz && fileInput) {
+    dz.addEventListener('click', () => fileInput.click());
+    dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('bg-brand/10'); });
+    dz.addEventListener('dragleave', () => dz.classList.remove('bg-brand/10'));
+    dz.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dz.classList.remove('bg-brand/10');
+      const f = e.dataTransfer?.files?.[0];
+      if (f) handleFile(f);
+    });
+    fileInput.addEventListener('change', (e) => {
+      const f = e.target.files?.[0];
+      e.target.value = '';
+      if (f) handleFile(f);
+    });
+  }
+}
+
+async function runBulkCreateAccounts() {
+  if (!isMasterUser() || state.bulkAccountRunning) return;
+  const targets = (state.bulkAccountRows || []).filter((r) => r.execStatus === 'pending');
+  if (targets.length === 0) {
+    showToast('Tidak ada baris siap dibuat.', 'warning');
+    return;
+  }
+
+  state.bulkAccountRunning = true;
+  state.bulkAccountProgress = { done: 0, total: targets.length, success: 0, exists: 0, failed: 0, linked: 0 };
+  renderBulkAccountsModal();
+
+  // Refresh live studentEmail -> picId map right before executing
+  let emailToPicId = bulkPicEmailMapCache;
+  let picsObj = bulkPicNamesCache;
+  try {
+    const fresh = await fetchStudentEmailToPicMap();
+    emailToPicId = fresh.emailToPicId;
+    picsObj = fresh.picsObj;
+    bulkPicEmailMapCache = emailToPicId;
+    bulkPicNamesCache = picsObj;
+  } catch (_) {}
+
+  let secondaryApp = null;
+  let secondaryAuth = null;
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  try {
+    secondaryApp = initializeApp(firebaseConfig, `camvis-bulk-creator-${Date.now()}`);
+    secondaryAuth = getAuth(secondaryApp);
+    try {
+      await setPersistence(secondaryAuth, inMemoryPersistence);
+    } catch (_) {}
+
+    for (let i = 0; i < targets.length; i += 1) {
+      const row = targets[i];
+      row.execStatus = 'processing';
+      row.execMessage = 'Membuat akun Firebase Auth...';
+      renderBulkAccountsModal();
+
+      try {
+        const cred = await createUserWithEmailAndPassword(secondaryAuth, row.email, row.password);
+        const newUid = cred.user.uid;
+        try { await signOut(secondaryAuth); } catch (_) {}
+
+        const matchedPicId = emailToPicId.get(row.email) || '';
+        const matchedPicName = matchedPicId ? String(picsObj[matchedPicId]?.name || '') : '';
+        const nowTs = serverNow();
+
+        const accountPayload = {
+          email: row.email,
+          label: row.label,
+          role: row.role,
+          status: row.status,
+          createdAt: nowTs,
+          updatedAt: nowTs,
+          createdBy: MASTER_UID,
+          updatedBy: MASTER_UID
+        };
+        if (matchedPicId) {
+          accountPayload.linkedPicId = matchedPicId;
+        }
+
+        const initialPerms = row.role === 'Member'
+          ? getMemberDefaultPermissions()
+          : getDefaultPermissionsForNewAccount();
+
+        const atomicUpdates = {
+          [`userAccounts/${newUid}`]: accountPayload,
+          [`userPermissions/${newUid}`]: initialPerms
+        };
+        const emailIdxKey = encodeEmailIndexKey(row.email);
+        if (emailIdxKey) {
+          atomicUpdates[`accountEmailIndex/${emailIdxKey}`] = newUid;
+        }
+        if (matchedPicId) {
+          atomicUpdates[`pics/${matchedPicId}/linkedUid`] = newUid;
+        }
+
+        await update(ref(db), atomicUpdates);
+
+        row.matchedPicId = matchedPicId;
+        row.matchedPicName = matchedPicName;
+        row.execStatus = 'success';
+        row.execMessage = matchedPicId
+          ? `Aktif & auto-link ke PIC "${matchedPicName || matchedPicId}"`
+          : 'Berhasil dibuat (belum ada kecocokan Email Student di Data PIC)';
+        state.bulkAccountProgress.success += 1;
+        if (matchedPicId) state.bulkAccountProgress.linked += 1;
+      } catch (err) {
+        if (err?.code === 'auth/email-already-in-use') {
+          row.execStatus = 'exists';
+          row.execMessage = 'Email sudah terdaftar di Firebase Auth';
+          state.bulkAccountProgress.exists += 1;
+        } else if (err?.code === 'auth/too-many-requests') {
+          row.execStatus = 'failed';
+          row.execMessage = 'Rate-limit Firebase tercapai — jeda lebih lama lalu ulangi sisa baris';
+          state.bulkAccountProgress.failed += 1;
+          await sleep(1500);
+        } else {
+          row.execStatus = 'failed';
+          row.execMessage = err?.message || err?.code || 'Gagal membuat akun';
+          state.bulkAccountProgress.failed += 1;
+        }
+      }
+
+      state.bulkAccountProgress.done += 1;
+      renderBulkAccountsModal();
+
+      // Sequential delay between accounts to respect Firebase Auth rate limits
+      if (i < targets.length - 1) {
+        await sleep(350);
+      }
+    }
+
+    const p = state.bulkAccountProgress;
+    logAccountActivity({
+      action: 'account_bulk_create',
+      category: 'account',
+      detail: `Master Bulk Create Akun: ${p.success} berhasil (${p.linked} auto-link PIC), ${p.exists} sudah terdaftar, ${p.failed} gagal`,
+      target: state.bulkAccountSourceName || 'bulk_accounts'
+    });
+    showToast(`Bulk Create selesai: ${p.success} berhasil (${p.linked} terhubung PIC), ${p.exists} sudah ada, ${p.failed} gagal.`, p.failed > 0 ? 'warning' : 'success');
+  } finally {
+    if (secondaryApp) {
+      try { await deleteApp(secondaryApp); } catch (_) {}
+    }
+    state.bulkAccountRunning = false;
+    renderBulkAccountsModal();
+  }
+}
+
+// ==================== 4C. 1-CLICK SYNC / MIGRASI DATA PIC (BY EMAIL STUDENT) ====================
+async function syncPicAccountsByStudentEmail() {
+  if (!isMasterUser()) return;
+  const syncBtn = document.getElementById('btn-sync-pic-accounts');
+  if (syncBtn) {
+    syncBtn.disabled = true;
+    syncBtn.textContent = 'Menyinkronkan...';
+  }
+
+  try {
+    const [accSnap, picsSnap, profilesSnap] = await Promise.all([
+      get(ref(db, 'userAccounts')),
+      get(ref(db, 'pics')),
+      get(ref(db, 'picProfiles'))
+    ]);
+
+    const accountsObj = accSnap.val() || {};
+    const picsObj = picsSnap.val() || {};
+    const profilesObj = profilesSnap.val() || {};
+
+    // Build normalized studentEmail -> picId map
+    const studentEmailToPicId = new Map();
+    Object.entries(profilesObj).forEach(([picId, prof]) => {
+      if (!picsObj[picId] || !prof) return;
+      const norm = normalizeEmail(prof.studentEmail);
+      if (norm && !studentEmailToPicId.has(norm)) {
+        studentEmailToPicId.set(norm, picId);
+      }
+    });
+
+    const updates = {};
+    const nowTs = serverNow();
+    let newlyLinked = 0;
+    let alreadyLinked = 0;
+    let unmatchedMembers = 0;
+    const activeLinkedPicIds = new Set();
+
+    Object.entries(accountsObj).forEach(([uid, acc]) => {
+      if (!uid || uid === MASTER_UID || !acc || typeof acc !== 'object') return;
+      const normEmail = normalizeEmail(acc.email);
+      const emailIdxKey = encodeEmailIndexKey(normEmail);
+      if (emailIdxKey) {
+        updates[`accountEmailIndex/${emailIdxKey}`] = uid;
+      }
+
+      const matchedPicId = normEmail ? (studentEmailToPicId.get(normEmail) || '') : '';
+      const currentLinkedPicId = String(acc.linkedPicId || '').trim();
+
+      if (matchedPicId) {
+        activeLinkedPicIds.add(matchedPicId);
+        const currentPicLinkedUid = String(picsObj[matchedPicId]?.linkedUid || '').trim();
+        if (currentLinkedPicId === matchedPicId && currentPicLinkedUid === uid) {
+          alreadyLinked += 1;
+        } else {
+          newlyLinked += 1;
+        }
+        updates[`userAccounts/${uid}/linkedPicId`] = matchedPicId;
+        updates[`userAccounts/${uid}/updatedAt`] = nowTs;
+        updates[`userAccounts/${uid}/updatedBy`] = MASTER_UID;
+        updates[`pics/${matchedPicId}/linkedUid`] = uid;
+      } else {
+        // Clear stale link only if the previously linked PIC no longer exists
+        if (currentLinkedPicId && !picsObj[currentLinkedPicId]) {
+          updates[`userAccounts/${uid}/linkedPicId`] = null;
+        }
+        if (resolveAccountRole(acc, uid) === 'Member') {
+          unmatchedMembers += 1;
+        }
+      }
+    });
+
+    // Clear stale linkedUid on pics whose account no longer exists
+    Object.entries(picsObj).forEach(([picId, pic]) => {
+      if (!pic || !pic.linkedUid) return;
+      if (!accountsObj[pic.linkedUid] && !activeLinkedPicIds.has(picId)) {
+        updates[`pics/${picId}/linkedUid`] = null;
+      }
+    });
+
+    if (Object.keys(updates).length > 0) {
+      await update(ref(db), updates);
+    }
+
+    const totalLinked = newlyLinked + alreadyLinked;
+    logAccountActivity({
+      action: 'account_pic_sync',
+      category: 'account',
+      detail: `Master Sync/Migrasi Data PIC: ${totalLinked} tertaut (${newlyLinked} baru, ${alreadyLinked} sudah cocok), ${unmatchedMembers} Member belum cocok Email Student`,
+      target: 'pic_account_sync'
+    });
+
+    showToast(
+      `Sync selesai: ${totalLinked} akun terhubung ke Data PIC (${newlyLinked} baru ditautkan, ${alreadyLinked} sudah cocok${unmatchedMembers > 0 ? `, ${unmatchedMembers} Member belum cocok Email Student` : ''}).`,
+      'success'
+    );
+  } catch (err) {
+    handleWriteError(err, 'Gagal menjalankan Sync / Migrasi Data PIC.');
+  } finally {
+    if (syncBtn) {
+      syncBtn.disabled = false;
+      syncBtn.textContent = 'Sync / Migrasi Data PIC';
     }
   }
 }
@@ -929,30 +1764,38 @@ async function saveAccountLabel(uid) {
   if (!acc) return;
 
   const input = document.getElementById('input-account-label');
+  const roleInput = document.getElementById('input-account-role');
   const raw = (input?.value || '').trim();
   if (!raw || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw)) {
     showToast('Label publik wajib diisi dan tidak boleh berupa alamat email.', 'warning');
     return;
   }
 
-  const cleanLabel = sanitizePublicLabel(raw, 'Admin');
+  const nextRole = normalizeAccountRole(roleInput?.value, resolveAccountRole(acc, uid));
+  const cleanLabel = sanitizePublicLabel(raw, nextRole);
+  const updates = {
+    [`userAccounts/${uid}/label`]: cleanLabel,
+    [`userAccounts/${uid}/role`]: nextRole,
+    [`userAccounts/${uid}/updatedAt`]: serverNow(),
+    [`userAccounts/${uid}/updatedBy`]: MASTER_UID
+  };
+  if (nextRole === 'Member') {
+    updates[`userPermissions/${uid}`] = getMemberDefaultPermissions();
+  }
+
   try {
-    await update(ref(db), {
-      [`userAccounts/${uid}/label`]: cleanLabel,
-      [`userAccounts/${uid}/updatedAt`]: serverNow(),
-      [`userAccounts/${uid}/updatedBy`]: MASTER_UID
-    });
+    await update(ref(db), updates);
 
     logAccountActivity({
       action: 'account_label',
       category: 'account',
-      detail: `Master mengubah label publik ${acc.email || uid} menjadi "${cleanLabel}"`,
+      detail: `Master memperbarui ${acc.email || uid} -> Role: ${nextRole}, Label: "${cleanLabel}"`,
       target: uid
     });
 
-    showToast(`Label publik diperbarui menjadi "${cleanLabel}".`, 'success');
+    showToast(`Akun diperbarui: Role ${nextRole}, Label "${cleanLabel}".`, 'success');
   } catch (err) {
-    handleWriteError(err, 'Gagal menyimpan label publik.');
+    handleWriteError(err, 'Gagal menyimpan perubahan akun.');
   }
 }
 
@@ -1013,12 +1856,17 @@ async function syncLegacyAccountsToDb() {
     updates[`userAccounts/${item.uid}`] = {
       email: item.email,
       label: item.defaultLabel,
+      role: 'Admin',
       status: 'active',
       createdAt: nowTs,
       updatedAt: nowTs,
       createdBy: MASTER_UID,
       updatedBy: MASTER_UID
     };
+    const emailIdxKey = encodeEmailIndexKey(item.email);
+    if (emailIdxKey) {
+      updates[`accountEmailIndex/${emailIdxKey}`] = item.uid;
+    }
     if (!state.managedPermissions?.[item.uid]) {
       updates[`userPermissions/${item.uid}`] = getLegacyFallbackPermissions(item.uid);
     }
@@ -1041,15 +1889,20 @@ async function syncLegacyAccountsToDb() {
 export {
   applyAddAccountPreset,
   closeAddAccountModal,
+  closeBulkAccountsModal,
   confirmToggleAccountStatus,
   ensureMasterAccountLogsSubscribed,
   ensureMasterAccountsSubscribed,
   openAddAccountModal,
+  openBulkAccountsModal,
   renderAccountDetailView,
   renderAccountLogsView,
   renderAccountsView,
+  renderBulkAccountsModal,
+  runBulkCreateAccounts,
   saveAccountLabel,
   syncLegacyAccountsToDb,
+  syncPicAccountsByStudentEmail,
   toggleAccountPermissionSwitch,
   unmountAccountsView,
   unsubscribeMasterAccountLogs,

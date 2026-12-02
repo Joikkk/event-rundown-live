@@ -160,6 +160,50 @@ function getDefaultPermissionsForNewAccount() {
   return perms;
 }
 
+function getMemberDefaultPermissions() {
+  const perms = {};
+  ALL_PERMISSION_KEYS.forEach((k) => {
+    perms[k] = k === 'roomsRead';
+  });
+  return perms;
+}
+
+function normalizeEmail(raw) {
+  return String(raw || '').trim().toLowerCase();
+}
+
+// RTDB-safe deterministic key for /accountEmailIndex/{emailKey} (no ".", "$", "#", "[", "]", "/")
+function encodeEmailIndexKey(rawEmail) {
+  const normalized = normalizeEmail(rawEmail);
+  if (!normalized || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) return '';
+  try {
+    const bytes = new TextEncoder().encode(normalized);
+    let bin = '';
+    bytes.forEach((b) => { bin += String.fromCharCode(b); });
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  } catch (_) {
+    return normalized.replace(/[^a-z0-9_-]/g, '_');
+  }
+}
+
+function normalizeAccountRole(rawRole, fallbackLabel = '') {
+  const r = String(rawRole || '').trim().toLowerCase();
+  if (r === 'member' || r === 'pic' || r === 'pic / member') return 'Member';
+  if (r === 'admin' || r === 'bph' || r === 'staff') return 'Admin';
+  const lbl = String(fallbackLabel || '').trim().toLowerCase();
+  if (lbl === 'member' || lbl === 'pic') return 'Member';
+  return 'Admin';
+}
+
+function resolveAccountRole(accObj, uid = '') {
+  if (uid === MASTER_UID) return 'Master';
+  if (accObj && typeof accObj === 'object') {
+    if (accObj.role) return normalizeAccountRole(accObj.role, accObj.label);
+    if (String(accObj.label || '').trim().toLowerCase() === 'member') return 'Member';
+  }
+  return 'Admin';
+}
+
 function getLegacyFallbackPermissions(uid) {
   if (uid === MASTER_UID) return getFullPermissions();
   const isPrimary = uid === PRIMARY_LEGACY_ADMIN_UID;
@@ -189,6 +233,10 @@ function isMasterUser() {
   return Boolean(state.isMaster && state.user && state.user.uid === MASTER_UID);
 }
 
+function isMemberUser() {
+  return Boolean(state.isMember && !state.isMaster && !state.isAdmin && state.user && state.accountStatus === 'active');
+}
+
 function hasPermission(permKey) {
   if (!state.isAdmin || !state.user) return false;
   if (isMasterUser()) return true;
@@ -202,7 +250,7 @@ function hasAnyPermission(keys = []) {
 
 // Sanitize a public display label so an email address is NEVER leaked into public /rooms
 function sanitizePublicLabel(raw, fallback = 'Admin') {
-  const cleaned = String(raw || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+  const cleaned = String(raw || '').trim().replace(/\s+/g, ' ').slice(0, 60);
   if (!cleaned) return fallback;
   // Block raw email format as a safety net so login identifier never leaks publicly
   if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) {
@@ -221,9 +269,9 @@ function getActorLabel() {
   if (!state.user) return 'Admin';
   if (state.user.uid === MASTER_UID) return 'Master';
   if (state.accountLabel) {
-    return sanitizePublicLabel(state.accountLabel, getDefaultLegacyLabel(state.user.uid));
+    return sanitizePublicLabel(state.accountLabel, state.isMember ? 'Member' : getDefaultLegacyLabel(state.user.uid));
   }
-  return getDefaultLegacyLabel(state.user.uid);
+  return state.isMember ? 'Member' : getDefaultLegacyLabel(state.user.uid);
 }
 
 function getPermissionLabel(permKey) {
@@ -272,9 +320,15 @@ export {
   ALL_PERMISSION_KEYS,
   getFullPermissions,
   getDefaultPermissionsForNewAccount,
+  getMemberDefaultPermissions,
+  normalizeEmail,
+  encodeEmailIndexKey,
+  normalizeAccountRole,
+  resolveAccountRole,
   getLegacyFallbackPermissions,
   normalizePermissions,
   isMasterUser,
+  isMemberUser,
   hasPermission,
   hasAnyPermission,
   sanitizePublicLabel,

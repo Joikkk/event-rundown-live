@@ -82,6 +82,24 @@
             </svg>
             <span>Data PIC</span>
           </button>
+
+          <!-- Member-Only Navigation Tabs -->
+          <button id="nav-member-profile" type="button" class="member-only d-none nav-tab px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors flex items-center gap-2 whitespace-nowrap">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+              <circle cx="12" cy="7" r="4"></circle>
+            </svg>
+            <span>Profil &amp; Jadwal Saya</span>
+          </button>
+
+          <button id="nav-member-attendance" type="button" class="member-only d-none nav-tab px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors flex items-center gap-2 whitespace-nowrap">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
+              <rect x="9" y="3" width="6" height="4" rx="1"></rect>
+              <polyline points="9 14 11 16 15 12"></polyline>
+            </svg>
+            <span>Absensi &amp; Fee Saya</span>
+          </button>
         </nav>
       </div>
 
@@ -117,13 +135,13 @@
 
         <!-- Auth Controls -->
         <div id="auth-controls" class="flex items-center gap-1.5 sm:gap-2">
-          <!-- Public state: Admin Login Button -->
+          <!-- Public state: Login Button -->
           <button id="btn-open-login" type="button" class="px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-xs sm:text-sm font-semibold text-white transition-colors flex items-center gap-1.5 sm:gap-2 whitespace-nowrap">
             <svg class="w-3.5 h-3.5 sm:w-4 sm:h-4 text-brand shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
               <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
             </svg>
-            <span>Admin<span class="hidden sm:inline"> Login</span></span>
+            <span>Login</span>
           </button>
 
           <!-- Logged-in Admin state -->
@@ -385,6 +403,9 @@
     <!-- ==================== VIEW 7: ACCOUNT MANAGEMENT (MASTER ONLY, DYNAMIC MOUNT) ==================== -->
     <section id="view-accounts" class="d-none space-y-6"></section>
 
+    <!-- ==================== VIEW 8: MEMBER PORTAL (MEMBER/PIC ONLY, DYNAMIC MOUNT) ==================== -->
+    <section id="view-member-portal" class="d-none space-y-6"></section>
+
   </main>
 
   <!-- ==================== FOOTER (DESKTOP ONLY) ==================== -->
@@ -392,12 +413,12 @@
     Camvis UMN &copy; 2026
   </footer>
 
-  <!-- ==================== MOBILE BOTTOM NAVIGATION ROOT (ADMIN + MOBILE/APK ONLY, DYNAMIC MOUNT) ==================== -->
+  <!-- ==================== MOBILE BOTTOM NAVIGATION ROOT (ADMIN/MEMBER + MOBILE/APK ONLY, DYNAMIC MOUNT) ==================== -->
   <div id="mobile-bottom-nav-root"></div>
 
   <!-- ==================== MODALS ==================== -->
 
-  <!-- Modal 1: Admin Login -->
+  <!-- Modal 1: Login Akun (Admin & Member) -->
   <div id="modal-login" class="d-none fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
     <div class="bg-surface border border-line-strong rounded-2xl max-w-md w-full shadow-2xl overflow-hidden">
       <div class="px-6 py-4 border-b border-line flex items-center justify-between">
@@ -408,21 +429,21 @@
               <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
             </svg>
           </div>
-          <h3 class="text-base font-bold text-white">Login Admin</h3>
+          <h3 class="text-base font-bold text-white">Login Akun Camvis</h3>
         </div>
         <button type="button" data-close-modal="modal-login" class="text-slate-400 hover:text-white text-xl leading-none px-1">&times;</button>
       </div>
 
       <form id="form-login" autocomplete="off" class="p-6 space-y-4">
         <p class="text-xs text-slate-400 leading-relaxed">
-          Admin hanya khusus untuk <strong class="text-slate-200">BPH Campus Visit</strong>. Silahkan hubungi Supervisor untuk mendapatkan akun
+          Masuk menggunakan akun <strong class="text-slate-200">Member (PIC)</strong> atau <strong class="text-slate-200">Admin / BPH Campus Visit</strong>. Hubungi Supervisor jika belum memiliki akun.
         </p>
 
         <div id="login-error" class="d-none p-3 rounded-lg bg-red-950/80 border border-red-700 text-xs font-medium text-red-200"></div>
 
         <div>
-          <label for="login-email" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">Email Admin</label>
-          <input id="login-email" name="camvis_admin_email" type="email" required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" readonly placeholder="admin@event.com" class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line-strong focus:border-brand focus:outline-none text-sm text-white placeholder-slate-500" />
+          <label for="login-email" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">Email Akun</label>
+          <input id="login-email" name="camvis_admin_email" type="email" required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" readonly placeholder="nama@student.umn.ac.id" class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line-strong focus:border-brand focus:outline-none text-sm text-white placeholder-slate-500" />
         </div>
 
         <div>
@@ -435,7 +456,7 @@
             Batal
           </button>
           <button id="btn-submit-login" type="submit" class="px-5 py-2.5 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-sm font-bold transition-colors flex items-center gap-2">
-            <span>Masuk Admin</span>
+            <span>Masuk</span>
           </button>
         </div>
       </form>
@@ -873,6 +894,9 @@
 
   <!-- Modal 5F: Add Account (Master Only, Dynamic Mount) -->
   <div id="modal-add-account-root"></div>
+
+  <!-- Modal 5G: Bulk Create Accounts (Master Only, Dynamic Mount) -->
+  <div id="modal-bulk-accounts-root"></div>
 
   <!-- Modal 6: Confirm Action -->
   <div id="modal-confirm" class="d-none fixed inset-0 z-[70] modal-backdrop flex items-center justify-center p-4">

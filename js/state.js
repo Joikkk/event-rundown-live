@@ -6,8 +6,11 @@ const state = {
   user: null,
   isAdmin: false,
   isMaster: false,
+  isMember: false,
+  accountRole: 'guest', // 'guest' | 'master' | 'admin' | 'member'
   accountStatus: 'guest', // 'guest' | 'active' | 'deactive'
   accountLabel: '', // non-sensitive public display label (used in /rooms createdBy/updatedBy)
+  linkedPicId: null, // linked /pics/{picId} for Member (PIC) accounts
   permissions: {}, // dynamic permission booleans from /userPermissions/{uid}
   accountSelfUnsub: null,
   permissionsSelfUnsub: null,
@@ -17,7 +20,7 @@ const state = {
   connected: false,
   serverTimeOffsetMs: 0,
   serverTimeOffsetReady: false,
-  view: 'monitor', // 'workspace' | 'monitor' | 'room' | 'history' | 'jadwal' | 'pic-data' | 'pic-detail' | 'accounts' | 'account-detail' | 'account-logs'
+  view: 'monitor', // 'workspace' | 'monitor' | 'room' | 'history' | 'jadwal' | 'pic-data' | 'pic-detail' | 'accounts' | 'account-detail' | 'account-logs' | 'my-profile' | 'my-attendance'
   selectedRoomId: null,
   selectedPicId: null,
   selectedAccountUid: null,
@@ -32,7 +35,7 @@ const state = {
   historySubscribed: false,
   hasSeparateHistoryAccess: false,
   // Modular PIC Nodes (Admin Only, separated to avoid cross-module bloat)
-  pics: {}, // /pics/<picId> -> { name, major, active, createdAt, updatedAt }
+  pics: {}, // /pics/<picId> -> { name, major, active, linkedUid, createdAt, updatedAt }
   picSchedules: {}, // /picSchedules/<picId> -> { senin: [...], selasa: [...], ... }
   picProfilesCache: {}, // /picProfiles/<picId> -> loaded on-demand ONLY on Daftar/Detail/Edit PIC (never on #jadwal)
   picProfilesAllLoaded: false,
@@ -40,6 +43,15 @@ const state = {
   picsUnsub: null,
   picSchedulesUnsub: null,
   picAccessError: false,
+  // Member Portal Self-Only PIC Data (subscribed ONLY to own linkedPicId)
+  memberPic: null,
+  memberProfile: null,
+  memberSchedule: null,
+  memberAttendance: {},
+  memberPicLoading: false,
+  memberPicUnsubs: [],
+  memberProfileEditMode: false,
+  memberProfileDraft: null,
   // Master-Only Account Management State (lazy subscribed ONLY when Master opens Account Management)
   managedAccounts: {}, // /userAccounts/<uid>
   managedPermissions: {}, // /userPermissions/<uid>
@@ -47,6 +59,11 @@ const state = {
   managedPermissionsUnsub: null,
   managedAccountsLoaded: false,
   accountSearch: '',
+  accountRoleFilter: 'all', // 'all' | 'Member' | 'Admin'
+  bulkAccountRows: [],
+  bulkAccountSourceName: '',
+  bulkAccountRunning: false,
+  bulkAccountProgress: { done: 0, total: 0, success: 0, exists: 0, failed: 0, linked: 0 },
   accountLogs: [], // latest 100 entries from /accountLogs (lazy subscribed ONLY on #account-logs)
   accountLogsUnsub: null,
   accountLogsLoading: false,

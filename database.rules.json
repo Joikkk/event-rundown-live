@@ -87,8 +87,9 @@
     "pics": {
       ".read": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('picsRead').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))",
       ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('picsWrite').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))",
-      ".indexOn": ["name", "major", "createdAt"],
+      ".indexOn": ["name", "major", "createdAt", "linkedUid"],
       "$picId": {
+        ".read": "auth != null && data.child('linkedUid').val() === auth.uid && root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive'",
         ".validate": "newData.hasChildren(['name'])",
         "name": {
           ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 100"
@@ -98,17 +99,26 @@
         },
         "active": {
           ".validate": "newData.isBoolean()"
+        },
+        "linkedUid": {
+          ".validate": "newData.isString() && newData.val().length <= 128"
         }
       }
     },
     "picSchedules": {
       ".read": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('picSchedulesRead').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))",
-      ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('picSchedulesWrite').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))"
+      ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('picSchedulesWrite').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))",
+      "$picId": {
+        ".read": "auth != null && root.child('pics').child($picId).child('linkedUid').val() === auth.uid && root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive'",
+        ".write": "auth != null && root.child('pics').child($picId).child('linkedUid').val() === auth.uid && root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive'"
+      }
     },
     "picProfiles": {
       ".read": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('picProfilesRead').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))",
       ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('picProfilesWrite').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))",
       "$picId": {
+        ".read": "auth != null && root.child('pics').child($picId).child('linkedUid').val() === auth.uid && root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive'",
+        ".write": "auth != null && root.child('pics').child($picId).child('linkedUid').val() === auth.uid && root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive'",
         "major": {
           ".validate": "newData.isString() && newData.val().matches(/^(|IF|SI|TF|TE|TK|AI|SC|JR|MAN|AKUN|DKV|FILM|ARSI|HTL)$/)"
         },
@@ -138,7 +148,34 @@
     },
     "picAttendance": {
       ".read": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('picAttendanceRead').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))",
-      ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('picAttendanceWrite').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))"
+      ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('picAttendanceWrite').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))",
+      "$picId": {
+        ".read": "auth != null && root.child('pics').child($picId).child('linkedUid').val() === auth.uid && root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive'",
+        "$recordId": {
+          ".validate": "newData.hasChildren(['eventName', 'date', 'status', 'fee', 'paymentStatus'])",
+          "eventName": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 160"
+          },
+          "date": {
+            ".validate": "newData.isString() && (newData.val() === '' || newData.val().matches(/^\\d{4}-\\d{2}-\\d{2}$/))"
+          },
+          "status": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
+          },
+          "fee": {
+            ".validate": "newData.isNumber() && newData.val() >= 0"
+          },
+          "paymentStatus": {
+            ".validate": "newData.isString() && (newData.val() === 'unpaid' || newData.val() === 'paid')"
+          },
+          "paidAt": {
+            ".validate": "newData.isNumber() && newData.val() >= 0"
+          },
+          "updatedBy": {
+            ".validate": "newData.isString() && newData.val().length <= 128"
+          }
+        }
+      }
     },
     "userAccounts": {
       ".read": "auth != null && auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63'",
@@ -150,7 +187,14 @@
           ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 160"
         },
         "label": {
-          ".validate": "newData.isString() && newData.val().length <= 40"
+          ".validate": "newData.isString() && newData.val().length <= 60"
+        },
+        "role": {
+          ".validate": "newData.isString() && (newData.val() === 'Member' || newData.val() === 'Admin')"
+        },
+        "linkedPicId": {
+          ".write": "auth != null && $uid !== 'olj9CQX47IePTMfp2AQFzAbo3v63' && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('picsWrite').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))",
+          ".validate": "newData.isString() && newData.val().length <= 128"
         },
         "status": {
           ".validate": "newData.isString() && (newData.val() === 'active' || newData.val() === 'deactive')"
@@ -161,6 +205,13 @@
         "updatedAt": {
           ".validate": "newData.isNumber()"
         }
+      }
+    },
+    "accountEmailIndex": {
+      ".read": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('picsWrite').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))",
+      ".write": "auth != null && auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63'",
+      "$emailKey": {
+        ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 128"
       }
     },
     "userPermissions": {
