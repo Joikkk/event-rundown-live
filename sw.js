@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rundown-live-shell-v49';
+const CACHE_NAME = 'rundown-live-shell-v50';
 const APP_SHELL = [
   './',
   './index.html',
@@ -23,7 +23,7 @@ const APP_SHELL = [
   './icon-512.png',
   './icon-192-maskable.png',
   './icon-512-maskable.png',
-  './umn-twin-towers.webp?v=4'
+  './umn-twin-towers.webp?v=5'
 ];
 
 const NETWORK_TIMEOUT_MS = 5000;
