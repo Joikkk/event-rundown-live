@@ -1938,16 +1938,16 @@ function renderPicFeeTabHtml(canWrite) {
 
   return `
     <!-- Summary Strip -->
+    <div class="bg-surface border border-line rounded-2xl p-4">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-orange-300">Menunggu Transfer Event (Pending)</div>
+        <div class="font-mono text-2xl font-extrabold text-orange-300 mt-1 tabular-nums">${escapeHtml(formatRupiah(totalPendingAll))}</div>
+        <div class="text-[11px] text-slate-400 mt-1">Menunggu transfer dari SPV</div>
+      </div>
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
       <div class="bg-surface border border-line rounded-2xl p-4">
         <div class="text-[11px] font-semibold uppercase tracking-wider text-yellow-300">Total Belum Ditransfer (Waiting)</div>
         <div class="font-mono text-2xl font-extrabold text-yellow-300 mt-1 tabular-nums">${escapeHtml(formatRupiah(totalWaitingAll))}</div>
-        <div class="text-[11px] text-slate-400 mt-1">Siap dibayarkan ke PIC/Koor (${allList.filter((x) => x.waitingFee > 0).length} orang)</div>
-      </div>
-      <div class="bg-surface border border-line rounded-2xl p-4">
-        <div class="text-[11px] font-semibold uppercase tracking-wider text-orange-300">Menunggu Transfer Event (Pending)</div>
-        <div class="font-mono text-2xl font-extrabold text-orange-300 mt-1 tabular-nums">${escapeHtml(formatRupiah(totalPendingAll))}</div>
-        <div class="text-[11px] text-slate-400 mt-1">Sudah Approved, event ke Koor masih Pending</div>
+        <div class="text-[11px] text-slate-400 mt-1">Uang yang sudah di transfer oleh SPV (${allList.filter((x) => x.waitingFee > 0).length} orang)</div>
       </div>
       <div class="bg-surface border border-line rounded-2xl p-4">
         <div class="text-[11px] font-semibold uppercase tracking-wider text-emerald-300">Total Sudah Ditransfer (Paid)</div>
@@ -1964,7 +1964,7 @@ function renderPicFeeTabHtml(canWrite) {
       <div class="flex items-center gap-1.5 flex-wrap">
         ${[
           { key: 'all', label: `Semua (${allList.length})` },
-          { key: 'waiting', label: `Ada Waiting (${allList.filter((x) => x.waitingFee > 0).length})` },
+          { key: 'waiting', label: `Waiting (${allList.filter((x) => x.waitingFee > 0).length})` },
           { key: 'koor', label: `Koor (${allList.filter((x) => x.role === 'Koor').length})` },
           { key: 'pic', label: `PIC (${allList.filter((x) => x.role === 'PIC').length})` }
         ].map((f) => `
