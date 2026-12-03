@@ -312,6 +312,173 @@ function renderWorkspaceView(shouldRender) {
 }
 
 // ---------- 7.0B. MOBILE BOTTOM NAVIGATION BAR (ADMIN / BPH / CA-BPH + MOBILE/APK ONLY, DYNAMIC DOM) ----------
+let mobileMenuSheetCloseTimer = null;
+
+function closeMobileMenuSheet() {
+  const sheetRoot = document.getElementById('mobile-menu-sheet-root');
+  if (!sheetRoot || !sheetRoot.firstElementChild) return;
+  const rootEl = sheetRoot.querySelector('.camvis-sheet-root');
+  const panelEl = sheetRoot.querySelector('.camvis-sheet-panel');
+  if (panelEl) {
+    panelEl.classList.remove('is-dragging');
+    panelEl.style.transform = '';
+  }
+  if (rootEl) rootEl.classList.remove('is-open');
+  clearTimeout(mobileMenuSheetCloseTimer);
+  mobileMenuSheetCloseTimer = setTimeout(() => {
+    const latest = document.getElementById('mobile-menu-sheet-root');
+    if (latest) latest.innerHTML = '';
+  }, 240);
+}
+
+function openMobileMenuSheet() {
+  if (!(state.isAdmin && isMobileOrStandalone() && (isCaBphUser() || isBphUser()))) return;
+  const sheetRoot = document.getElementById('mobile-menu-sheet-root');
+  if (!sheetRoot) return;
+  clearTimeout(mobileMenuSheetCloseTimer);
+
+  const isMyProfileActive = state.view === 'my-profile';
+  const isMyAttendanceActive = state.view === 'my-attendance';
+  const isPicDataActive = state.view === 'pic-data' || state.view === 'pic-detail';
+
+  const menuItems = [
+    {
+      route: 'my-profile',
+      label: 'Profil Saya',
+      active: isMyProfileActive,
+      // user-round
+      icon: `<svg class="w-5 h-5 text-brand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="8" r="5"></circle>
+        <path d="M20 21a8 8 0 0 0-16 0"></path>
+      </svg>`
+    },
+    {
+      route: 'my-attendance',
+      label: 'Absensi',
+      active: isMyAttendanceActive,
+      // calendar-check
+      icon: `<svg class="w-5 h-5 text-brand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M8 2v4"></path>
+        <path d="M16 2v4"></path>
+        <rect width="18" height="18" x="3" y="4" rx="2"></rect>
+        <path d="M3 10h18"></path>
+        <path d="m9 16 2 2 4-4"></path>
+      </svg>`
+    }
+  ];
+
+  if (hasPermission('picsRead')) {
+    menuItems.push({
+      route: 'pic-data',
+      label: 'Data PIC',
+      active: isPicDataActive,
+      // users-round
+      icon: `<svg class="w-5 h-5 text-brand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M18 21a8 8 0 0 0-16 0"></path>
+        <circle cx="10" cy="8" r="5"></circle>
+        <path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3"></path>
+      </svg>`
+    });
+  }
+
+  const rowsHtml = menuItems.map((item) => `
+    <button type="button" data-action="mobile-menu-sheet-nav" data-route="${item.route}"
+      class="w-full px-5 py-3.5 flex items-center justify-between gap-3.5 text-left transition-colors ${
+        item.active ? 'bg-brand/10' : 'hover:bg-elevated/70 active:bg-elevated'
+      }">
+      <div class="flex items-center gap-3.5 min-w-0">
+        <span class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+          item.active
+            ? 'bg-brand/15 border-brand/50'
+            : 'bg-elevated/90 border-slate-700/70'
+        }">
+          ${item.icon}
+        </span>
+        <span class="text-sm font-semibold truncate ${item.active ? 'text-brand-soft' : 'text-slate-100'}">${item.label}</span>
+      </div>
+      <svg class="w-5 h-5 shrink-0 ${item.active ? 'text-brand' : 'text-slate-400'}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="m9 18 6-6-6-6"></path>
+      </svg>
+    </button>
+  `).join('');
+
+  sheetRoot.innerHTML = `
+    <div class="camvis-sheet-root fixed inset-0 z-50 flex items-end justify-center">
+      <div data-action="mobile-menu-sheet-close" class="camvis-sheet-backdrop fixed inset-0 bg-black/65 backdrop-blur-[2px]"></div>
+      <div data-sheet-panel role="dialog" aria-modal="true" aria-label="Menu Navigasi"
+        class="camvis-sheet-panel relative z-10 w-full max-w-lg bg-[#121822] border-t border-x border-slate-700/80 rounded-t-2xl shadow-[0_-16px_40px_rgba(0,0,0,0.65)] overflow-hidden">
+        <div class="pt-2.5 pb-3 px-5 border-b border-slate-800/90">
+          <div class="w-10 h-1 rounded-full bg-slate-500/75 mx-auto mb-2.5"></div>
+          <div class="flex items-center justify-between gap-3">
+            <h2 class="text-base font-bold text-white tracking-tight">Menu</h2>
+            <button type="button" data-action="mobile-menu-sheet-close" aria-label="Tutup Menu"
+              class="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-elevated transition-colors">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M18 6 6 18"></path>
+                <path d="m6 6 12 12"></path>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div class="divide-y divide-slate-800/85">
+          ${rowsHtml}
+        </div>
+      </div>
+    </div>
+  `;
+
+  const rootEl = sheetRoot.querySelector('.camvis-sheet-root');
+  const panelEl = sheetRoot.querySelector('.camvis-sheet-panel');
+  if (panelEl) {
+    let startY = 0;
+    let currentDeltaY = 0;
+    let dragging = false;
+    let startTs = 0;
+
+    panelEl.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) return;
+      startY = e.touches[0].clientY;
+      currentDeltaY = 0;
+      startTs = Date.now();
+      dragging = true;
+      panelEl.classList.add('is-dragging');
+    }, { passive: true });
+
+    panelEl.addEventListener('touchmove', (e) => {
+      if (!dragging || e.touches.length !== 1) return;
+      const dy = e.touches[0].clientY - startY;
+      if (dy > 0) {
+        currentDeltaY = dy;
+        panelEl.style.transform = `translateY(${dy}px)`;
+      } else {
+        currentDeltaY = 0;
+        panelEl.style.transform = 'translateY(0)';
+      }
+    }, { passive: true });
+
+    const finishSwipe = () => {
+      if (!dragging) return;
+      dragging = false;
+      panelEl.classList.remove('is-dragging');
+      const elapsed = Math.max(1, Date.now() - startTs);
+      const velocity = currentDeltaY / elapsed;
+      if (currentDeltaY > 72 || (currentDeltaY > 28 && velocity > 0.45)) {
+        closeMobileMenuSheet();
+      } else {
+        panelEl.style.transform = '';
+      }
+      currentDeltaY = 0;
+    };
+
+    panelEl.addEventListener('touchend', finishSwipe, { passive: true });
+    panelEl.addEventListener('touchcancel', finishSwipe, { passive: true });
+  }
+
+  requestAnimationFrame(() => {
+    if (rootEl) rootEl.classList.add('is-open');
+  });
+}
+
 function renderMobileBottomNav() {
   const root = document.getElementById('mobile-bottom-nav-root');
   const toastContainer = document.getElementById('toast-container');
@@ -320,6 +487,7 @@ function renderMobileBottomNav() {
   const shouldMount = state.isAdmin && isMobileOrStandalone();
   if (!shouldMount) {
     root.innerHTML = '';
+    closeMobileMenuSheet();
     document.body.classList.remove('pb-24');
     if (toastContainer) {
       toastContainer.classList.remove('bottom-24');
@@ -341,6 +509,95 @@ function renderMobileBottomNav() {
   const isMyProfileActive = state.view === 'my-profile';
   const isMyAttendanceActive = state.view === 'my-attendance';
   const hasSelfPortal = canAccessSelfPortal();
+  const isCaBphOrBph = isCaBphUser() || isBphUser();
+
+  // Ca-BPH & BPH mobile 4-tab layout: Monitor | Jadwal | Rekap | Menu (+ Bottom Sheet)
+  if (isCaBphOrBph) {
+    const isMenuActive = isMyProfileActive || isMyAttendanceActive || isPicDataActive;
+    const compactTabs = [
+      {
+        action: 'bottom-nav-monitor',
+        label: 'Monitor',
+        active: isMonitorActive,
+        // monitor-dot
+        icon: `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="10" r="1"></circle>
+          <path d="M22 12v3a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"></path>
+          <path d="M12 17v4"></path>
+          <path d="M8 21h8"></path>
+          <circle cx="19" cy="5" r="2"></circle>
+        </svg>`
+      }
+    ];
+
+    if (hasPermission('picSchedulesRead')) {
+      compactTabs.push({
+        action: 'bottom-nav-jadwal',
+        label: 'Jadwal',
+        active: isJadwalActive,
+        // calendar-days
+        icon: `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 2v4"></path>
+          <path d="M16 2v4"></path>
+          <rect width="18" height="18" x="3" y="4" rx="2"></rect>
+          <path d="M3 10h18"></path>
+          <path d="M8 14h.01"></path>
+          <path d="M12 14h.01"></path>
+          <path d="M16 14h.01"></path>
+          <path d="M8 18h.01"></path>
+          <path d="M12 18h.01"></path>
+          <path d="M16 18h.01"></path>
+        </svg>`
+      });
+    }
+
+    if (hasPermission('picAttendanceRead')) {
+      compactTabs.push({
+        action: 'bottom-nav-absensi',
+        label: 'Rekap',
+        active: isAbsensiActive,
+        // clipboard-list
+        icon: `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect width="8" height="4" x="8" y="2" rx="1" ry="1"></rect>
+          <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path>
+          <path d="M12 11h4"></path>
+          <path d="M12 16h4"></path>
+          <path d="M8 11h.01"></path>
+          <path d="M8 16h.01"></path>
+        </svg>`
+      });
+    }
+
+    compactTabs.push({
+      action: 'mobile-menu-sheet-open',
+      label: 'Menu',
+      active: isMenuActive,
+      // grid-2x2
+      icon: `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect width="7" height="7" x="3" y="3" rx="1"></rect>
+        <rect width="7" height="7" x="14" y="3" rx="1"></rect>
+        <rect width="7" height="7" x="14" y="14" rx="1"></rect>
+        <rect width="7" height="7" x="3" y="14" rx="1"></rect>
+      </svg>`
+    });
+
+    const compactHtml = compactTabs.map((t) => `
+      <button type="button" data-action="${t.action}" class="relative flex flex-col items-center justify-center gap-1 min-w-0 transition-colors ${t.active ? 'text-brand' : 'text-slate-400 hover:text-slate-200'}">
+        ${t.icon}
+        <span class="text-[12px] font-semibold leading-tight tracking-tight whitespace-nowrap">${t.label}</span>
+        ${t.active ? '<span class="absolute bottom-1 left-1/2 -translate-x-1/2 w-8 h-[2.5px] rounded-full bg-brand"></span>' : ''}
+      </button>
+    `).join('');
+
+    root.innerHTML = `
+      <nav aria-label="Navigasi Bawah" class="fixed bottom-0 inset-x-0 z-40 bg-[#0B0F15]/95 backdrop-blur-lg border-t border-slate-800/90 shadow-[0_-8px_24px_rgba(0,0,0,0.45)]" style="padding-bottom: env(safe-area-inset-bottom, 0px);">
+        <div class="max-w-lg mx-auto h-[68px] px-2" style="display:grid;grid-template-columns:repeat(${compactTabs.length},minmax(0,1fr));">
+          ${compactHtml}
+        </div>
+      </nav>
+    `;
+    return;
+  }
 
   const tabSpecs = [];
 
@@ -1637,12 +1894,14 @@ function confirmDeleteItem(roomId, itemId) {
 }
 
 export {
+  closeMobileMenuSheet,
   confirmDeleteItem,
   confirmDeleteRoom,
   confirmFinishRoom,
   confirmResetRoom,
   jumpToCue,
   moveItem,
+  openMobileMenuSheet,
   renderMasterMonitor,
   renderMobileBottomNav,
   renderWorkspaceView,
