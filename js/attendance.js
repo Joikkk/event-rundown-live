@@ -10,11 +10,15 @@ import {
   scheduleRender
 } from './main.js';
 import {
+  canAccessSelfPortal,
   getActorLabel,
   hasPermission,
+  isCaBphUser,
   isMasterUser,
   isMemberUser,
-  logAccountActivity
+  logAccountActivity,
+  normalizeAccountRole,
+  renderRoleBadgeHtml
 } from './permissions.js';
 import {
   state
@@ -69,34 +73,51 @@ function getEarliestItemStartTime(room) {
 }
 
 const DEFAULT_FEE_PIC = 50000;
-const DEFAULT_FEE_KOOR = 75000;
+const DEFAULT_FEE_BPH = 75000;
+
+function isBphOrKoorRole(role) {
+  const r = String(role || '').trim().toLowerCase();
+  return r === 'bph' || r === 'koor' || r === 'koordinator';
+}
 
 function getDefaultFeeForRole(role) {
-  return role === 'Koor' ? DEFAULT_FEE_KOOR : DEFAULT_FEE_PIC;
+  return isBphOrKoorRole(role) ? DEFAULT_FEE_BPH : DEFAULT_FEE_PIC;
 }
 
 function getLivePicEventRole(picId, picObj = null) {
   const p = picObj || (picId ? state.pics?.[picId] : null);
-  if (p?.linkedUid && state.userAccounts?.[p.linkedUid]) {
-    const accRole = state.userAccounts[p.linkedUid].role;
-    if (accRole === 'Koor') return 'Koor';
-    if (accRole === 'Admin') return 'Admin';
-    return 'PIC';
+  let rawRole = '';
+  if (p?.linkedUid && state.managedAccounts?.[p.linkedUid]?.role) {
+    rawRole = state.managedAccounts[p.linkedUid].role;
+  } else if (p?.accountRole) {
+    rawRole = p.accountRole;
   }
-  if (p?.accountRole === 'Koor') return 'Koor';
-  if (p?.accountRole === 'Admin') return 'Admin';
-  return 'PIC';
+  if (!rawRole) return 'Member';
+  return normalizeAccountRole(rawRole, 'Member');
 }
 
 function getPicDefaultEventRole(picObj, picId = '') {
-  return getLivePicEventRole(picId, picObj) === 'Koor' ? 'Koor' : 'PIC';
+  const live = getLivePicEventRole(picId, picObj);
+  if (live === 'BPH') return 'BPH';
+  if (live === 'Ca-BPH') return 'Ca-BPH';
+  return 'PIC';
+}
+
+function normalizeStoredAssigneeRole(rawRole, picObj = null, picId = '') {
+  if (rawRole === 'BPH' || rawRole === 'Koor') return 'BPH';
+  if (rawRole === 'Ca-BPH') return 'Ca-BPH';
+  if (rawRole === 'PIC' || rawRole === 'Member') return 'PIC';
+  return getPicDefaultEventRole(picObj, picId);
 }
 
 function renderAssigneeRoleBadge(role) {
-  if (role === 'Koor') {
-    return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/40"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>Koor</span>`;
+  if (isBphOrKoorRole(role)) {
+    return renderRoleBadgeHtml('BPH');
   }
-  return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-elevated text-slate-300 border border-slate-600"><span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>PIC</span>`;
+  if (role === 'Ca-BPH') {
+    return renderRoleBadgeHtml('Ca-BPH');
+  }
+  return renderRoleBadgeHtml('Member');
 }
 
 // 5-Status Resolver (Member POV & PIC Fee Detail)
@@ -258,9 +279,9 @@ function checkAndPerformAutoCheckIn() {
   const picId = state.linkedPicId;
   if (!picId) return;
 
-  const ownRecords = isMemberUser()
-    ? (state.memberAttendance || {})
-    : (state.allPicAttendance?.[picId] || {});
+  const ownRecords = (state.allPicAttendance?.[picId] && Object.keys(state.allPicAttendance[picId]).length > 0)
+    ? state.allPicAttendance[picId]
+    : (state.memberAttendance || {});
 
   const nowMs = serverNow();
   const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
@@ -274,7 +295,7 @@ function checkAndPerformAutoCheckIn() {
     const flightKey = `${picId}:${recordId}`;
     if (autoCheckInInFlight.has(flightKey)) return;
 
-    // Derive earliest active room start time if available
+    // Derive earliest active room start time from live rundown items first, then stored fallback
     const evgId = rec.eventGroupId || recordId;
     const activeGroupRooms = Object.values(state.rooms || {}).filter(
       (r) => r && r.status !== 'history' && r.showState !== 'completed' && r.eventGroupId === evgId
@@ -282,10 +303,13 @@ function checkAndPerformAutoCheckIn() {
     // If all rooms already moved to history (or eventGroup completed), do not auto check-in
     if (state.eventGroups?.[evgId]?.status === 'completed') return;
 
-    let effectiveStartTime = rec.eventStartTime || '';
-    if (!effectiveStartTime && activeGroupRooms.length > 0) {
+    let effectiveStartTime = '';
+    if (activeGroupRooms.length > 0) {
       const times = activeGroupRooms.map((r) => getEarliestItemStartTime(r)).filter(Boolean).sort();
       if (times.length > 0) effectiveStartTime = times[0];
+    }
+    if (!effectiveStartTime) {
+      effectiveStartTime = rec.eventStartTime || state.eventGroups?.[evgId]?.startTime || '';
     }
 
     const startMs = parseEventStartMs(rec.date, effectiveStartTime);
@@ -299,7 +323,7 @@ function checkAndPerformAutoCheckIn() {
         checkedInMethod: 'auto_login'
       })
         .then(() => {
-          showToast(`Kehadiran Anda pada "${rec.eventName || 'Event'}" tercatat Hadir (menunggu approval Koor/Admin).`, 'success');
+          showToast(`Kehadiran Anda pada "${rec.eventName || 'Event'}" tercatat Hadir (menunggu approval BPH/Admin).`, 'success');
         })
         .catch(() => {
           // Silently release if rules reject (e.g. event just finished)
@@ -350,6 +374,12 @@ function getActiveEventGroupsList() {
     .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (a.eventTitle || '').localeCompare(b.eventTitle || ''));
 }
 
+function getAssigneeSortRank(role) {
+  if (isBphOrKoorRole(role)) return 0;
+  if (role === 'Ca-BPH') return 1;
+  return 2;
+}
+
 function loadAssignmentsForEventGroup(evgId, attendanceSource = null) {
   if (!evgId) return [];
   const source = attendanceSource || state.allPicAttendance || {};
@@ -362,9 +392,7 @@ function loadAssignmentsForEventGroup(evgId, attendanceSource = null) {
     seen.add(picId);
     const picObj = state.pics?.[picId];
     // Preserve historical snapshot role & fee so later role promotions never alter old records
-    const storedRole = (rec.assigneeRole === 'Koor' || rec.assigneeRole === 'PIC')
-      ? rec.assigneeRole
-      : getPicDefaultEventRole(picObj, picId);
+    const storedRole = normalizeStoredAssigneeRole(rec.assigneeRole, picObj, picId);
     const storedFee = (typeof rec.fee === 'number' && Number.isFinite(rec.fee))
       ? sanitizeFeeAmount(rec.fee)
       : getDefaultFeeForRole(storedRole);
@@ -398,7 +426,9 @@ function loadAssignmentsForEventGroup(evgId, attendanceSource = null) {
   }
 
   return list.sort((a, b) => {
-    if (a.assigneeRole !== b.assigneeRole) return a.assigneeRole === 'Koor' ? -1 : 1;
+    const ra = getAssigneeSortRank(a.assigneeRole);
+    const rb = getAssigneeSortRank(b.assigneeRole);
+    if (ra !== rb) return ra - rb;
     return a.name.localeCompare(b.name);
   });
 }
@@ -428,15 +458,11 @@ function applyEventGroupSelectionToRoomModal(evgId) {
     const sampleRoom = Object.values(state.rooms || {}).find((r) => r && r.eventGroupId === cleanEvgId);
     const eventInput = document.getElementById('room-input-event');
     const dateInput = document.getElementById('room-input-date');
-    const startInput = document.getElementById('room-input-start-time');
     if (eventInput && (eg?.eventTitle || sampleRoom?.eventTitle)) {
       eventInput.value = eg?.eventTitle || sampleRoom?.eventTitle || '';
     }
     if (dateInput && (eg?.date || sampleRoom?.date)) {
       dateInput.value = eg?.date || sampleRoom?.date || todayISO();
-    }
-    if (startInput) {
-      startInput.value = eg?.startTime || getEarliestItemStartTime(sampleRoom) || '08:00';
     }
     state.roomAssignDraft = loadAssignmentsForEventGroup(cleanEvgId);
     hydrateAssignmentsForEventGroupIfNeeded(cleanEvgId, 'room');
@@ -456,10 +482,6 @@ function initRoomEventGroupAndAssign({ roomId = null, presetEventGroupId = '' } 
     state.roomEventGroupMode = evgId ? 'existing' : 'new';
     state.roomEventGroupId = evgId;
     state.roomAssignDraft = evgId ? loadAssignmentsForEventGroup(evgId) : [];
-    const startInput = document.getElementById('room-input-start-time');
-    if (startInput) {
-      startInput.value = state.eventGroups?.[evgId]?.startTime || getEarliestItemStartTime(r) || '08:00';
-    }
     if (evgId) hydrateAssignmentsForEventGroupIfNeeded(evgId, 'room');
     renderRoomEventGroupAndAssignSection();
   } else if (presetEventGroupId) {
@@ -469,8 +491,6 @@ function initRoomEventGroupAndAssign({ roomId = null, presetEventGroupId = '' } 
     state.roomEventGroupMode = 'new';
     state.roomEventGroupId = '';
     state.roomAssignDraft = [];
-    const startInput = document.getElementById('room-input-start-time');
-    if (startInput) startInput.value = '08:00';
     renderRoomEventGroupAndAssignSection();
   }
 }
@@ -549,9 +569,9 @@ function renderAssignPicWidget(container, scope = 'room') {
     })
     .filter((p) => p.liveRole !== 'Admin')
     .sort((a, b) => {
-      const ak = a.liveRole === 'Koor' ? 0 : 1;
-      const bk = b.liveRole === 'Koor' ? 0 : 1;
-      if (ak !== bk) return ak - bk;
+      const ra = getAssigneeSortRank(a.liveRole);
+      const rb = getAssigneeSortRank(b.liveRole);
+      if (ra !== rb) return ra - rb;
       return a.name.localeCompare(b.name);
     });
 
@@ -562,8 +582,9 @@ function renderAssignPicWidget(container, scope = 'room') {
     return p.name.toLowerCase().includes(q) || p.liveRole.toLowerCase().includes(q);
   });
 
-  const koorCount = state.roomAssignDraft.filter((x) => x.assigneeRole === 'Koor').length;
-  const picCount = state.roomAssignDraft.filter((x) => x.assigneeRole !== 'Koor').length;
+  const bphCount = state.roomAssignDraft.filter((x) => isBphOrKoorRole(x.assigneeRole)).length;
+  const caBphCount = state.roomAssignDraft.filter((x) => x.assigneeRole === 'Ca-BPH').length;
+  const picCount = state.roomAssignDraft.filter((x) => !isBphOrKoorRole(x.assigneeRole) && x.assigneeRole !== 'Ca-BPH').length;
   const isEdit = Boolean(document.getElementById('room-form-id')?.value);
   const isJoiningExistingGroup = scope === 'room' && !isEdit && state.roomEventGroupMode === 'existing' && Boolean(state.roomEventGroupId);
 
@@ -571,8 +592,8 @@ function renderAssignPicWidget(container, scope = 'room') {
     <div class="rounded-xl bg-canvas/80 border border-line p-3.5 space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <div class="text-xs font-bold uppercase tracking-wider text-slate-300">Assign PIC &amp; Koor Incharge</div>
-          <p class="text-[11px] text-slate-400">Role otomatis mengikuti label akun masing-masing. Hanya PIC/Koor terpilih yang melihat event ini di akun Member-nya.</p>
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-300">Assign PIC &amp; BPH Incharge</div>
+          <p class="text-[11px] text-slate-400">Role otomatis mengikuti label akun masing-masing. Hanya PIC/BPH terpilih yang melihat event ini di akun Member-nya.</p>
         </div>
         <button type="button" data-action="assign-toggle-picker" data-scope="${scope}"
           class="px-3 py-1.5 rounded-lg bg-brand/15 hover:bg-brand/25 border border-brand/50 text-brand-soft text-xs font-bold transition-colors flex items-center gap-1.5">
@@ -582,7 +603,7 @@ function renderAssignPicWidget(container, scope = 'room') {
 
       ${isJoiningExistingGroup ? `
         <div class="rounded-lg bg-brand/10 border border-brand/30 px-3 py-2 text-[11px] text-brand-soft leading-relaxed">
-          Daftar Koor &amp; PIC otomatis diwarisi dari Event Group tujuan (tetap terhitung 1 event tanpa duplikasi fee). Perubahan di sini berlaku untuk seluruh rundown dalam grup ini.
+          Daftar BPH &amp; PIC otomatis diwarisi dari Event Group tujuan (tetap terhitung 1 event tanpa duplikasi fee). Perubahan di sini berlaku untuk seluruh rundown dalam grup ini.
         </div>
       ` : ''}
 
@@ -590,7 +611,7 @@ function renderAssignPicWidget(container, scope = 'room') {
         <div class="rounded-xl bg-surface border border-line-strong p-3 space-y-2.5">
           <div class="flex items-center gap-2">
             <input id="assign-pic-search-${scope}" type="text" value="${escapeHtml(state.roomAssignSearch || '')}"
-              placeholder="Cari nama PIC / Koor..."
+              placeholder="Cari nama PIC / BPH / Ca-BPH..."
               data-assign-search="${scope}"
               class="flex-1 px-3 py-2 rounded-lg bg-canvas border border-line focus:border-brand focus:outline-none text-xs text-white placeholder-slate-500" />
             <span class="text-[11px] text-slate-400 font-mono shrink-0">${selectedIds.size}/${picsEntries.length}</span>
@@ -607,9 +628,7 @@ function renderAssignPicWidget(container, scope = 'room') {
                       class="w-4 h-4 rounded border-line-strong bg-canvas accent-brand cursor-pointer shrink-0" />
                     <div class="min-w-0 flex-1 flex items-center justify-between gap-2">
                       <span class="text-xs font-semibold truncate">${escapeHtml(p.name)}</span>
-                      ${p.liveRole === 'Koor'
-                        ? `<span class="shrink-0 text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">Koor</span>`
-                        : `<span class="shrink-0 text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-elevated text-slate-400 border border-slate-600">PIC</span>`}
+                      ${renderRoleBadgeHtml(p.liveRole, { compact: true })}
                     </div>
                   </label>
                 `;
@@ -620,7 +639,7 @@ function renderAssignPicWidget(container, scope = 'room') {
       ` : ''}
 
       ${state.roomAssignDraft.length === 0 ? `
-        <div class="text-xs text-slate-500 italic py-1">Belum ada PIC/Koor di-assign. Klik "Pilih PIC" untuk memilih banyak PIC sekaligus.</div>
+        <div class="text-xs text-slate-500 italic py-1">Belum ada PIC/BPH di-assign. Klik "Pilih PIC" untuk memilih banyak personel sekaligus.</div>
       ` : `
         <div class="space-y-1.5">
           ${state.roomAssignDraft.map((item, idx) => `
@@ -638,9 +657,10 @@ function renderAssignPicWidget(container, scope = 'room') {
           `).join('')}
 
           <div class="pt-2 flex flex-wrap items-center justify-between gap-2 text-xs border-t border-line/70">
-            <div class="flex items-center gap-2">
-              <span class="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-bold">${koorCount} Koor</span>
-              <span class="px-2 py-0.5 rounded bg-elevated border border-slate-600 text-slate-300 font-bold">${picCount} PIC</span>
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="px-2 py-0.5 rounded font-bold role-badge-bph">${bphCount} BPH</span>
+              ${caBphCount > 0 ? `<span class="px-2 py-0.5 rounded font-bold role-badge-cabph">${caBphCount} Ca-BPH</span>` : ''}
+              <span class="px-2 py-0.5 rounded font-bold role-badge-member">${picCount} Member</span>
             </div>
             <span class="text-[11px] text-slate-400">Total ${state.roomAssignDraft.length} personel incharge</span>
           </div>
@@ -683,7 +703,7 @@ async function saveEventGroupAndAssignments({
   roomId,
   eventTitle,
   date,
-  startTime = '08:00',
+  startTime = '',
   existingRoom = null,
   explicitEventGroupId = ''
 }) {
@@ -718,7 +738,7 @@ async function saveEventGroupAndAssignments({
 
   const cleanTitle = clampText(eventTitle, 160) || 'Event Camvis';
   const cleanDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : todayISO();
-  const cleanStart = /^([01]\d|2[0-3]):[0-5]\d$/.test(startTime) ? startTime : (existingEg?.startTime || '08:00');
+  const cleanStart = /^([01]\d|2[0-3]):[0-5]\d$/.test(startTime) ? startTime : (existingEg?.startTime || '');
   const currentTransferStatus = existingEg?.transferStatus === 'paid' ? 'paid' : 'pending';
   const isEventCompleted = existingEg?.status === 'completed';
 
@@ -771,7 +791,12 @@ async function saveEventGroupAndAssignments({
   draftByPicId.forEach((item, picId) => {
     const prev = liveAllAttendance?.[picId]?.[evgId] || null;
     const picObj = state.pics?.[picId];
-    const hasPrevRole = prev && (prev.assigneeRole === 'Koor' || prev.assigneeRole === 'PIC');
+    const hasPrevRole = prev && (
+      prev.assigneeRole === 'Koor'
+      || prev.assigneeRole === 'BPH'
+      || prev.assigneeRole === 'Ca-BPH'
+      || prev.assigneeRole === 'PIC'
+    );
     const lockedRole = hasPrevRole
       ? prev.assigneeRole
       : getPicDefaultEventRole(picObj, picId);
@@ -816,6 +841,50 @@ async function saveEventGroupAndAssignments({
 
   await update(ref(db), updates);
   return { evgId, assignedPicIds };
+}
+
+// Automatically sync eventGroups/{evgId}/startTime & picAttendance/*/{evgId}/eventStartTime
+// from the earliest rundown session across all active rooms in the same Event Group
+async function syncEventGroupStartTimeFromRoom(roomId, roomObj = null) {
+  const room = roomObj || (roomId ? state.rooms?.[roomId] : null);
+  const evgId = String(room?.eventGroupId || '').trim();
+  if (!evgId) return;
+
+  const groupRooms = Object.values(state.rooms || {}).filter(
+    (r) => r && r.status !== 'history' && r.eventGroupId === evgId
+  );
+  if (room && !groupRooms.some((r) => r.id === room.id)) {
+    groupRooms.push(room);
+  }
+  const times = groupRooms.map((r) => getEarliestItemStartTime(r)).filter(Boolean).sort();
+  if (times.length === 0) return;
+
+  const earliest = times[0];
+  const currentEgStart = state.eventGroups?.[evgId]?.startTime || '';
+  if (currentEgStart === earliest) return;
+
+  const nowTs = serverNow();
+  const actor = getActorLabel();
+  const updates = {};
+
+  if (state.eventGroups?.[evgId]) {
+    updates[`eventGroups/${evgId}/startTime`] = earliest;
+    updates[`eventGroups/${evgId}/updatedAt`] = nowTs;
+    updates[`eventGroups/${evgId}/updatedBy`] = actor;
+  }
+
+  Object.entries(state.allPicAttendance || {}).forEach(([picId, records]) => {
+    if (records?.[evgId] && records[evgId].eventStartTime !== earliest) {
+      updates[`picAttendance/${picId}/${evgId}/eventStartTime`] = earliest;
+      updates[`picAttendance/${picId}/${evgId}/updatedAt`] = nowTs;
+    }
+  });
+
+  if (Object.keys(updates).length > 0) {
+    try {
+      await update(ref(db), updates);
+    } catch (_) {}
+  }
 }
 
 async function syncEventGroupCompletionOnRoomArchive(archivedRoom) {
@@ -1017,7 +1086,31 @@ async function reactivateEventGroupOnRoomRestore(restoredRoomId, restoredRoom) {
   }
 }
 
-// ==================== 6. ATTENDANCE & FEE MUTATIONS (KOOR / ADMIN) ====================
+// ==================== 6. ATTENDANCE & FEE MUTATIONS (BPH / ADMIN) ====================
+function isEventGroupFinished(evgId) {
+  if (!evgId) return false;
+  const hasActiveRoom = Object.values(state.rooms || {}).some(
+    (r) => r && r.status !== 'history' && r.showState !== 'completed' && r.eventGroupId === evgId
+  );
+  if (hasActiveRoom) return false;
+
+  const eg = state.eventGroups?.[evgId];
+  if (eg && eg.status === 'completed') return true;
+
+  // Fallback for records whose /eventGroups entry was archived/missing
+  const anyRecordCompleted = Object.values(state.allPicAttendance || {}).some(
+    (recMap) => recMap?.[evgId]?.eventCompleted === true
+  );
+  if (anyRecordCompleted) return true;
+
+  // Also check if all rooms in state.rooms linked to this evgId are completed/history
+  const linkedRooms = Object.values(state.rooms || {}).filter((r) => r && r.eventGroupId === evgId);
+  if (linkedRooms.length > 0 && linkedRooms.every((r) => r.status === 'history' || r.showState === 'completed')) {
+    return true;
+  }
+  return false;
+}
+
 async function markPicManualPresent(picId, evgId) {
   if (!requirePermission('picAttendanceWrite', 'Akun Anda tidak memiliki izin untuk mengelola Absensi PIC.')) return;
   const rec = state.allPicAttendance?.[picId]?.[evgId];
@@ -1038,7 +1131,13 @@ async function markPicManualPresent(picId, evgId) {
       detail: `Menandai Hadir manual: ${rec.picName || picId} pada "${rec.eventName || evgId}"`,
       target: `${picId}/${evgId}`
     });
-    showToast(`${rec.picName || 'PIC'} ditandai Hadir. Silakan lakukan Approve / Decline.`, 'success');
+    const finished = isEventGroupFinished(evgId);
+    showToast(
+      finished
+        ? `${rec.picName || 'PIC'} ditandai Hadir. Silakan lakukan Approve / Decline.`
+        : `${rec.picName || 'PIC'} ditandai Hadir. Tombol Approve / Decline aktif setelah event selesai.`,
+      'success'
+    );
   } catch (err) {
     handleWriteError(err, 'Gagal mengubah status kehadiran.');
   }
@@ -1048,9 +1147,21 @@ async function approvePicAttendance(picId, evgId) {
   if (!requirePermission('picAttendanceWrite', 'Akun Anda tidak memiliki izin untuk menyetujui Absensi PIC.')) return;
   const rec = state.allPicAttendance?.[picId]?.[evgId];
   if (!rec) return;
+  if (rec.attendanceStatus !== 'present') {
+    showToast('PIC masih berstatus Belum Hadir. Tandai Hadir terlebih dahulu sebelum Approve.', 'warning');
+    return;
+  }
+  if (!isEventGroupFinished(evgId)) {
+    showToast('Event / rundown belum selesai. Approve hanya dapat dilakukan setelah event selesai.', 'warning');
+    return;
+  }
   const nowTs = serverNow();
   const actor = getActorLabel();
-  const lockedRole = (rec.assigneeRole === 'Koor' || rec.assigneeRole === 'PIC')
+  const hasPrevRole = rec.assigneeRole === 'Koor'
+    || rec.assigneeRole === 'BPH'
+    || rec.assigneeRole === 'Ca-BPH'
+    || rec.assigneeRole === 'PIC';
+  const lockedRole = hasPrevRole
     ? rec.assigneeRole
     : getPicDefaultEventRole(state.pics?.[picId], picId);
   const effectiveFee = (typeof rec.fee === 'number' && Number.isFinite(rec.fee))
@@ -1086,6 +1197,14 @@ function openDeclineAttendanceModal(picId, evgId) {
   if (!requirePermission('picAttendanceWrite', 'Akun Anda tidak memiliki izin untuk menolak Absensi PIC.')) return;
   const rec = state.allPicAttendance?.[picId]?.[evgId];
   if (!rec) return;
+  if (rec.attendanceStatus !== 'present') {
+    showToast('PIC masih berstatus Belum Hadir. Tandai Hadir terlebih dahulu sebelum Decline.', 'warning');
+    return;
+  }
+  if (!isEventGroupFinished(evgId)) {
+    showToast('Event / rundown belum selesai. Decline hanya dapat dilakukan setelah event selesai.', 'warning');
+    return;
+  }
   state.pendingDeclineTarget = {
     picId,
     eventGroupId: evgId,
@@ -1176,13 +1295,13 @@ async function toggleEventTransferStatus(evgId) {
     logAccountActivity({
       action: 'event_transfer_status',
       category: 'pic',
-      detail: `Status transfer dana event "${eg.eventTitle}" ke Koor diubah menjadi ${nextStatus.toUpperCase()}`,
+      detail: `Status transfer dana event "${eg.eventTitle}" ke BPH diubah menjadi ${nextStatus.toUpperCase()}`,
       target: evgId
     });
     showToast(
       nextStatus === 'paid'
-        ? `Transfer dana event "${eg.eventTitle}" ke Koor ditandai PAID.`
-        : `Transfer dana event "${eg.eventTitle}" ke Koor dikembalikan ke PENDING.`,
+        ? `Transfer dana event "${eg.eventTitle}" ke BPH ditandai PAID.`
+        : `Transfer dana event "${eg.eventTitle}" ke BPH dikembalikan ke PENDING.`,
       'success'
     );
   } catch (err) {
@@ -1259,18 +1378,120 @@ async function submitEditEventAssignModal() {
       roomId: null,
       eventTitle: eg.eventTitle,
       date: eg.date,
-      startTime: eg.startTime || '08:00',
+      startTime: eg.startTime || '',
       explicitEventGroupId: evgId
     });
     state.editingEventGroupId = null;
     closeModal('modal-edit-event-assign');
-    showToast(`Assign PIC & Koor untuk "${eg.eventTitle}" berhasil diperbarui.`, 'success');
+    showToast(`Assign PIC & BPH untuk "${eg.eventTitle}" berhasil diperbarui.`, 'success');
   } catch (err) {
     handleWriteError(err, 'Gagal memperbarui assign PIC event.');
   }
 }
 
-// ==================== 7. ADMIN / KOOR VIEW: MODUL ABSENSI & EVENT BUDGET ====================
+// Rename Event Group Modal (from Absensi View)
+function openRenameEventGroupModal(evgId) {
+  if (!requirePermission('picAttendanceWrite', 'Akun Anda tidak memiliki izin untuk mengganti nama Event Group.')) return;
+  const eg = state.eventGroups?.[evgId];
+  let currentTitle = eg?.eventTitle || '';
+  let currentDate = eg?.date || '';
+  if (!currentTitle) {
+    for (const recMap of Object.values(state.allPicAttendance || {})) {
+      if (recMap?.[evgId]) {
+        currentTitle = recMap[evgId].eventName || '';
+        currentDate = recMap[evgId].date || currentDate;
+        break;
+      }
+    }
+  }
+  if (!evgId) return;
+
+  state.renamingEventGroupId = evgId;
+  const subEl = document.getElementById('rename-evg-subtitle');
+  const inputEl = document.getElementById('rename-evg-input');
+  const errEl = document.getElementById('rename-evg-error');
+  if (subEl) {
+    subEl.textContent = `Tanggal: ${currentDate ? formatDateReadable(currentDate) : '-'}`;
+  }
+  if (inputEl) inputEl.value = currentTitle || '';
+  if (errEl) {
+    errEl.textContent = '';
+    errEl.classList.add('d-none');
+  }
+  openModal('modal-rename-event-group');
+  setTimeout(() => {
+    inputEl?.focus();
+    inputEl?.select?.();
+  }, 40);
+}
+
+async function submitRenameEventGroup() {
+  if (!requirePermission('picAttendanceWrite', 'Akun Anda tidak memiliki izin untuk mengganti nama Event Group.')) return;
+  const evgId = state.renamingEventGroupId;
+  if (!evgId) return;
+
+  const inputEl = document.getElementById('rename-evg-input');
+  const errEl = document.getElementById('rename-evg-error');
+  const btn = document.getElementById('btn-submit-rename-evg');
+  const nextTitle = clampText(inputEl?.value || '', 160);
+
+  if (!nextTitle) {
+    if (errEl) {
+      errEl.textContent = 'Nama Event Group wajib diisi.';
+      errEl.classList.remove('d-none');
+    }
+    inputEl?.focus();
+    return;
+  }
+
+  const prevTitle = state.eventGroups?.[evgId]?.eventTitle || '';
+  const nowTs = serverNow();
+  const actor = getActorLabel();
+  const updates = {};
+
+  if (state.eventGroups?.[evgId]) {
+    updates[`eventGroups/${evgId}/eventTitle`] = nextTitle;
+    updates[`eventGroups/${evgId}/updatedAt`] = nowTs;
+    updates[`eventGroups/${evgId}/updatedBy`] = actor;
+  }
+
+  Object.entries(state.allPicAttendance || {}).forEach(([picId, records]) => {
+    if (records?.[evgId]) {
+      updates[`picAttendance/${picId}/${evgId}/eventName`] = nextTitle;
+      updates[`picAttendance/${picId}/${evgId}/updatedAt`] = nowTs;
+      updates[`picAttendance/${picId}/${evgId}/updatedBy`] = actor;
+    }
+  });
+
+  if (hasPermission('roomsWrite')) {
+    Object.entries(state.rooms || {}).forEach(([rid, r]) => {
+      if (r && r.eventGroupId === evgId) {
+        updates[`rooms/${rid}/eventTitle`] = nextTitle;
+        updates[`rooms/${rid}/updatedAt`] = nowTs;
+      }
+    });
+  }
+
+  if (btn) btn.disabled = true;
+  try {
+    await update(ref(db), updates);
+    logAccountActivity({
+      action: 'event_group_rename',
+      category: 'pic',
+      detail: `Mengganti nama Event Group "${prevTitle || evgId}" menjadi "${nextTitle}"`,
+      target: evgId
+    });
+    state.renamingEventGroupId = null;
+    closeModal('modal-rename-event-group');
+    showToast(`Nama Event Group berhasil diubah menjadi "${nextTitle}".`, 'success');
+  } catch (err) {
+    handleWriteError(err, 'Gagal mengganti nama Event Group.');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+// ==================== 7. ADMIN / BPH VIEW: MODUL ABSENSI & EVENT BUDGET ====================
 function buildEventGroupsIndex() {
   const eventsMap = new Map();
 
@@ -1310,9 +1531,7 @@ function buildEventGroupsIndex() {
       }
       const ev = eventsMap.get(evgId);
       const picObj = state.pics?.[picId];
-      const storedRole = (rec.assigneeRole === 'Koor' || rec.assigneeRole === 'PIC')
-        ? rec.assigneeRole
-        : getPicDefaultEventRole(picObj, picId);
+      const storedRole = normalizeStoredAssigneeRole(rec.assigneeRole, picObj, picId);
       ev.records.push({
         ...rec,
         picId,
@@ -1325,14 +1544,16 @@ function buildEventGroupsIndex() {
     });
   });
 
-  // Compute aggregates per event
+  // Compute aggregates per event group
   return Array.from(eventsMap.values()).map((ev) => {
     ev.records.sort((a, b) => {
-      if (a.assigneeRole !== b.assigneeRole) return a.assigneeRole === 'Koor' ? -1 : 1;
+      const ra = getAssigneeSortRank(a.assigneeRole);
+      const rb = getAssigneeSortRank(b.assigneeRole);
+      if (ra !== rb) return ra - rb;
       return (a.picName || '').localeCompare(b.picName || '');
     });
-    const koorRecords = ev.records.filter((r) => r.assigneeRole === 'Koor');
-    const picRecords = ev.records.filter((r) => r.assigneeRole !== 'Koor');
+    const bphRecords = ev.records.filter((r) => isBphOrKoorRole(r.assigneeRole));
+    const picRecords = ev.records.filter((r) => !isBphOrKoorRole(r.assigneeRole));
     const activeBudget = ev.records
       .filter((r) => r.approvalStatus !== 'declined')
       .reduce((s, r) => s + Number(r.fee || 0), 0);
@@ -1340,13 +1561,20 @@ function buildEventGroupsIndex() {
       .filter((r) => r.approvalStatus === 'approved')
       .reduce((s, r) => s + Number(r.fee || 0), 0);
     const roomCount = Math.max(1, Object.keys(ev.roomIds || {}).length);
+    const isFinished = isEventGroupFinished(ev.id);
+    const waitingApprovalCount = isFinished
+      ? ev.records.filter((r) => r.attendanceStatus === 'present' && r.approvalStatus === 'pending').length
+      : 0;
     return {
       ...ev,
-      koorCount: koorRecords.length,
+      isFinished,
+      bphCount: bphRecords.length,
+      koorCount: bphRecords.length,
       picCount: picRecords.length,
       totalBudget: activeBudget,
       approvedBudget,
-      roomCount
+      roomCount,
+      waitingApprovalCount
     };
   });
 }
@@ -1376,7 +1604,7 @@ function renderAbsensiView() {
         </div>
         <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">Absensi PIC &amp; Budget</h1>
         <p class="text-sm text-slate-400 mt-1">
-          Verifikasi kehadiran PIC/Koor, pantau total budget event per hari, status transfer dana ke Koor, dan pembayaran fee per PIC.
+          Verifikasi kehadiran PIC/BPH, pantau total budget per Event Group, status transfer dana ke BPH, dan pembayaran fee per PIC.
         </p>
       </div>
 
@@ -1416,215 +1644,163 @@ function renderAllEventsBudgetTabHtml(canWrite) {
   const q = (state.absensiSearch || '').trim().toLowerCase();
   const filter = state.absensiFilter || 'all';
 
-  const filteredEvents = allEvents.filter((ev) => {
-    if (filter === 'pending' && ev.transferStatus !== 'pending') return false;
-    if (filter === 'paid' && ev.transferStatus !== 'paid') return false;
-    if (!q) return true;
-    if ((ev.eventTitle || '').toLowerCase().includes(q)) return true;
-    if ((ev.date || '').includes(q)) return true;
-    return ev.records.some((r) => (r.picName || '').toLowerCase().includes(q) || (r.jobdesk || '').toLowerCase().includes(q));
-  });
+  const filteredEvents = allEvents
+    .filter((ev) => {
+      if (filter === 'pending' && ev.transferStatus !== 'pending') return false;
+      if (filter === 'paid' && ev.transferStatus !== 'paid') return false;
+      if (!q) return true;
+      if ((ev.eventTitle || '').toLowerCase().includes(q)) return true;
+      if ((ev.date || '').includes(q)) return true;
+      return ev.records.some((r) => (r.picName || '').toLowerCase().includes(q));
+    })
+    .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (a.eventTitle || '').localeCompare(b.eventTitle || ''));
 
-  // Group by date
-  const dayMap = new Map();
-  filteredEvents.forEach((ev) => {
-    const key = ev.date || 'tanpa-tanggal';
-    if (!dayMap.has(key)) {
-      dayMap.set(key, {
-        date: ev.date || '',
-        key,
-        events: [],
-        totalBudget: 0,
-        koorSet: new Set(),
-        picSet: new Set(),
-        paidEvents: 0,
-        pendingEvents: 0,
-        waitingApprovalCount: 0
-      });
-    }
-    const day = dayMap.get(key);
-    day.events.push(ev);
-    day.totalBudget += ev.totalBudget;
-    if (ev.transferStatus === 'paid') day.paidEvents += 1;
-    else day.pendingEvents += 1;
-    ev.records.forEach((r) => {
-      if (r.assigneeRole === 'Koor') day.koorSet.add(r.picId);
-      else day.picSet.add(r.picId);
-      if (r.attendanceStatus === 'present' && r.approvalStatus === 'pending') {
-        day.waitingApprovalCount += 1;
-      }
-    });
-  });
-
-  const days = Array.from(dayMap.values()).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-
-  // Grand Totals across all events
+  // Grand Totals across all Event Groups
   const grandTotalBudget = allEvents.reduce((s, e) => s + e.totalBudget, 0);
   const grandPaidBudget = allEvents.filter((e) => e.transferStatus === 'paid').reduce((s, e) => s + e.totalBudget, 0);
   const grandPendingBudget = Math.max(0, grandTotalBudget - grandPaidBudget);
-  const pendingApprovalTotal = allEvents.reduce(
-    (s, e) => s + e.records.filter((r) => r.attendanceStatus === 'present' && r.approvalStatus === 'pending').length,
-    0
-  );
+  const pendingApprovalTotal = allEvents.reduce((s, e) => s + e.waitingApprovalCount, 0);
 
-  const daysHtml = days.length === 0
+  const eventCardsHtml = filteredEvents.length === 0
     ? `
       <div class="bg-surface border border-line rounded-2xl p-10 text-center space-y-2">
         <div class="text-sm font-bold text-white">Belum Ada Data Event &amp; Budget</div>
         <p class="text-xs text-slate-400 max-w-md mx-auto">
-          Buat ruangan / rundown di <strong>Rundown Monitor</strong> dan assign PIC &amp; Koor untuk mulai mencatat absensi dan budget secara otomatis.
+          Buat ruangan / rundown di <strong>Rundown Monitor</strong> dan assign PIC &amp; BPH untuk mulai mencatat absensi dan budget secara otomatis.
         </p>
       </div>
     `
-    : days.map((day) => {
-        const isExpanded = state.absensiExpandedDate === day.key;
-        const transferDayBadge = day.pendingEvents === 0
-          ? `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/40"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>Paid (${day.paidEvents})</span>`
-          : day.paidEvents === 0
-            ? `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-orange-500/15 text-orange-300 border border-orange-500/40"><span class="w-1.5 h-1.5 rounded-full bg-orange-400"></span>Pending (${day.pendingEvents})</span>`
-            : `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-400/40">${day.paidEvents} Paid / ${day.pendingEvents} Pending</span>`;
+    : filteredEvents.map((ev) => {
+        const isExpanded = state.absensiExpandedDate === ev.id;
+        const isTransferPaid = ev.transferStatus === 'paid';
 
-        const eventsDetailHtml = isExpanded ? `
-          <div class="border-t border-line bg-canvas/60 p-4 sm:p-5 space-y-4">
-            ${day.events.map((ev) => {
-              const isTransferPaid = ev.transferStatus === 'paid';
-              return `
-                <div class="rounded-2xl bg-surface border border-line-strong overflow-hidden">
-                  <div class="px-4 py-3.5 border-b border-line flex flex-col md:flex-row md:items-center justify-between gap-3">
-                    <div class="min-w-0 space-y-1">
-                      <div class="flex items-center gap-2 flex-wrap">
-                        <h3 class="text-base font-extrabold text-white">${escapeHtml(ev.eventTitle)}</h3>
-                        <span class="px-2 py-0.5 rounded bg-elevated border border-line text-[10px] font-mono font-bold text-slate-300">${ev.roomCount} Rundown</span>
-                        <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase ${ev.status === 'completed' ? 'bg-elevated text-slate-400 border border-line' : 'bg-brand/15 text-brand-soft border border-brand/40'}">${ev.status === 'completed' ? 'Selesai' : 'Aktif'}</span>
-                      </div>
-                      <div class="text-xs text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <span>Start: <strong class="font-mono text-slate-200">${escapeHtml(ev.startTime || '08:00')}</strong></span>
-                        <span>Incharge: <strong class="text-emerald-300">${ev.koorCount} Koor</strong> &bull; <strong class="text-slate-200">${ev.picCount} PIC</strong></span>
-                        <span>Budget Event: <strong class="font-mono text-brand-soft">${escapeHtml(formatRupiah(ev.totalBudget))}</strong></span>
-                      </div>
-                    </div>
+        const detailHtml = isExpanded ? `
+          <div class="border-t border-line bg-canvas/60">
+            <div class="px-4 sm:px-5 py-3.5 border-b border-line flex flex-wrap items-center justify-between gap-2.5 bg-surface/60">
+              <div class="text-[11px] text-slate-400 leading-relaxed">
+                Status <strong class="text-slate-200">Transfer Event</strong> menandakan dana event sudah ditransfer ke BPH. Untuk menandai pembayaran ke masing-masing PIC, gunakan tab <strong class="text-emerald-300">PIC Fee</strong>.
+              </div>
+              <div class="flex flex-wrap items-center gap-2 shrink-0">
+                ${canWrite ? `
+                  <button type="button" data-action="absensi-rename-event-group" data-evg-id="${escapeHtml(ev.id)}"
+                    class="px-3 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-xs font-semibold text-slate-200 transition-colors">
+                    Rename Grup
+                  </button>
+                  <button type="button" data-action="absensi-edit-event-assign" data-evg-id="${escapeHtml(ev.id)}"
+                    class="px-3 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-xs font-semibold text-slate-200 transition-colors">
+                    Kelola Assign PIC
+                  </button>
+                  <button type="button" data-action="absensi-toggle-transfer" data-evg-id="${escapeHtml(ev.id)}"
+                    title="Status transfer dana event ke BPH (terpisah dari status bayar ke masing-masing PIC)"
+                    class="px-3 py-1.5 rounded-lg border text-xs font-extrabold uppercase tracking-wide transition-colors flex items-center gap-1.5 ${
+                      isTransferPaid
+                        ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-300'
+                        : 'bg-orange-500/15 hover:bg-elevated border-orange-500/40 text-orange-300'
+                    }">
+                    <span class="w-1.5 h-1.5 rounded-full ${isTransferPaid ? 'bg-emerald-400' : 'bg-orange-400'}"></span>
+                    <span>Transfer Event: ${isTransferPaid ? 'Paid' : 'Pending'}</span>
+                  </button>
+                ` : `
+                  <span class="px-3 py-1.5 rounded-lg border text-xs font-bold uppercase ${isTransferPaid ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300' : 'bg-orange-500/15 border-orange-500/40 text-orange-300'}">
+                    Transfer Event: ${isTransferPaid ? 'Paid' : 'Pending'}
+                  </span>
+                `}
+              </div>
+            </div>
 
-                    <div class="flex flex-wrap items-center gap-2 shrink-0">
-                      ${canWrite ? `
-                        <button type="button" data-action="absensi-edit-event-assign" data-evg-id="${escapeHtml(ev.id)}"
-                          class="px-3 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-xs font-semibold text-slate-200 transition-colors">
-                          Kelola Assign PIC
-                        </button>
-                        <button type="button" data-action="absensi-toggle-transfer" data-evg-id="${escapeHtml(ev.id)}"
-                          title="Status transfer dana event ke Koor (terpisah dari status bayar ke masing-masing PIC)"
-                          class="px-3 py-1.5 rounded-lg border text-xs font-extrabold uppercase tracking-wide transition-colors flex items-center gap-1.5 ${
-                            isTransferPaid
-                              ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-300'
-                              : 'bg-orange-500/15 hover:bg-elevated border-orange-500/40 text-orange-300'
-                          }">
-                          <span class="w-1.5 h-1.5 rounded-full ${isTransferPaid ? 'bg-emerald-400' : 'bg-orange-400'}"></span>
-                          <span>Transfer Event: ${isTransferPaid ? 'Paid' : 'Pending'}</span>
-                        </button>
-                      ` : `
-                        <span class="px-3 py-1.5 rounded-lg border text-xs font-bold uppercase ${isTransferPaid ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300' : 'bg-orange-500/15 border-orange-500/40 text-orange-300'}">
-                          Transfer Event: ${isTransferPaid ? 'Paid' : 'Pending'}
-                        </span>
-                      `}
-                    </div>
-                  </div>
-
-                  <div class="px-4 py-2 bg-canvas/60 border-b border-line/70 text-[11px] text-slate-400">
-                    Status <strong class="text-slate-200">Transfer Event</strong> menandakan dana event sudah ditransfer ke Koor. Untuk menandai pembayaran ke masing-masing PIC, gunakan tab <strong class="text-emerald-300">PIC Fee</strong>.
-                  </div>
-
-                  ${ev.records.length === 0 ? `
-                    <div class="p-6 text-center text-xs text-slate-500">Belum ada PIC/Koor di-assign pada event ini.</div>
-                  ` : `
-                    <div class="divide-y divide-line/70">
-                      ${ev.records.map((rec) => {
-                        const isPresent = rec.attendanceStatus === 'present';
-                        const st = resolveAttendanceDisplayStatus(rec, ev.transferStatus);
-                        const checkinLabel = isPresent
-                          ? `Hadir${rec.checkedInAt ? ` (${formatHHMM(new Date(rec.checkedInAt))}${rec.checkedInMethod === 'manual' ? ' • Manual' : ' • Auto'})` : ''}`
-                          : 'Belum Hadir';
-                        return `
-                          <div class="px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3 hover:bg-elevated/50 transition-colors">
-                            <div class="min-w-0 space-y-1">
-                              <div class="flex items-center gap-2 flex-wrap">
-                                <span class="text-sm font-bold text-white">${escapeHtml(rec.picName)}</span>
-                                ${renderAssigneeRoleBadge(rec.assigneeRole)}
-                              </div>
-                              <div class="flex flex-wrap items-center gap-2 text-xs">
-                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold ${isPresent ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35' : 'bg-elevated text-slate-400 border border-slate-600'}">
-                                  ${escapeHtml(checkinLabel)}
-                                </span>
-                                ${renderStatusBadge(st)}
-                              </div>
-                              ${rec.approvalStatus === 'declined' && rec.declineReason ? `
-                                <div class="text-xs text-red-300 bg-red-950/40 border border-red-700/60 rounded-lg px-2.5 py-1.5 mt-1">
-                                  <strong>Alasan Decline:</strong> ${escapeHtml(rec.declineReason)}
-                                </div>
-                              ` : ''}
-                            </div>
-
-                            <div class="flex flex-wrap items-center justify-between lg:justify-end gap-2 shrink-0">
-                              <div class="font-mono text-sm font-extrabold ${rec.approvalStatus === 'declined' ? 'text-slate-500 line-through' : 'text-white'} mr-1">
-                                ${escapeHtml(formatRupiah(rec.fee))}
-                              </div>
-                              ${canWrite ? `
-                                ${!isPresent ? `
-                                  <button type="button" data-action="absensi-mark-present" data-pic-id="${escapeHtml(rec.picId)}" data-evg-id="${escapeHtml(ev.id)}"
-                                    class="px-2.5 py-1.5 rounded-lg bg-brand/15 hover:bg-brand/25 border border-brand/45 text-brand-soft text-xs font-bold transition-colors">
-                                    Tandai Hadir
-                                  </button>
-                                ` : ''}
-                                ${rec.approvalStatus !== 'approved' ? `
-                                  <button type="button" data-action="absensi-approve" data-pic-id="${escapeHtml(rec.picId)}" data-evg-id="${escapeHtml(ev.id)}"
-                                    class="px-2.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold transition-colors">
-                                    Approve
-                                  </button>
-                                ` : ''}
-                                ${rec.approvalStatus !== 'declined' ? `
-                                  <button type="button" data-action="absensi-decline" data-pic-id="${escapeHtml(rec.picId)}" data-evg-id="${escapeHtml(ev.id)}"
-                                    class="px-2.5 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-950/80 border border-red-500/45 text-red-300 text-xs font-bold transition-colors">
-                                    Decline
-                                  </button>
-                                ` : ''}
-                              ` : ''}
-                            </div>
+            ${ev.records.length === 0 ? `
+              <div class="p-6 text-center text-xs text-slate-500">Belum ada PIC/BPH di-assign pada event ini.</div>
+            ` : `
+              <div class="divide-y divide-line/70">
+                ${ev.records.map((rec) => {
+                  const isPresent = rec.attendanceStatus === 'present';
+                  const canApproveOrDecline = canWrite && isPresent && ev.isFinished;
+                  const st = resolveAttendanceDisplayStatus(rec, ev.transferStatus);
+                  const checkinLabel = isPresent
+                    ? `Hadir${rec.checkedInAt ? ` (${formatHHMM(new Date(rec.checkedInAt))}${rec.checkedInMethod === 'manual' ? ' • Manual' : ' • Auto'})` : ''}`
+                    : 'Belum Hadir';
+                  return `
+                    <div class="px-4 sm:px-5 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3 hover:bg-elevated/50 transition-colors">
+                      <div class="min-w-0 space-y-1">
+                        <div class="flex items-center gap-2 flex-wrap">
+                          <span class="text-sm font-bold text-white">${escapeHtml(rec.picName)}</span>
+                          ${renderAssigneeRoleBadge(rec.assigneeRole)}
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 text-xs">
+                          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold ${isPresent ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35' : 'bg-elevated text-slate-400 border border-slate-600'}">
+                            ${escapeHtml(checkinLabel)}
+                          </span>
+                          ${renderStatusBadge(st)}
+                          ${isPresent && !ev.isFinished && rec.approvalStatus === 'pending' ? `
+                            <span class="text-[11px] text-slate-500 italic">Approval aktif setelah event selesai</span>
+                          ` : ''}
+                        </div>
+                        ${rec.approvalStatus === 'declined' && rec.declineReason ? `
+                          <div class="text-xs text-red-300 bg-red-950/40 border border-red-700/60 rounded-lg px-2.5 py-1.5 mt-1">
+                            <strong>Alasan Decline:</strong> ${escapeHtml(rec.declineReason)}
                           </div>
-                        `;
-                      }).join('')}
+                        ` : ''}
+                      </div>
+
+                      <div class="flex flex-wrap items-center justify-between lg:justify-end gap-2 shrink-0">
+                        <div class="font-mono text-sm font-extrabold ${rec.approvalStatus === 'declined' ? 'text-slate-500 line-through' : 'text-white'} mr-1">
+                          ${escapeHtml(formatRupiah(rec.fee))}
+                        </div>
+                        ${canWrite && !isPresent ? `
+                          <button type="button" data-action="absensi-mark-present" data-pic-id="${escapeHtml(rec.picId)}" data-evg-id="${escapeHtml(ev.id)}"
+                            class="px-3 py-1.5 rounded-lg bg-brand/15 hover:bg-brand/25 border border-brand/45 text-brand-soft text-xs font-bold transition-colors">
+                            Hadir
+                          </button>
+                        ` : ''}
+                        ${canApproveOrDecline && rec.approvalStatus !== 'approved' ? `
+                          <button type="button" data-action="absensi-approve" data-pic-id="${escapeHtml(rec.picId)}" data-evg-id="${escapeHtml(ev.id)}"
+                            class="px-2.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold transition-colors">
+                            Approve
+                          </button>
+                        ` : ''}
+                        ${canApproveOrDecline && rec.approvalStatus !== 'declined' ? `
+                          <button type="button" data-action="absensi-decline" data-pic-id="${escapeHtml(rec.picId)}" data-evg-id="${escapeHtml(ev.id)}"
+                            class="px-2.5 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-950/80 border border-red-500/45 text-red-300 text-xs font-bold transition-colors">
+                            Decline
+                          </button>
+                        ` : ''}
+                      </div>
                     </div>
-                  `}
-                </div>
-              `;
-            }).join('')}
+                  `;
+                }).join('')}
+              </div>
+            `}
           </div>
         ` : '';
 
         return `
           <div class="bg-surface border ${isExpanded ? 'border-emerald-500/40' : 'border-line'} rounded-2xl overflow-hidden transition-colors">
-            <button type="button" data-action="absensi-toggle-day" data-day-key="${escapeHtml(day.key)}"
+            <button type="button" data-action="absensi-toggle-event" data-evg-id="${escapeHtml(ev.id)}"
               class="w-full text-left px-5 py-4 hover:bg-elevated/50 transition-colors flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div class="min-w-0 space-y-1">
-                <div class="flex items-center gap-2.5 flex-wrap">
-                  <span class="text-base font-extrabold text-white">${escapeHtml(day.date ? formatDateReadable(day.date) : 'Tanpa Tanggal')}</span>
-                  <span class="px-2 py-0.5 rounded bg-elevated border border-line text-[11px] font-bold text-slate-300">${day.events.length} Event</span>
-                  ${transferDayBadge}
-                  ${day.waitingApprovalCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-orange-500/15 border border-orange-500/40 text-[10px] font-bold text-orange-300">${day.waitingApprovalCount} Perlu Approval</span>` : ''}
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-base font-extrabold text-white">${escapeHtml(ev.eventTitle)}</span>
+                  <span class="px-2 py-0.5 rounded bg-elevated border border-line text-[10px] font-mono font-bold text-slate-300">${ev.roomCount} Rundown</span>
+                  <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase ${ev.isFinished ? 'bg-elevated text-slate-400 border border-line' : 'bg-brand/15 text-brand-soft border border-brand/40'}">${ev.isFinished ? 'Selesai' : 'Aktif'}</span>
+                  ${ev.waitingApprovalCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-orange-500/15 border border-orange-500/40 text-[10px] font-bold text-orange-300">${ev.waitingApprovalCount} Perlu Approval</span>` : ''}
                 </div>
                 <div class="text-xs text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <span>Incharge Hari Ini: <strong class="text-emerald-300">${day.koorSet.size} Koor</strong> &bull; <strong class="text-slate-200">${day.picSet.size} PIC</strong></span>
-                  <span class="truncate max-w-md">${escapeHtml(day.events.map((e) => e.eventTitle).join(', '))}</span>
+                  <span>${escapeHtml(ev.date ? formatDateReadable(ev.date) : 'Tanpa Tanggal')}</span>
+                  ${ev.startTime ? `<span>Start: <strong class="font-mono text-slate-200">${escapeHtml(ev.startTime)}</strong></span>` : ''}
+                  <span>Incharge: <strong class="role-text-bph">${ev.bphCount} BPH</strong> &bull; <strong class="text-slate-200">${ev.picCount} PIC</strong></span>
                 </div>
               </div>
               <div class="flex items-center justify-between md:justify-end gap-3 shrink-0">
                 <div class="text-right">
-                  <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total Budget Hari Ini</div>
-                  <div class="font-mono text-lg font-extrabold text-brand-soft tabular-nums">${escapeHtml(formatRupiah(day.totalBudget))}</div>
+                  <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total Budget Event</div>
+                  <div class="font-mono text-lg font-extrabold text-brand-soft tabular-nums">${escapeHtml(formatRupiah(ev.totalBudget))}</div>
                 </div>
                 <svg class="w-5 h-5 text-slate-400 transition-transform ${isExpanded ? 'rotate-180 text-emerald-300' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                   <polyline points="6 9 12 15 18 9"></polyline>
                 </svg>
               </div>
             </button>
-            ${eventsDetailHtml}
+            ${detailHtml}
           </div>
         `;
       }).join('');
@@ -1638,26 +1814,26 @@ function renderAllEventsBudgetTabHtml(canWrite) {
         <div class="text-[11px] text-slate-400 mt-1">${allEvents.length} Event Group gabungan</div>
       </div>
       <div class="bg-surface border border-line rounded-2xl p-4">
-        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Transfer ke Koor (Paid)</div>
-        <div class="font-mono text-2xl font-extrabold text-emerald-400 mt-1 tabular-nums">${escapeHtml(formatRupiah(grandPaidBudget))}</div>
-        <div class="text-[11px] text-slate-400 mt-1">${allEvents.filter((e) => e.transferStatus === 'paid').length} event sudah Paid</div>
-      </div>
-      <div class="bg-surface border border-line rounded-2xl p-4">
-        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Transfer ke Koor (Pending)</div>
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Transfer ke BPH (Pending)</div>
         <div class="font-mono text-2xl font-extrabold text-orange-300 mt-1 tabular-nums">${escapeHtml(formatRupiah(grandPendingBudget))}</div>
         <div class="text-[11px] text-slate-400 mt-1">${allEvents.filter((e) => e.transferStatus !== 'paid').length} event masih Pending</div>
       </div>
       <div class="bg-surface border border-line rounded-2xl p-4">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Transfer ke BPH (Paid)</div>
+        <div class="font-mono text-2xl font-extrabold text-emerald-400 mt-1 tabular-nums">${escapeHtml(formatRupiah(grandPaidBudget))}</div>
+        <div class="text-[11px] text-slate-400 mt-1">${allEvents.filter((e) => e.transferStatus === 'paid').length} event sudah Paid</div>
+      </div>
+      <div class="bg-surface border border-line rounded-2xl p-4">
         <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Menunggu Approval</div>
         <div class="font-mono text-2xl font-extrabold ${pendingApprovalTotal > 0 ? 'text-orange-300' : 'text-slate-300'} mt-1 tabular-nums">${pendingApprovalTotal}</div>
-        <div class="text-[11px] text-slate-400 mt-1">PIC/Koor sudah Hadir &amp; perlu verifikasi</div>
+        <div class="text-[11px] text-slate-400 mt-1">Event selesai &amp; siap verifikasi</div>
       </div>
     </div>
 
     <!-- Search & Filter -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <input id="absensi-events-search" type="text" value="${escapeHtml(state.absensiSearch || '')}"
-        placeholder="Cari nama event, tanggal, atau nama PIC..."
+        placeholder="Cari nama Event Group, tanggal, atau nama PIC..."
         class="w-full sm:max-w-sm px-3.5 py-2.5 rounded-xl bg-surface border border-line focus:border-emerald-400 focus:outline-none text-sm text-white placeholder-slate-500" />
       <div class="flex items-center gap-1.5 flex-wrap">
         ${[
@@ -1677,22 +1853,22 @@ function renderAllEventsBudgetTabHtml(canWrite) {
       </div>
     </div>
 
-    <!-- Per-Day Budget Accordion List -->
+    <!-- Event Group Accordion List -->
     <div class="space-y-3">
-      ${daysHtml}
+      ${eventCardsHtml}
     </div>
   `;
 }
 
-// ==================== 8. TAB 2: PIC FEE (KOOR / ADMIN) ====================
+// ==================== 8. TAB 2: PIC FEE (BPH / ADMIN) ====================
 function buildPicFeeList() {
   const list = [];
   const seenPicIds = new Set();
 
-  // All PIC & Koor from /pics (exclude Admin accounts)
+  // All PIC, Ca-BPH & BPH from /pics (exclude Admin accounts)
   Object.entries(state.pics || {}).forEach(([picId, p]) => {
     if (!p || typeof p !== 'object') return;
-    if (p.accountRole === 'Admin') return;
+    if (getLivePicEventRole(picId, p) === 'Admin') return;
     seenPicIds.add(picId);
     list.push(computePicFeeSummary(picId, p));
   });
@@ -1701,13 +1877,15 @@ function buildPicFeeList() {
   Object.keys(state.allPicAttendance || {}).forEach((picId) => {
     if (seenPicIds.has(picId)) return;
     const p = state.pics?.[picId];
-    if (p && p.accountRole === 'Admin') return;
+    if (p && getLivePicEventRole(picId, p) === 'Admin') return;
     list.push(computePicFeeSummary(picId, p || { name: picId }));
   });
 
   return list.sort((a, b) => {
     if (b.waitingFee !== a.waitingFee) return b.waitingFee - a.waitingFee;
-    if (a.role !== b.role) return a.role === 'Koor' ? -1 : 1;
+    const ra = getAssigneeSortRank(a.role);
+    const rb = getAssigneeSortRank(b.role);
+    if (ra !== rb) return ra - rb;
     return a.name.localeCompare(b.name);
   });
 }
@@ -1730,44 +1908,44 @@ function computePicFeeSummary(picId, picObj) {
     })
     .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
-  let waitingFee = 0;
   let pendingFee = 0;
+  let waitingFee = 0;
   let paidFee = 0;
-  let waitingCount = 0;
   let pendingCount = 0;
+  let waitingCount = 0;
   let paidCount = 0;
 
   records.forEach((r) => {
-    if (r.displayStatus.key === 'waiting') {
-      waitingFee += r.fee;
-      waitingCount += 1;
-    } else if (r.displayStatus.key === 'pending') {
+    if (r.displayStatus.key === 'pending') {
       pendingFee += r.fee;
       pendingCount += 1;
+    } else if (r.displayStatus.key === 'waiting') {
+      waitingFee += r.fee;
+      waitingCount += 1;
     } else if (r.displayStatus.key === 'paid') {
       paidFee += r.fee;
       paidCount += 1;
     }
   });
 
-  const role = picObj?.accountRole === 'Koor' ? 'Koor' : 'PIC';
+  const role = getPicDefaultEventRole(picObj, picId);
   return {
     picId,
     name: String(picObj?.name || records[0]?.picName || picId),
     major: String(picObj?.major || ''),
     role,
     records,
-    waitingFee,
     pendingFee,
+    waitingFee,
     paidFee,
-    waitingCount,
     pendingCount,
+    waitingCount,
     paidCount
   };
 }
 
 function renderPicFeeTabHtml(canWrite) {
-  // Detail View for a single PIC/Koor
+  // Detail View for a single PIC/BPH
   if (state.picFeeSelectedPicId) {
     const picId = state.picFeeSelectedPicId;
     const picObj = state.pics?.[picId] || { name: picId };
@@ -1800,7 +1978,7 @@ function renderPicFeeTabHtml(canWrite) {
           ` : ''}
         </div>
 
-        <!-- PIC Fee Header Card -->
+        <!-- PIC Fee Header Card (Order: 1. Pending, 2. Waiting, 3. Paid) -->
         <div class="bg-surface border border-line rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div class="space-y-1">
             <div class="flex items-center gap-2 flex-wrap">
@@ -1814,12 +1992,12 @@ function renderPicFeeTabHtml(canWrite) {
           </div>
           <div class="grid grid-cols-3 gap-3 shrink-0">
             <div class="px-3.5 py-2.5 rounded-xl bg-canvas border border-line">
-              <div class="text-[10px] font-bold uppercase text-yellow-300">Waiting</div>
-              <div class="font-mono text-sm sm:text-base font-extrabold text-yellow-300 mt-0.5">${escapeHtml(formatRupiah(summary.waitingFee))}</div>
-            </div>
-            <div class="px-3.5 py-2.5 rounded-xl bg-canvas border border-line">
               <div class="text-[10px] font-bold uppercase text-orange-300">Pending</div>
               <div class="font-mono text-sm sm:text-base font-extrabold text-orange-300 mt-0.5">${escapeHtml(formatRupiah(summary.pendingFee))}</div>
+            </div>
+            <div class="px-3.5 py-2.5 rounded-xl bg-canvas border border-line">
+              <div class="text-[10px] font-bold uppercase text-yellow-300">Waiting</div>
+              <div class="font-mono text-sm sm:text-base font-extrabold text-yellow-300 mt-0.5">${escapeHtml(formatRupiah(summary.waitingFee))}</div>
             </div>
             <div class="px-3.5 py-2.5 rounded-xl bg-canvas border border-line">
               <div class="text-[10px] font-bold uppercase text-emerald-300">Paid</div>
@@ -1883,7 +2061,7 @@ function renderPicFeeTabHtml(canWrite) {
                         </div>
                         <div class="text-xs text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-1">
                           <span>Event: <strong class="text-slate-200">${escapeHtml(rec.eventName || '-')}</strong></span>
-                          <span>Transfer Event Koor: <strong class="${rec.liveTransfer === 'paid' ? 'text-emerald-300' : 'text-orange-300'}">${rec.liveTransfer === 'paid' ? 'Paid' : 'Pending'}</strong></span>
+                          <span>Transfer Event BPH: <strong class="${rec.liveTransfer === 'paid' ? 'text-emerald-300' : 'text-orange-300'}">${rec.liveTransfer === 'paid' ? 'Paid' : 'Pending'}</strong></span>
                           ${isPaid && rec.paidAt ? `<span>Dibayar: <span class="text-emerald-300">${escapeHtml(formatDateTimeReadable(rec.paidAt))}</span></span>` : ''}
                         </div>
                         ${rec.approvalStatus === 'declined' && rec.declineReason ? `
@@ -1926,24 +2104,25 @@ function renderPicFeeTabHtml(canWrite) {
 
   const filtered = allList.filter((item) => {
     if (filter === 'waiting' && item.waitingFee <= 0) return false;
-    if (filter === 'koor' && item.role !== 'Koor') return false;
-    if (filter === 'pic' && item.role !== 'PIC') return false;
+    if ((filter === 'bph' || filter === 'koor') && !isBphOrKoorRole(item.role)) return false;
+    if (filter === 'cabph' && item.role !== 'Ca-BPH') return false;
+    if (filter === 'pic' && (isBphOrKoorRole(item.role) || item.role === 'Ca-BPH')) return false;
     if (!q) return true;
     return item.name.toLowerCase().includes(q) || item.major.toLowerCase().includes(q);
   });
 
-  const totalWaitingAll = allList.reduce((s, x) => s + x.waitingFee, 0);
   const totalPendingAll = allList.reduce((s, x) => s + x.pendingFee, 0);
+  const totalWaitingAll = allList.reduce((s, x) => s + x.waitingFee, 0);
   const totalPaidAll = allList.reduce((s, x) => s + x.paidFee, 0);
 
   return `
-    <!-- Summary Strip -->
-    <div class="bg-surface border border-line rounded-2xl p-4">
+    <!-- Summary Strip (Order: 1. Pending, 2. Waiting, 3. Paid) -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+      <div class="bg-surface border border-line rounded-2xl p-4">
         <div class="text-[11px] font-semibold uppercase tracking-wider text-orange-300">Menunggu Transfer Event (Pending)</div>
         <div class="font-mono text-2xl font-extrabold text-orange-300 mt-1 tabular-nums">${escapeHtml(formatRupiah(totalPendingAll))}</div>
         <div class="text-[11px] text-slate-400 mt-1">Menunggu transfer dari SPV</div>
       </div>
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
       <div class="bg-surface border border-line rounded-2xl p-4">
         <div class="text-[11px] font-semibold uppercase tracking-wider text-yellow-300">Total Belum Ditransfer (Waiting)</div>
         <div class="font-mono text-2xl font-extrabold text-yellow-300 mt-1 tabular-nums">${escapeHtml(formatRupiah(totalWaitingAll))}</div>
@@ -1952,25 +2131,26 @@ function renderPicFeeTabHtml(canWrite) {
       <div class="bg-surface border border-line rounded-2xl p-4">
         <div class="text-[11px] font-semibold uppercase tracking-wider text-emerald-300">Total Sudah Ditransfer (Paid)</div>
         <div class="font-mono text-2xl font-extrabold text-emerald-400 mt-1 tabular-nums">${escapeHtml(formatRupiah(totalPaidAll))}</div>
-        <div class="text-[11px] text-slate-400 mt-1">Total fee PIC &amp; Koor yang sudah lunas</div>
+        <div class="text-[11px] text-slate-400 mt-1">Total fee PIC &amp; BPH yang sudah lunas</div>
       </div>
     </div>
 
     <!-- Search & Filter -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <input id="picfee-search-input" type="text" value="${escapeHtml(state.picFeeSearch || '')}"
-        placeholder="Cari nama PIC / Koor atau jurusan..."
+        placeholder="Cari nama PIC / BPH atau jurusan..."
         class="w-full sm:max-w-sm px-3.5 py-2.5 rounded-xl bg-surface border border-line focus:border-emerald-400 focus:outline-none text-sm text-white placeholder-slate-500" />
       <div class="flex items-center gap-1.5 flex-wrap">
         ${[
           { key: 'all', label: `Semua (${allList.length})` },
           { key: 'waiting', label: `Waiting (${allList.filter((x) => x.waitingFee > 0).length})` },
-          { key: 'koor', label: `Koor (${allList.filter((x) => x.role === 'Koor').length})` },
-          { key: 'pic', label: `PIC (${allList.filter((x) => x.role === 'PIC').length})` }
+          { key: 'bph', label: `BPH (${allList.filter((x) => isBphOrKoorRole(x.role)).length})` },
+          { key: 'cabph', label: `Ca-BPH (${allList.filter((x) => x.role === 'Ca-BPH').length})` },
+          { key: 'pic', label: `Member (${allList.filter((x) => !isBphOrKoorRole(x.role) && x.role !== 'Ca-BPH').length})` }
         ].map((f) => `
           <button type="button" data-action="picfee-filter" data-filter="${f.key}"
             class="px-3 py-2 rounded-lg border text-xs font-bold transition-colors ${
-              filter === f.key
+              filter === f.key || (filter === 'koor' && f.key === 'bph')
                 ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
                 : 'bg-surface border-line text-slate-400 hover:text-white'
             }">
@@ -1980,10 +2160,10 @@ function renderPicFeeTabHtml(canWrite) {
       </div>
     </div>
 
-    <!-- PIC & Koor Fee List -->
+    <!-- PIC & BPH Fee List -->
     <div class="bg-surface border border-line rounded-2xl overflow-hidden">
       ${filtered.length === 0 ? `
-        <div class="p-10 text-center text-sm text-slate-400">Tidak ada PIC/Koor yang sesuai filter.</div>
+        <div class="p-10 text-center text-sm text-slate-400">Tidak ada PIC/BPH yang sesuai filter.</div>
       ` : `
         <div class="divide-y divide-line/70">
           ${filtered.map((item) => `
@@ -1997,8 +2177,8 @@ function renderPicFeeTabHtml(canWrite) {
                 </div>
                 <div class="text-xs text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-1">
                   <span>${item.records.length} event incharge</span>
-                  ${item.waitingCount > 0 ? `<span class="text-yellow-300 font-semibold">${item.waitingCount} Waiting</span>` : ''}
                   ${item.pendingCount > 0 ? `<span class="text-orange-300">${item.pendingCount} Pending</span>` : ''}
+                  ${item.waitingCount > 0 ? `<span class="text-yellow-300 font-semibold">${item.waitingCount} Waiting</span>` : ''}
                   ${item.paidCount > 0 ? `<span class="text-emerald-300">${item.paidCount} Paid</span>` : ''}
                 </div>
               </div>
@@ -2099,12 +2279,17 @@ function renderMemberAttendanceSection(container, pic, subTabsHtml) {
   const paidFee = approvedRecords.filter((r) => r.displayStatus.key === 'paid').reduce((s, r) => s + r.fee, 0);
   const waitingFee = approvedRecords.filter((r) => r.displayStatus.key === 'waiting').reduce((s, r) => s + r.fee, 0);
   const pendingFee = approvedRecords.filter((r) => r.displayStatus.key === 'pending').reduce((s, r) => s + r.fee, 0);
+  const waitingCombinedFee = waitingFee + pendingFee;
+
+  const paidCount = records.filter((r) => r.displayStatus.key === 'paid').length;
+  const waitingCombinedCount = records.filter((r) => WAITING_BUCKET_KEYS.has(r.displayStatus.key)).length;
+  const rejectedCount = records.filter((r) => r.displayStatus.key === 'rejected').length;
 
   const filterChips = [
     { key: 'all', label: `Semua (${records.length})` },
-    { key: 'paid', label: `Paid (${records.filter((r) => r.displayStatus.key === 'paid').length})` },
-    { key: 'waiting', label: `Waiting (${records.filter((r) => WAITING_BUCKET_KEYS.has(r.displayStatus.key)).length})` },
-    { key: 'rejected', label: `Rejected (${records.filter((r) => r.displayStatus.key === 'rejected').length})` }
+    { key: 'paid', label: `Paid (${paidCount})` },
+    { key: 'waiting', label: `Waiting (${waitingCombinedCount})` },
+    { key: 'rejected', label: `Rejected (${rejectedCount})` }
   ];
 
   const rowsHtml = filtered.length === 0
@@ -2162,32 +2347,32 @@ function renderMemberAttendanceSection(container, pic, subTabsHtml) {
   container.innerHTML = `
     ${subTabsHtml}
 
-    <!-- Summary Counters -->
+    <!-- Summary Counters (Total Fee Disetujui di posisi paling kanan) -->
     <div class="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
       <div class="bg-surface border border-line rounded-2xl p-5">
         <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Incharge Disetujui</div>
         <div class="font-mono text-2xl sm:text-3xl font-extrabold text-white mt-1.5 tabular-nums">${approvedRecords.length} <span class="text-sm font-semibold text-slate-400">event</span></div>
       </div>
       <div class="bg-surface border border-line rounded-2xl p-5">
-        <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Fee Disetujui</div>
-        <div class="font-mono text-2xl sm:text-3xl font-extrabold text-brand-soft mt-1.5 tabular-nums">${escapeHtml(formatRupiah(totalApprovedFee))}</div>
-      </div>
-      <div class="bg-surface border border-line rounded-2xl p-5">
         <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Rincian Status Fee</div>
         <div class="mt-1.5 space-y-1 text-xs">
           <div class="flex items-center justify-between">
-            <span class="text-emerald-300 font-semibold">Paid</span>
+            <span class="text-emerald-300 font-semibold">Paid (${paidCount})</span>
             <span class="font-mono font-bold text-emerald-300">${escapeHtml(formatRupiah(paidFee))}</span>
           </div>
           <div class="flex items-center justify-between">
-            <span class="text-yellow-300 font-semibold">Waiting</span>
-            <span class="font-mono font-bold text-yellow-300">${escapeHtml(formatRupiah(waitingFee))}</span>
+            <span class="text-yellow-300 font-semibold">Waiting (${waitingCombinedCount})</span>
+            <span class="font-mono font-bold text-yellow-300">${escapeHtml(formatRupiah(waitingCombinedFee))}</span>
           </div>
           <div class="flex items-center justify-between">
-            <span class="text-orange-300 font-semibold">Pending</span>
-            <span class="font-mono font-bold text-orange-300">${escapeHtml(formatRupiah(pendingFee))}</span>
+            <span class="text-red-300 font-semibold">Rejected (${rejectedCount})</span>
+            <span class="font-mono font-bold text-red-300">${rejectedCount} event</span>
           </div>
         </div>
+      </div>
+      <div class="bg-surface border border-line rounded-2xl p-5">
+        <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Fee Disetujui</div>
+        <div class="font-mono text-2xl sm:text-3xl font-extrabold text-brand-soft mt-1.5 tabular-nums">${escapeHtml(formatRupiah(totalApprovedFee))}</div>
       </div>
     </div>
 
@@ -2229,12 +2414,21 @@ function handleAttendanceAction(action, actionEl) {
       state.picFeeSelectedKeys = [];
       renderAbsensiView();
       return true;
+    case 'absensi-toggle-event': {
+      const evgId = actionEl.dataset.evgId || '';
+      state.absensiExpandedDate = state.absensiExpandedDate === evgId ? null : evgId;
+      renderAbsensiView();
+      return true;
+    }
     case 'absensi-toggle-day': {
       const key = actionEl.dataset.dayKey || '';
       state.absensiExpandedDate = state.absensiExpandedDate === key ? null : key;
       renderAbsensiView();
       return true;
     }
+    case 'absensi-rename-event-group':
+      openRenameEventGroupModal(actionEl.dataset.evgId);
+      return true;
     case 'absensi-events-filter':
       state.absensiFilter = actionEl.dataset.filter || 'all';
       renderAbsensiView();
@@ -2363,7 +2557,9 @@ export {
   saveEventGroupAndAssignments,
   submitDeclineAttendance,
   submitEditEventAssignModal,
+  submitRenameEventGroup,
   syncEventGroupCompletionOnRoomArchive,
+  syncEventGroupStartTimeFromRoom,
   unmountAbsensiView,
   unsubscribeAttendanceData
 };

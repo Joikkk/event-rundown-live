@@ -554,8 +554,8 @@ function renderDraftRundownRows() {
         <td class="py-2.5 px-2.5 text-center font-mono text-slate-400 font-bold pt-3.5">${idx + 1}</td>
         <td class="py-2 px-2">
           <input type="time" data-draft-idx="${idx}" data-draft-field="startTime" value="${escapeHtml(row.startTime)}" class="w-full px-2 py-1.5 rounded bg-surface border ${hasGap ? 'border-orange-500' : 'border-line-strong'} focus:border-brand focus:outline-none text-xs text-white font-mono" />
-          <div class="text-[10px] font-mono text-slate-500 mt-0.5">&ndash; ${escapeHtml(endTime || '--:--')}</div>
-          ${hasGap ? `<div class="text-[10px] text-orange-400 font-semibold mt-0.5">Gap (prev: ${escapeHtml(prevEnd)})</div>` : ''}
+          <div data-draft-end="${idx}" class="text-[10px] font-mono text-slate-500 mt-0.5">&ndash; ${escapeHtml(endTime || '--:--')}</div>
+          <div data-draft-gap="${idx}" class="${hasGap ? '' : 'd-none '}text-[10px] text-orange-400 font-semibold mt-0.5">${hasGap ? `Gap (prev: ${escapeHtml(prevEnd)})` : ''}</div>
         </td>
         <td class="py-2 px-2">
           <input type="number" min="1" max="1440" data-draft-idx="${idx}" data-draft-field="duration" value="${escapeHtml(row.duration)}" class="w-full px-2 py-1.5 rounded bg-surface border border-line-strong focus:border-brand focus:outline-none text-xs text-white font-mono" />
@@ -591,6 +591,45 @@ function cascadeDraftFrom(startIdx) {
     const prev = state.draftItems[i - 1];
     const nextStart = addMinutesToHHMM(prev.startTime, prev.duration);
     if (nextStart) state.draftItems[i].startTime = nextStart;
+  }
+}
+
+// In-place DOM sync for cascaded draft rows so active <input type="time"> is NEVER destroyed mid-typing
+function syncDraftCascadeDom(changedIdx) {
+  const tbody = document.getElementById('room-draft-tbody');
+  if (!tbody) return;
+  cascadeDraftFrom(changedIdx);
+
+  for (let i = 0; i < state.draftItems.length; i++) {
+    const row = state.draftItems[i];
+    const endTime = addMinutesToHHMM(row.startTime, row.duration);
+    const endEl = tbody.querySelector(`[data-draft-end="${i}"]`);
+    if (endEl) {
+      endEl.textContent = `– ${endTime || '--:--'}`;
+    }
+
+    // Only update startTime input value for downstream rows (never overwrite the row currently being edited!)
+    const startInput = tbody.querySelector(`input[data-draft-idx="${i}"][data-draft-field="startTime"]`);
+    if (startInput && i > changedIdx && document.activeElement !== startInput) {
+      startInput.value = row.startTime || '';
+    }
+
+    let hasGap = false;
+    let prevEnd = '';
+    if (i > 0 && !row.hardTime) {
+      const prev = state.draftItems[i - 1];
+      prevEnd = addMinutesToHHMM(prev.startTime, prev.duration);
+      hasGap = Boolean(prevEnd && row.startTime && row.startTime !== prevEnd);
+    }
+    if (startInput) {
+      startInput.classList.toggle('border-orange-500', hasGap);
+      startInput.classList.toggle('border-line-strong', !hasGap);
+    }
+    const gapEl = tbody.querySelector(`[data-draft-gap="${i}"]`);
+    if (gapEl) {
+      gapEl.classList.toggle('d-none', !hasGap);
+      gapEl.textContent = hasGap ? `Gap (prev: ${prevEnd})` : '';
+    }
   }
 }
 
@@ -841,6 +880,7 @@ export {
   openRoomModal,
   renderDraftRundownRows,
   renderRoomDetail,
+  syncDraftCascadeDom,
   updateDraftRundownVisibility,
   updateItemGapWarningUI
 };

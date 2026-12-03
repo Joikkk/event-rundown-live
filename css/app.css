@@ -469,6 +469,44 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   }
 }
 
+/* ==================== ROLE BADGE PALETTE (Member / Ca-BPH / BPH / Admin) ==================== */
+/* Member: sky-300 (#7dd3fc) */
+.role-badge-member {
+  color: #7dd3fc;
+  background-color: rgba(125, 211, 252, 0.15);
+  border: 1px solid rgba(125, 211, 252, 0.35);
+}
+.role-dot-member { background-color: #7dd3fc; }
+.role-text-member { color: #7dd3fc; }
+
+/* Ca-BPH: blue-600 (#2563eb) */
+.role-badge-cabph {
+  color: #2563eb;
+  background-color: rgba(37, 99, 235, 0.15);
+  border: 1px solid rgba(37, 99, 235, 0.38);
+}
+.role-dot-cabph { background-color: #2563eb; }
+.role-text-cabph { color: #2563eb; }
+
+/* BPH (ex-Koor): green-400 (#4ade80) */
+.role-badge-bph {
+  color: #4ade80;
+  background-color: rgba(74, 222, 128, 0.15);
+  border: 1px solid rgba(74, 222, 128, 0.35);
+}
+.role-dot-bph { background-color: #4ade80; }
+.role-text-bph { color: #4ade80; }
+
+/* Admin: rose-400 (#fb7185) */
+.role-badge-admin {
+  color: #fb7185;
+  background-color: rgba(251, 113, 133, 0.15);
+  border: 1px solid rgba(251, 113, 133, 0.35);
+}
+.role-dot-admin { background-color: #fb7185; }
+.role-text-admin { color: #fb7185; }
+
+
 
 
 

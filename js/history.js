@@ -217,7 +217,7 @@ function renderHistoryView(historyRooms) {
       <article class="bg-surface border ${hasAnyDelay ? 'border-red-800/70' : 'border-line'} rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div class="space-y-1.5 min-w-0">
           <div class="flex items-center gap-2.5 flex-wrap">
-            <h2 class="text-lg font-extrabold text-white truncate">${escapeHtml(room.name)}</h2>
+            <h2 class="text-lg font-extrabold text-white truncate">${escapeHtml(room.eventTitle || room.name)}</h2>
             <span class="px-2 py-0.5 rounded bg-elevated border border-line text-[11px] font-bold uppercase tracking-wider text-slate-300">SELESAI</span>
             ${hasAnyDelay
               ? `<span class="px-2.5 py-0.5 rounded bg-red-600 text-white font-mono text-xs font-bold">MAX DELAY +${stats.maxDelay} MNT</span>`
@@ -225,7 +225,7 @@ function renderHistoryView(historyRooms) {
             }
           </div>
           <p class="text-sm text-slate-400">
-            ${escapeHtml(room.eventTitle || 'Event')}${room.location ? ` &bull; ${escapeHtml(room.location)}` : ''} &bull; Selesai: <span class="text-slate-300 font-medium">${formatDateTimeReadable(room.completedAt)}</span>
+            ${escapeHtml(room.name || 'Ruangan')}${room.location ? ` &bull; ${escapeHtml(room.location)}` : ''} &bull; Selesai: <span class="text-slate-300 font-medium">${formatDateTimeReadable(room.completedAt)}</span>
           </p>
         </div>
 
@@ -278,9 +278,9 @@ function renderHistoryDetailModal(roomId) {
   state.historyDetailRoomId = roomId;
   const stats = computeRoomStats(room);
 
-  document.getElementById('history-modal-title').textContent = room.name;
+  document.getElementById('history-modal-title').textContent = room.eventTitle || room.name;
   document.getElementById('history-modal-subtitle').textContent =
-    `${room.eventTitle || 'Event'}${room.location ? ` • ${room.location}` : ''} • Selesai ${formatDateTimeReadable(room.completedAt)}`;
+    `${room.name || 'Ruangan'}${room.location ? ` • ${room.location}` : ''} • Selesai ${formatDateTimeReadable(room.completedAt)}`;
 
   const body = document.getElementById('history-modal-body');
   body.innerHTML = `

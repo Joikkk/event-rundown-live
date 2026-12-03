@@ -168,6 +168,22 @@ function getMemberDefaultPermissions() {
   return perms;
 }
 
+function getCaBphDefaultPermissions() {
+  const perms = {};
+  ALL_PERMISSION_KEYS.forEach((k) => {
+    perms[k] = k === 'roomsRead' || k === 'roomsWrite';
+  });
+  return perms;
+}
+
+function getDefaultPermissionsForRole(role) {
+  const normalized = normalizeAccountRole(role, 'Member');
+  if (normalized === 'Member') return getMemberDefaultPermissions();
+  if (normalized === 'Ca-BPH') return getCaBphDefaultPermissions();
+  // BPH (ex-Koor) & Admin get full operational access by default (customizable via Master switches)
+  return getFullPermissions();
+}
+
 function normalizeEmail(raw) {
   return String(raw || '').trim().toLowerCase();
 }
@@ -188,12 +204,14 @@ function encodeEmailIndexKey(rawEmail) {
 
 function normalizeAccountRole(rawRole, fallbackLabel = '') {
   const r = String(rawRole || '').trim().toLowerCase();
-  if (r === 'member' || r === 'pic' || r === 'pic / member') return 'Member';
-  if (r === 'koor' || r === 'koordinator' || r === 'coordinator') return 'Koor';
-  if (r === 'admin' || r === 'bph' || r === 'staff') return 'Admin';
+  if (r === 'member' || r === 'pic' || r === 'member (pic)' || r === 'pic / member') return 'Member';
+  if (r === 'ca-bph' || r === 'cabph' || r === 'ca bph' || r === 'calon bph') return 'Ca-BPH';
+  if (r === 'bph' || r === 'koor' || r === 'koordinator' || r === 'coordinator') return 'BPH';
+  if (r === 'admin' || r === 'staff') return 'Admin';
   const lbl = String(fallbackLabel || '').trim().toLowerCase();
-  if (lbl === 'member' || lbl === 'pic') return 'Member';
-  if (lbl === 'koor' || lbl === 'koordinator') return 'Koor';
+  if (lbl === 'member' || lbl === 'pic' || lbl === 'member (pic)') return 'Member';
+  if (lbl === 'ca-bph' || lbl === 'cabph' || lbl === 'ca bph') return 'Ca-BPH';
+  if (lbl === 'bph' || lbl === 'koor' || lbl === 'koordinator') return 'BPH';
   return 'Admin';
 }
 
@@ -202,10 +220,28 @@ function resolveAccountRole(accObj, uid = '') {
   if (accObj && typeof accObj === 'object') {
     if (accObj.role) return normalizeAccountRole(accObj.role, accObj.label);
     const lbl = String(accObj.label || '').trim().toLowerCase();
-    if (lbl === 'member') return 'Member';
-    if (lbl === 'koor' || lbl === 'koordinator') return 'Koor';
+    if (lbl === 'member' || lbl === 'pic') return 'Member';
+    if (lbl === 'ca-bph' || lbl === 'cabph' || lbl === 'ca bph') return 'Ca-BPH';
+    if (lbl === 'bph' || lbl === 'koor' || lbl === 'koordinator') return 'BPH';
   }
   return 'Admin';
+}
+
+function renderRoleBadgeHtml(role, { compact = false } = {}) {
+  const normalized = normalizeAccountRole(role, 'Member');
+  const sizeCls = compact
+    ? 'px-1.5 py-0.5 text-[9px] gap-1'
+    : 'px-2 py-0.5 text-[10px] gap-1';
+  if (normalized === 'Member') {
+    return `<span class="inline-flex items-center ${sizeCls} rounded-full font-bold uppercase tracking-wider role-badge-member"><span class="w-1.5 h-1.5 rounded-full role-dot-member"></span>Member</span>`;
+  }
+  if (normalized === 'Ca-BPH') {
+    return `<span class="inline-flex items-center ${sizeCls} rounded-full font-bold uppercase tracking-wider role-badge-cabph"><span class="w-1.5 h-1.5 rounded-full role-dot-cabph"></span>Ca-BPH</span>`;
+  }
+  if (normalized === 'BPH') {
+    return `<span class="inline-flex items-center ${sizeCls} rounded-full font-bold uppercase tracking-wider role-badge-bph"><span class="w-1.5 h-1.5 rounded-full role-dot-bph"></span>BPH</span>`;
+  }
+  return `<span class="inline-flex items-center ${sizeCls} rounded-full font-bold uppercase tracking-wider role-badge-admin"><span class="w-1.5 h-1.5 rounded-full role-dot-admin"></span>Admin</span>`;
 }
 
 function getLegacyFallbackPermissions(uid) {
@@ -237,12 +273,24 @@ function isMasterUser() {
   return Boolean(state.isMaster && state.user && state.user.uid === MASTER_UID);
 }
 
+function isBphUser() {
+  return Boolean(state.isAdmin && !state.isMaster && (state.accountRole === 'bph' || state.accountRole === 'koor') && state.user && state.accountStatus === 'active');
+}
+
 function isKoorUser() {
-  return Boolean(state.isAdmin && !state.isMaster && state.accountRole === 'koor' && state.user && state.accountStatus === 'active');
+  return isBphUser();
+}
+
+function isCaBphUser() {
+  return Boolean(state.isAdmin && !state.isMaster && state.accountRole === 'ca-bph' && state.user && state.accountStatus === 'active');
 }
 
 function isMemberUser() {
   return Boolean(state.isMember && !state.isMaster && !state.isAdmin && state.user && state.accountStatus === 'active');
+}
+
+function canAccessSelfPortal() {
+  return isMemberUser() || isCaBphUser();
 }
 
 function hasPermission(permKey) {
@@ -276,7 +324,13 @@ function getDefaultLegacyLabel(uid) {
 function getActorLabel() {
   if (!state.user) return 'Admin';
   if (state.user.uid === MASTER_UID) return 'Master';
-  const fallback = state.isMember ? 'Member' : (state.accountRole === 'koor' ? 'Koor' : getDefaultLegacyLabel(state.user.uid));
+  const fallback = state.isMember
+    ? 'Member'
+    : (state.accountRole === 'ca-bph'
+      ? 'Ca-BPH'
+      : ((state.accountRole === 'bph' || state.accountRole === 'koor')
+        ? 'BPH'
+        : getDefaultLegacyLabel(state.user.uid)));
   if (state.accountLabel) {
     return sanitizePublicLabel(state.accountLabel, fallback);
   }
@@ -329,16 +383,22 @@ export {
   ALL_PERMISSION_KEYS,
   getFullPermissions,
   getDefaultPermissionsForNewAccount,
+  getDefaultPermissionsForRole,
   getMemberDefaultPermissions,
+  getCaBphDefaultPermissions,
   normalizeEmail,
   encodeEmailIndexKey,
   normalizeAccountRole,
   resolveAccountRole,
+  renderRoleBadgeHtml,
   getLegacyFallbackPermissions,
   normalizePermissions,
   isMasterUser,
+  isBphUser,
   isKoorUser,
+  isCaBphUser,
   isMemberUser,
+  canAccessSelfPortal,
   hasPermission,
   hasAnyPermission,
   sanitizePublicLabel,

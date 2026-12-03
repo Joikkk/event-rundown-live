@@ -1,4 +1,9 @@
 import {
+  EmailAuthProvider,
+  reauthenticateWithCredential,
+  updatePassword
+} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {
   checkAndPerformAutoCheckIn,
   renderMemberAttendanceSection
 } from './attendance.js';
@@ -7,6 +12,7 @@ import {
 } from './cropper.js';
 import {
   MASTER_UID,
+  auth,
   db,
   get,
   onValue,
@@ -21,12 +27,15 @@ import {
   unmountProtectedView
 } from './main.js';
 import {
+  canAccessSelfPortal,
   encodeEmailIndexKey,
   hasPermission,
+  isCaBphUser,
   isMasterUser,
   isMemberUser,
   logAccountActivity,
-  normalizeEmail
+  normalizeEmail,
+  renderRoleBadgeHtml
 } from './permissions.js';
 import {
   state
@@ -372,11 +381,13 @@ function getPicListSorted(filterQuery = '', sortMode = 'az', majorFilterCodes = 
       });
       const majorCode = resolvePicMajorCode(p.major || state.picProfilesCache[id]?.major || '');
       const majorName = getPicMajorFullName(majorCode);
+      const linkedRole = String(p.accountRole || (p.linkedUid && state.managedAccounts?.[p.linkedUid]?.role) || '').trim();
       return {
         id,
         name: String(p.name || 'Tanpa Nama').trim(),
         major: majorCode,
         majorName,
+        accountRole: linkedRole,
         active: p.active !== false,
         createdAt: Number(p.createdAt || 0),
         updatedAt: Number(p.updatedAt || 0),
@@ -1206,7 +1217,10 @@ function renderPicDataView() {
       <div class="flex items-center gap-3.5 min-w-0">
         ${avatarHtml}
         <div class="min-w-0">
-          <div class="text-sm sm:text-base font-bold text-white group-hover:text-brand-soft truncate transition-colors">${escapeHtml(pic.name)}</div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="text-sm sm:text-base font-bold text-white group-hover:text-brand-soft truncate transition-colors">${escapeHtml(pic.name)}</span>
+            ${pic.accountRole ? renderRoleBadgeHtml(pic.accountRole, { compact: true }) : ''}
+          </div>
           ${majorSubtitle}
         </div>
       </div>
@@ -2222,7 +2236,7 @@ function compressMemberPhotoSquare(file) {
 }
 
 function startMemberProfileEdit() {
-  if (!isMemberUser() || !state.linkedPicId || !state.memberPic) return;
+  if (!canAccessSelfPortal() || !state.linkedPicId || !state.memberPic) return;
   const pic = state.memberPic;
   const prof = state.memberProfile || {};
   const rawSched = state.memberSchedule || {};
@@ -2316,7 +2330,7 @@ function removeMemberProfilePhoto() {
 }
 
 async function saveMemberSelfProfile() {
-  if (!isMemberUser() || !state.linkedPicId || !state.memberProfileDraft) return;
+  if (!canAccessSelfPortal() || !state.linkedPicId || !state.memberProfileDraft) return;
   syncMemberDraftFromDom();
 
   const picId = state.linkedPicId;
@@ -2418,7 +2432,7 @@ function renderMemberPortalView() {
   const container = document.getElementById('view-member-portal');
   if (!container) return;
 
-  if (!isMemberUser() || (state.view !== 'my-profile' && state.view !== 'my-attendance')) {
+  if (!canAccessSelfPortal() || (state.view !== 'my-profile' && state.view !== 'my-attendance')) {
     unmountProtectedView('view-member-portal');
     return;
   }
@@ -2428,12 +2442,13 @@ function renderMemberPortalView() {
 
   const isAttendanceTab = state.view === 'my-attendance';
   const picId = state.linkedPicId;
+  const isCaBph = isCaBphUser();
 
   const subTabsHtml = `
     <div>
-      <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-elevated border border-slate-600 text-slate-300 text-[11px] font-bold uppercase tracking-wider mb-1.5">
-        <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
-        Portal Member (PIC)
+      <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full ${isCaBph ? 'role-badge-cabph' : 'role-badge-member'} text-[11px] font-bold uppercase tracking-wider mb-1.5">
+        <span class="w-1.5 h-1.5 rounded-full ${isCaBph ? 'role-dot-cabph' : 'role-dot-member'}"></span>
+        ${isCaBph ? 'Portal Ca-BPH' : 'Portal Member (PIC)'}
       </div>
       <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
         ${isAttendanceTab ? 'Absensi &amp; Fee Saya' : 'Profil &amp; Jadwal Saya'}
@@ -2456,6 +2471,17 @@ function renderMemberPortalView() {
         <p class="text-sm text-slate-400 max-w-lg mx-auto leading-relaxed">
           Email akun Anda (<span class="font-mono text-slate-200">${escapeHtml(state.user?.email || '-')}</span>) belum terhubung dengan profil PIC di database. Hubungi Admin / Master untuk memastikan Email Student Anda sudah diisi di Data PIC lalu klik <strong>Sync / Migrasi Data PIC</strong>.
         </p>
+        ${!isAttendanceTab ? `
+          <div class="pt-2">
+            <button type="button" data-action="member-open-change-password" class="px-4 py-2.5 rounded-xl bg-elevated hover:bg-slate-700 border border-line-strong text-xs sm:text-sm font-bold text-slate-100 transition-colors inline-flex items-center gap-2">
+              <svg class="w-4 h-4 text-brand-soft" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+              </svg>
+              <span>Ubah Password</span>
+            </button>
+          </div>
+        ` : ''}
       </div>
     `;
     return;
@@ -2749,13 +2775,20 @@ function renderMemberPortalView() {
         </div>
       </div>
 
-      <div class="shrink-0">
+      <div class="shrink-0 flex flex-col sm:flex-row xl:flex-col gap-2">
         <button type="button" data-action="member-start-edit" class="w-full xl:w-auto px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-extrabold transition-colors flex items-center justify-center gap-2 shadow-sm">
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
             <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
             <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
           </svg>
           <span>Edit Profil &amp; Jadwal</span>
+        </button>
+        <button type="button" data-action="member-open-change-password" class="w-full xl:w-auto px-5 py-2.5 rounded-xl bg-elevated hover:bg-slate-700 border border-line-strong text-slate-100 text-sm font-bold transition-colors flex items-center justify-center gap-2">
+          <svg class="w-4 h-4 text-brand-soft" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+          <span>Ubah Password</span>
         </button>
       </div>
     </div>
@@ -2788,6 +2821,114 @@ function renderMemberPortalView() {
   `;
 }
 
+// ==================== UBAH PASSWORD (MEMBER / PIC / CA-BPH) ====================
+function openChangePasswordModal() {
+  if (!state.user || !canAccessSelfPortal()) return;
+  const oldEl = document.getElementById('chgpass-old');
+  const newEl = document.getElementById('chgpass-new');
+  const confEl = document.getElementById('chgpass-confirm');
+  const errEl = document.getElementById('chgpass-error');
+  if (oldEl) oldEl.value = '';
+  if (newEl) newEl.value = '';
+  if (confEl) confEl.value = '';
+  if (errEl) {
+    errEl.textContent = '';
+    errEl.classList.add('d-none');
+  }
+  openModal('modal-change-password');
+  setTimeout(() => oldEl?.focus(), 40);
+}
+
+async function submitChangePasswordForm(e) {
+  if (e && typeof e.preventDefault === 'function') e.preventDefault();
+  const user = auth.currentUser || state.user;
+  if (!user || !user.email) {
+    showToast('Sesi login tidak ditemukan. Silakan login kembali.', 'error');
+    return;
+  }
+
+  const oldEl = document.getElementById('chgpass-old');
+  const newEl = document.getElementById('chgpass-new');
+  const confEl = document.getElementById('chgpass-confirm');
+  const errEl = document.getElementById('chgpass-error');
+  const submitBtn = document.getElementById('btn-submit-change-password');
+
+  const oldPassword = oldEl?.value || '';
+  const newPassword = newEl?.value || '';
+  const confirmPassword = confEl?.value || '';
+
+  const showErr = (msg) => {
+    if (errEl) {
+      errEl.textContent = msg;
+      errEl.classList.remove('d-none');
+    }
+  };
+  if (errEl) errEl.classList.add('d-none');
+
+  if (!oldPassword) {
+    showErr('Password lama wajib diisi.');
+    oldEl?.focus();
+    return;
+  }
+  if (newPassword.length < 6) {
+    showErr('Password baru minimal harus 6 karakter.');
+    newEl?.focus();
+    return;
+  }
+  if (newPassword !== confirmPassword) {
+    showErr('Konfirmasi password baru tidak sama dengan password baru.');
+    confEl?.focus();
+    return;
+  }
+  if (newPassword === oldPassword) {
+    showErr('Password baru harus berbeda dari password lama.');
+    newEl?.focus();
+    return;
+  }
+
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Menyimpan...';
+  }
+
+  try {
+    const credential = EmailAuthProvider.credential(user.email, oldPassword);
+    await reauthenticateWithCredential(user, credential);
+    await updatePassword(user, newPassword);
+
+    logAccountActivity({
+      action: 'password_change',
+      category: 'auth',
+      detail: 'Pengguna berhasil mengubah password akunnya melalui halaman Profil Saya'
+    });
+
+    if (oldEl) oldEl.value = '';
+    if (newEl) newEl.value = '';
+    if (confEl) confEl.value = '';
+    closeModal('modal-change-password');
+    showToast('Password berhasil diperbarui.', 'success');
+  } catch (err) {
+    let msg = 'Gagal mengubah password. Silakan coba lagi.';
+    if (err?.code === 'auth/wrong-password' || err?.code === 'auth/invalid-credential') {
+      msg = 'Password lama tidak sesuai. Periksa kembali password Anda saat ini.';
+    } else if (err?.code === 'auth/weak-password') {
+      msg = 'Password baru terlalu lemah (minimal 6 karakter).';
+    } else if (err?.code === 'auth/too-many-requests') {
+      msg = 'Terlalu banyak percobaan. Silakan tunggu beberapa saat lalu coba lagi.';
+    } else if (err?.code === 'auth/requires-recent-login') {
+      msg = 'Sesi login terlalu lama. Silakan logout dan login kembali sebelum mengubah password.';
+    } else if (err?.code === 'auth/network-request-failed') {
+      msg = 'Koneksi internet bermasalah. Coba lagi.';
+    }
+    showErr(msg);
+  } finally {
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Simpan Password';
+    }
+  }
+}
+
 export {
   PIC_DAYS,
   addMemberScheduleSlot,
@@ -2801,6 +2942,7 @@ export {
   loadPicProfileOnDemand,
   minutesToHHMM,
   normalizePicPhoneForStorage,
+  openChangePasswordModal,
   openPicFormModal,
   removeMemberProfilePhoto,
   removeMemberScheduleSlot,
@@ -2815,6 +2957,7 @@ export {
   saveMemberSelfProfile,
   savePicForm,
   startMemberProfileEdit,
+  submitChangePasswordForm,
   subscribeAdminPics,
   subscribeMemberPicData,
   syncPicDraftFromDom,
