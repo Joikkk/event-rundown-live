@@ -29,7 +29,9 @@ import {
 import {
   canAccessSelfPortal,
   encodeEmailIndexKey,
+  getActorLabel,
   hasPermission,
+  isBphUser,
   isCaBphUser,
   isMasterUser,
   isMemberUser,
@@ -87,12 +89,22 @@ function subscribeAdminPics() {
   unsubscribeAdminPics();
   if (!state.isAdmin) return;
 
-  if (hasPermission('picsRead')) {
+  if (hasPermission('picsRead') || hasPermission('roomsWrite')) {
     state.picsUnsub = onValue(
       ref(db, 'pics'),
       (snapshot) => {
         state.picAccessError = false;
         state.pics = snapshot.val() || {};
+        // Auto-resolve linkedPicId from /pics if account node missed it (safeguard for Ca-BPH & BPH self-portal)
+        if (!state.linkedPicId && canAccessSelfPortal() && state.user?.uid) {
+          const matchedEntry = Object.entries(state.pics).find(
+            ([, p]) => p && typeof p === 'object' && p.linkedUid === state.user.uid
+          );
+          if (matchedEntry) {
+            state.linkedPicId = matchedEntry[0];
+            subscribeMemberPicData(matchedEntry[0]);
+          }
+        }
         scheduleRender();
       },
       (error) => {
@@ -127,7 +139,8 @@ const picProfileInFlight = new Map();
 const picPhotoInFlight = new Map();
 
 async function loadPicProfileOnDemand(picId, forceRefresh = false) {
-  if (!hasPermission('picProfilesRead') || !picId) return null;
+  const isSelfPic = Boolean(state.linkedPicId && picId === state.linkedPicId);
+  if ((!hasPermission('picProfilesRead') && !isSelfPic) || !picId) return null;
   if (!forceRefresh && state.picProfilesCache[picId] && !state.picProfilesCache[picId]._photoOnly) {
     return state.picProfilesCache[picId];
   }
@@ -1346,12 +1359,17 @@ function renderPicDetailView() {
     return;
   }
 
-  const canViewSensitiveProfile = hasPermission('picProfilesRead');
+  const isSelfPic = Boolean(state.linkedPicId && picId === state.linkedPicId);
+  const canViewSensitiveProfile = hasPermission('picProfilesRead') || isSelfPic;
   const canWritePic = hasPermission('picsWrite');
-  const canViewSchedule = hasPermission('picSchedulesRead');
+  const canViewSchedule = hasPermission('picSchedulesRead') || isSelfPic;
 
-  const schedule = canViewSchedule ? (state.picSchedules[picId] || {}) : {};
-  const profile = state.picProfilesCache[picId] || {};
+  const schedule = canViewSchedule
+    ? (state.picSchedules[picId] || (isSelfPic ? state.memberSchedule : null) || {})
+    : {};
+  const profile = (isSelfPic && state.memberProfile && Object.keys(state.memberProfile).length > 0)
+    ? state.memberProfile
+    : (state.picProfilesCache[picId] || {});
   const majorMeta = getPicMajorMeta(pic.major || profile.major || '');
   const majorDisplay = majorMeta ? `${majorMeta.name} (${majorMeta.code})` : '-';
   const bankLabel = profile.bankName ? `Rek ${profile.bankName}` : 'Rek BCA';
@@ -1483,7 +1501,17 @@ function renderPicDetailView() {
             <span>Hapus</span>
           </button>
         </div>
-      ` : ''}
+      ` : (isSelfPic && canAccessSelfPortal() ? `
+        <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button type="button" data-action="member-open-profile" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-extrabold transition-colors flex items-center gap-2 shadow-sm">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+            </svg>
+            <span>Edit Profil Saya</span>
+          </button>
+        </div>
+      ` : '')}
     </div>
 
     ${canViewSchedule ? `
@@ -2132,7 +2160,7 @@ function unsubscribeMemberPicData() {
 
 function subscribeMemberPicData(picId) {
   unsubscribeMemberPicData();
-  if (!isMemberUser() || !picId) return;
+  if (!canAccessSelfPortal() || !picId) return;
 
   state.memberPicLoading = true;
   const unsubs = [];
@@ -2236,8 +2264,8 @@ function compressMemberPhotoSquare(file) {
 }
 
 function startMemberProfileEdit() {
-  if (!canAccessSelfPortal() || !state.linkedPicId || !state.memberPic) return;
-  const pic = state.memberPic;
+  const pic = state.memberPic || (state.linkedPicId ? state.pics?.[state.linkedPicId] : null);
+  if (!canAccessSelfPortal() || !state.linkedPicId || !pic) return;
   const prof = state.memberProfile || {};
   const rawSched = state.memberSchedule || {};
   const schedDraft = {};
@@ -2403,15 +2431,19 @@ async function saveMemberSelfProfile() {
   }
 
   try {
-    // Member writes ONLY to own /picProfiles/{linkedPicId} and /picSchedules/{linkedPicId}
+    // Self-portal writes ONLY to own /picProfiles/{linkedPicId} and /picSchedules/{linkedPicId}
     await update(ref(db), {
       [`picProfiles/${picId}`]: profilePayload,
       [`picSchedules/${picId}`]: cleanSchedule
     });
+    state.picProfilesCache[picId] = { ...profilePayload };
+    if (state.picSchedules && typeof state.picSchedules === 'object') {
+      state.picSchedules[picId] = cleanSchedule;
+    }
     logAccountActivity({
       action: 'member_profile_edit',
       category: 'pic',
-      detail: `Member memperbarui profil & jadwal pribadinya (${state.memberPic?.name || picId})`,
+      detail: `${getActorLabel()} memperbarui profil & jadwal pribadinya (${state.memberPic?.name || state.pics?.[picId]?.name || picId})`,
       target: picId
     });
     state.memberProfileEditMode = false;
@@ -2442,17 +2474,31 @@ function renderMemberPortalView() {
 
   const isAttendanceTab = state.view === 'my-attendance';
   const picId = state.linkedPicId;
+  const isBph = isBphUser();
   const isCaBph = isCaBphUser();
+  const canOpenRecap = hasPermission('picAttendanceRead');
+
+  const roleBadgeCls = isBph ? 'role-badge-bph' : (isCaBph ? 'role-badge-cabph' : 'role-badge-member');
+  const roleDotCls = isBph ? 'role-dot-bph' : (isCaBph ? 'role-dot-cabph' : 'role-dot-member');
+  const roleBadgeText = isBph ? 'BPH' : (isCaBph ? 'Ca-BPH' : 'Member');
 
   const subTabsHtml = `
-    <div>
-      <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full ${isCaBph ? 'role-badge-cabph' : 'role-badge-member'} text-[11px] font-bold uppercase tracking-wider mb-1.5">
-        <span class="w-1.5 h-1.5 rounded-full ${isCaBph ? 'role-dot-cabph' : 'role-dot-member'}"></span>
-        ${isCaBph ? 'Portal Ca-BPH' : 'Portal Member (PIC)'}
+    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+      <div>
+        <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full ${roleBadgeCls} text-[11px] font-bold uppercase tracking-wider mb-1.5">
+          <span class="w-1.5 h-1.5 rounded-full ${roleDotCls}"></span>
+          ${roleBadgeText}
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+          ${isAttendanceTab ? 'Absensi &amp; Fee Saya' : 'Profil &amp; Jadwal Saya'}
+        </h1>
       </div>
-      <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-        ${isAttendanceTab ? 'Absensi &amp; Fee Saya' : 'Profil &amp; Jadwal Saya'}
-      </h1>
+      ${isAttendanceTab && canOpenRecap ? `
+        <button type="button" data-action="workspace-open-absensi"
+          class="self-start sm:self-auto px-4 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs sm:text-sm font-bold transition-colors flex items-center gap-2">
+          <span>Buka Recap Absen (Approval &amp; Paid)</span>
+        </button>
+      ` : ''}
     </div>
   `;
 
@@ -2487,7 +2533,9 @@ function renderMemberPortalView() {
     return;
   }
 
-  if (state.memberPicLoading && !state.memberPic) {
+  const pic = state.memberPic || (picId ? state.pics?.[picId] : null);
+
+  if (state.memberPicLoading && !pic) {
     container.innerHTML = `
       ${subTabsHtml}
       <div class="bg-surface border border-line rounded-2xl p-10 text-center text-sm text-slate-400">
@@ -2497,7 +2545,6 @@ function renderMemberPortalView() {
     return;
   }
 
-  const pic = state.memberPic;
   if (!pic) {
     container.innerHTML = `
       ${subTabsHtml}

@@ -921,8 +921,8 @@ onAuthStateChanged(auth, async (user) => {
       recordAdminActivity(true);
     }
 
-    // Ca-BPH also gets access to personal self-portal (Profil Saya & Absensi Saya)
-    if (isCaBphAccount && state.linkedPicId) {
+    // Both Ca-BPH and BPH also get access to personal self-portal (Profil Saya & Absensi Saya)
+    if ((isCaBphAccount || isBphAccount) && state.linkedPicId) {
       subscribeMemberPicData(state.linkedPicId);
     }
 
@@ -943,11 +943,12 @@ onAuthStateChanged(auth, async (user) => {
           return;
         }
         const nextRoleKey = liveRole === 'Ca-BPH' ? 'ca-bph' : (liveRole === 'BPH' ? 'bph' : 'admin');
+        const nextHasSelf = nextRoleKey === 'ca-bph' || nextRoleKey === 'bph';
         if (nextRoleKey !== state.accountRole) {
           state.accountRole = nextRoleKey;
-          if (nextRoleKey === 'ca-bph' && state.linkedPicId) {
+          if (nextHasSelf && state.linkedPicId) {
             subscribeMemberPicData(state.linkedPicId);
-          } else if (nextRoleKey !== 'ca-bph') {
+          } else if (!nextHasSelf) {
             unsubscribeMemberPicData();
           }
           updateAuthUI();
@@ -956,7 +957,7 @@ onAuthStateChanged(auth, async (user) => {
         const nextPicId = String(liveAcc?.linkedPicId || '').trim() || null;
         if (nextPicId !== state.linkedPicId) {
           state.linkedPicId = nextPicId;
-          if (state.accountRole === 'ca-bph') {
+          if (state.accountRole === 'ca-bph' || state.accountRole === 'bph') {
             if (nextPicId) subscribeMemberPicData(nextPicId);
             else unsubscribeMemberPicData();
           }
@@ -1067,13 +1068,13 @@ function updateAuthUI() {
       modePill.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md role-badge-member text-[11px] font-bold tracking-wide uppercase';
       modePill.title = `Akun Member (PIC) — ${getActorLabel()}`;
     } else if (caBphActive) {
-      modePill.innerHTML = `<span class="w-2 h-2 rounded-full role-dot-cabph"></span><span>Mode Ca-BPH</span>`;
+      modePill.innerHTML = `<span class="w-2 h-2 rounded-full role-dot-cabph"></span><span>Ca-BPH</span>`;
       modePill.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md role-badge-cabph text-[11px] font-bold tracking-wide uppercase';
-      modePill.title = `Mode Ca-BPH Aktif (${getActorLabel()})`;
+      modePill.title = `Ca-BPH — ${getActorLabel()}`;
     } else if (bphActive) {
-      modePill.innerHTML = `<span class="w-2 h-2 rounded-full role-dot-bph"></span><span>Mode BPH</span>`;
+      modePill.innerHTML = `<span class="w-2 h-2 rounded-full role-dot-bph"></span><span>BPH</span>`;
       modePill.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md role-badge-bph text-[11px] font-bold tracking-wide uppercase';
-      modePill.title = `Mode BPH Aktif (${getActorLabel()})`;
+      modePill.title = `BPH — ${getActorLabel()}`;
     } else {
       modePill.innerHTML = `<span class="w-2 h-2 rounded-full role-dot-admin"></span><span>Mode Admin</span>`;
       modePill.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md role-badge-admin text-[11px] font-bold tracking-wide uppercase';
@@ -1105,6 +1106,18 @@ function updateAuthUI() {
   document.querySelectorAll('.master-only').forEach((el) => {
     el.classList.toggle('d-none', !masterActive);
   });
+
+  // Distinguish management "Recap Absen" from personal "Absensi" for BPH / Ca-BPH
+  const navAbsensiBtn = document.getElementById('nav-absensi');
+  const navAbsensiLabel = document.getElementById('nav-absensi-label');
+  if (navAbsensiLabel) {
+    navAbsensiLabel.textContent = selfPortalActive ? 'Recap Absen' : 'Absensi';
+  }
+  if (navAbsensiBtn) {
+    navAbsensiBtn.title = selfPortalActive
+      ? 'Recap Absen — Approval, Event Budget & Status Paid'
+      : 'Absensi PIC & Budget';
+  }
 
   if (btnMasterAccounts) {
     const isAccountsView = state.view === 'accounts' || state.view === 'account-detail' || state.view === 'account-logs';
@@ -1518,7 +1531,8 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
     state.selectedPicId = req.picId;
     state.selectedAccountUid = null;
     if (window.location.search) replaceUrlToHash(`#pic-detail/${encodeURIComponent(req.picId)}`);
-    if (hasPermission('picProfilesRead')) {
+    const isSelfPicRoute = Boolean(state.linkedPicId && req.picId === state.linkedPicId);
+    if (hasPermission('picProfilesRead') || isSelfPicRoute) {
       loadPicProfileOnDemand(req.picId).then(() => {
         if (state.isAdmin && state.view === 'pic-detail' && state.selectedPicId === req.picId) {
           renderPicDetailView();
@@ -1550,7 +1564,7 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
     return;
   }
 
-  // Self-Portal routes (Profil Saya & Absensi Saya) for Member & Ca-BPH
+  // Self-Portal routes (Profil Saya & Absensi Saya) for Member, Ca-BPH & BPH
   if (route === 'my-profile' || route === 'my-attendance') {
     if (canAccessSelfPortal()) {
       state.view = route;
@@ -1561,7 +1575,7 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
     } else {
       redirectAdminToSafeLanding(mobileMode, {
         silentRedirect,
-        toastMsg: 'Halaman Profil & Absensi Saya khusus untuk akun Member / Ca-BPH.'
+        toastMsg: 'Halaman Profil & Absensi Saya khusus untuk akun Member / Ca-BPH / BPH.'
       });
     }
     return;
@@ -1597,13 +1611,13 @@ function navigateTo(view, idParam = null) {
   const memberOnlyViews = ['my-profile', 'my-attendance'];
   const masterOnlyViews = ['accounts', 'account-detail', 'account-logs'];
 
-  // Self-portal views (Member & Ca-BPH)
+  // Self-portal views (Member, Ca-BPH & BPH)
   if (memberOnlyViews.includes(view)) {
     if (!selfPortalActive) {
       if (state.isAdmin) {
-        showToast('Portal Profil & Absensi Saya khusus untuk akun Member / Ca-BPH.', 'info');
+        showToast('Portal Profil & Absensi Saya khusus untuk akun Member / Ca-BPH / BPH.', 'info');
       } else {
-        promptUnauthorizedRedirect('Silakan login menggunakan akun Member / Ca-BPH untuk membuka halaman ini.');
+        promptUnauthorizedRedirect('Silakan login menggunakan akun Member / Ca-BPH / BPH untuk membuka halaman ini.');
       }
       return;
     }
@@ -1685,7 +1699,8 @@ function navigateTo(view, idParam = null) {
     window.location.hash = `#room/${encodeURIComponent(idParam)}`;
   } else if (view === 'pic-detail' && idParam) {
     window.location.hash = `#pic-detail/${encodeURIComponent(idParam)}`;
-    if (hasPermission('picProfilesRead')) {
+    const isSelfPicTarget = Boolean(state.linkedPicId && idParam === state.linkedPicId);
+    if (hasPermission('picProfilesRead') || isSelfPicTarget) {
       loadPicProfileOnDemand(idParam).then(() => {
         if (state.isAdmin && state.view === 'pic-detail' && state.selectedPicId === idParam) {
           renderPicDetailView();

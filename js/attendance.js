@@ -1594,21 +1594,28 @@ function renderAbsensiView() {
 
   const canWrite = hasPermission('picAttendanceWrite');
   const activeTab = state.absensiTab === 'pic-fee' ? 'pic-fee' : 'events';
+  const showRecapLabel = canAccessSelfPortal();
 
   const headerHtml = `
     <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
       <div>
         <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold uppercase tracking-wider mb-1.5">
           <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-          Absensi &amp; Event Budget
+          ${showRecapLabel ? 'Recap Absen &amp; Event Budget' : 'Absensi &amp; Event Budget'}
         </div>
-        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">Absensi PIC &amp; Budget</h1>
+        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">${showRecapLabel ? 'Recap Absen &amp; Budget' : 'Absensi PIC &amp; Budget'}</h1>
         <p class="text-sm text-slate-400 mt-1">
-          Verifikasi kehadiran PIC/BPH, pantau total budget per Event Group, status transfer dana ke BPH, dan pembayaran fee per PIC.
+          Verifikasi kehadiran PIC/BPH, approval, pantau total budget per Event Group, status transfer dana ke BPH, dan pembayaran fee per PIC.
         </p>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        ${showRecapLabel ? `
+          <button type="button" data-action="member-open-attendance"
+            class="px-3.5 py-2.5 rounded-xl bg-surface hover:bg-elevated border border-line-strong text-xs sm:text-sm font-bold text-slate-200 hover:text-white transition-colors">
+            Absensi Saya
+          </button>
+        ` : ''}
         <button type="button" data-action="absensi-tab" data-tab="events"
           class="px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-bold transition-colors ${
             activeTab === 'events'
@@ -2238,13 +2245,17 @@ function unmountAbsensiView() {
   delete el.dataset.mounted;
 }
 
-// ==================== 9. MEMBER POV: ABSENSI & FEE SAYA (5 STATUSES) ====================
+// ==================== 9. SELF-PORTAL POV: ABSENSI & FEE SAYA (MEMBER / CA-BPH / BPH) ====================
 function renderMemberAttendanceSection(container, pic, subTabsHtml) {
-  const rawAtt = state.memberAttendance || {};
+  const hasOwnMemberAtt = state.memberAttendance && Object.keys(state.memberAttendance).length > 0;
+  const rawAtt = hasOwnMemberAtt
+    ? state.memberAttendance
+    : (state.linkedPicId ? (state.allPicAttendance?.[state.linkedPicId] || {}) : {});
   const records = Object.entries(rawAtt)
     .filter(([, rec]) => rec && typeof rec === 'object')
     .map(([id, rec]) => {
-      const displayStatus = resolveAttendanceDisplayStatus(rec);
+      const liveTransfer = state.eventGroups?.[id]?.transferStatus || null;
+      const displayStatus = resolveAttendanceDisplayStatus(rec, liveTransfer);
       return {
         id,
         eventName: String(rec.eventName || 'Event Camvis').trim(),

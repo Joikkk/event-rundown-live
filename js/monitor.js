@@ -15,8 +15,10 @@ import {
   navigateTo
 } from './main.js';
 import {
+  canAccessSelfPortal,
   getActorLabel,
   hasPermission,
+  isBphUser,
   isCaBphUser,
   logAccountActivity
 } from './permissions.js';
@@ -65,13 +67,19 @@ function renderWorkspaceView(shouldRender) {
   const canJadwal = hasPermission('picSchedulesRead');
   const canAbsensi = hasPermission('picAttendanceRead');
   const canPics = hasPermission('picsRead');
-  const permSig = `${canJadwal ? 1 : 0}${canAbsensi ? 1 : 0}${canPics ? 1 : 0}`;
+  const hasSelfPortal = canAccessSelfPortal();
+  const permSig = `${canJadwal ? 1 : 0}${canAbsensi ? 1 : 0}${canPics ? 1 : 0}${hasSelfPortal ? 1 : 0}`;
   const totalPics = Object.keys(state.pics || {}).length;
   const picCountEl = document.getElementById('ws-pic-count-pill');
   if (wsEl.dataset.mounted === 'true' && wsEl.dataset.permSig === permSig && wsEl.children.length > 0) {
     if (picCountEl) picCountEl.textContent = `${totalPics} PIC`;
     return;
   }
+
+  const recapTitle = hasSelfPortal ? 'Recap Absen' : 'Absensi PIC';
+  const recapDesc = hasSelfPortal
+    ? 'Verifikasi kehadiran PIC/BPH, approval, pantau budget event, & kelola status Paid.'
+    : 'Verifikasi kehadiran PIC/BPH, pantau budget event, & kelola PIC Fee.';
 
   wsEl.innerHTML = `
     <div class="min-h-[calc(100vh-11.5rem)] flex items-center py-6 lg:py-8">
@@ -144,7 +152,7 @@ function renderWorkspaceView(shouldRender) {
             </button>` : ''}
 
             ${canAbsensi ? `
-            <!-- Card 3: Absensi PIC & Event Budget -->
+            <!-- Card 3: Recap Absen / Absensi PIC & Event Budget -->
             <button type="button" data-action="workspace-open-absensi" class="w-full text-left group bg-surface hover:bg-elevated/80 border border-line hover:border-emerald-500/55 rounded-2xl p-5 flex items-center justify-between gap-4 transition-all duration-200 shadow-sm hover:shadow-[0_10px_30px_rgba(16,185,129,0.08)]">
               <div class="flex items-center gap-4 min-w-0">
                 <div class="w-14 h-14 rounded-xl bg-emerald-500/12 border border-emerald-500/25 text-emerald-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
@@ -156,9 +164,9 @@ function renderWorkspaceView(shouldRender) {
                 </div>
                 <div class="min-w-0">
                   <div class="flex items-center gap-2 flex-wrap">
-                    <span class="text-base font-bold text-white group-hover:text-emerald-300 transition-colors">Absensi PIC</span>
+                    <span class="text-base font-bold text-white group-hover:text-emerald-300 transition-colors">${recapTitle}</span>
                   </div>
-                  <p class="text-sm text-slate-400 mt-1 leading-relaxed">Verifikasi kehadiran PIC/BPH, pantau budget event, &amp; kelola PIC Fee.</p>
+                  <p class="text-sm text-slate-400 mt-1 leading-relaxed">${recapDesc}</p>
                 </div>
               </div>
               <svg class="w-5 h-5 text-brand/75 group-hover:text-brand shrink-0 group-hover:translate-x-1 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
@@ -166,9 +174,45 @@ function renderWorkspaceView(shouldRender) {
               </svg>
             </button>` : ''}
 
+            ${hasSelfPortal ? `
+            <!-- Personal Portal Quick Access (BPH & Ca-BPH: Absensi Pribadi + Profil Saya) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+              <button type="button" data-action="member-open-attendance" class="text-left group bg-canvas/90 hover:bg-surface border border-line hover:border-emerald-500/50 rounded-xl px-4 py-3 flex items-center justify-between gap-2.5 transition-all">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <div class="w-8 h-8 rounded-lg bg-elevated border border-line-strong text-emerald-400 flex items-center justify-center shrink-0">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
+                      <rect x="9" y="3" width="6" height="4" rx="1"></rect>
+                      <polyline points="9 14 11 16 15 12"></polyline>
+                    </svg>
+                  </div>
+                  <div class="min-w-0">
+                    <div class="text-xs sm:text-sm font-bold text-slate-100 group-hover:text-emerald-300 transition-colors">Absensi</div>
+                    <div class="text-[11px] text-slate-400 truncate">Kehadiran &amp; fee pribadi</div>
+                  </div>
+                </div>
+                <svg class="w-3.5 h-3.5 text-slate-400 group-hover:text-emerald-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="9 18 15 12 9 6"></polyline></svg>
+              </button>
+              <button type="button" data-action="member-open-profile" class="text-left group bg-canvas/90 hover:bg-surface border border-line hover:border-brand/50 rounded-xl px-4 py-3 flex items-center justify-between gap-2.5 transition-all">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <div class="w-8 h-8 rounded-lg bg-elevated border border-line-strong text-brand flex items-center justify-center shrink-0">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                      <circle cx="12" cy="7" r="4"></circle>
+                    </svg>
+                  </div>
+                  <div class="min-w-0">
+                    <div class="text-xs sm:text-sm font-bold text-slate-100 group-hover:text-brand-soft transition-colors">Profil Saya</div>
+                    <div class="text-[11px] text-slate-400 truncate">Profil, jadwal &amp; password</div>
+                  </div>
+                </div>
+                <svg class="w-3.5 h-3.5 text-slate-400 group-hover:text-brand shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="9 18 15 12 9 6"></polyline></svg>
+              </button>
+            </div>` : ''}
+
             ${canPics ? `
             <!-- Bottom Centralized Master Data Access: Data PIC -->
-            <div class="pt-2">
+            <div class="pt-1">
               <button type="button" data-action="workspace-open-pic-data" class="w-full text-left group bg-canvas/90 hover:bg-surface border border-line hover:border-brand/50 rounded-xl px-4 py-3.5 flex items-center justify-between gap-3 transition-all">
                 <div class="flex items-center gap-3 min-w-0">
                   <div class="w-9 h-9 rounded-lg bg-elevated border border-line-strong text-brand flex items-center justify-center shrink-0">
@@ -267,7 +311,7 @@ function renderWorkspaceView(shouldRender) {
   wsEl.dataset.permSig = permSig;
 }
 
-// ---------- 7.0B. MOBILE BOTTOM NAVIGATION BAR (ADMIN + MOBILE/APK ONLY, DYNAMIC DOM) ----------
+// ---------- 7.0B. MOBILE BOTTOM NAVIGATION BAR (ADMIN / BPH / CA-BPH + MOBILE/APK ONLY, DYNAMIC DOM) ----------
 function renderMobileBottomNav() {
   const root = document.getElementById('mobile-bottom-nav-root');
   const toastContainer = document.getElementById('toast-container');
@@ -296,99 +340,120 @@ function renderMobileBottomNav() {
   const isPicDataActive = state.view === 'pic-data' || state.view === 'pic-detail';
   const isMyProfileActive = state.view === 'my-profile';
   const isMyAttendanceActive = state.view === 'my-attendance';
+  const hasSelfPortal = canAccessSelfPortal();
 
-  const tabs = [];
+  const tabSpecs = [];
 
   // 1. Monitor (always first)
-  tabs.push(`
-    <button type="button" data-action="bottom-nav-monitor" class="relative flex flex-col items-center justify-center gap-1 transition-colors ${isMonitorActive ? 'text-brand' : 'text-slate-400 hover:text-slate-200'}">
-      ${isMonitorActive ? '<span class="absolute top-0 left-1/2 -translate-x-1/2 w-10 h-[2.5px] rounded-b-full bg-brand"></span>' : ''}
-      <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="2" y="3" width="20" height="14" rx="2"></rect>
-        <polyline points="6 10 9.5 10 11 7 13.5 13 15 10 18 10"></polyline>
-        <line x1="8" y1="21" x2="16" y2="21"></line>
-        <line x1="12" y1="17" x2="12" y2="21"></line>
-      </svg>
-      <span class="text-[11px] font-bold tracking-tight">Monitor</span>
-    </button>
-  `);
+  tabSpecs.push({
+    action: 'bottom-nav-monitor',
+    label: 'Monitor',
+    active: isMonitorActive,
+    activeColor: 'text-brand',
+    barColor: 'bg-brand',
+    icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="2" y="3" width="20" height="14" rx="2"></rect>
+      <polyline points="6 10 9.5 10 11 7 13.5 13 15 10 18 10"></polyline>
+      <line x1="8" y1="21" x2="16" y2="21"></line>
+      <line x1="12" y1="17" x2="12" y2="21"></line>
+    </svg>`
+  });
 
-  if (isCaBphUser()) {
-    tabs.push(`
-      <button type="button" data-action="member-open-profile" class="relative flex flex-col items-center justify-center gap-1 transition-colors ${isMyProfileActive ? 'text-white' : 'text-slate-400 hover:text-slate-200'}">
-        ${isMyProfileActive ? '<span class="absolute top-0 left-1/2 -translate-x-1/2 w-10 h-[2.5px] rounded-b-full bg-slate-300"></span>' : ''}
-        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-          <circle cx="12" cy="7" r="4"></circle>
-        </svg>
-        <span class="text-[11px] font-bold tracking-tight">Profil Saya</span>
-      </button>
-    `);
-    tabs.push(`
-      <button type="button" data-action="member-open-attendance" class="relative flex flex-col items-center justify-center gap-1 transition-colors ${isMyAttendanceActive ? 'text-white' : 'text-slate-400 hover:text-slate-200'}">
-        ${isMyAttendanceActive ? '<span class="absolute top-0 left-1/2 -translate-x-1/2 w-10 h-[2.5px] rounded-b-full bg-slate-300"></span>' : ''}
-        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
-          <rect x="9" y="3" width="6" height="4" rx="1"></rect>
-          <polyline points="9 14 11 16 15 12"></polyline>
-        </svg>
-        <span class="text-[11px] font-bold tracking-tight">Absensi</span>
-      </button>
-    `);
-  } else {
-    // 2. Jadwal PIC
-    if (hasPermission('picSchedulesRead')) {
-      tabs.push(`
-        <button type="button" data-action="bottom-nav-jadwal" class="relative flex flex-col items-center justify-center gap-1 transition-colors ${isJadwalActive ? 'text-brand' : 'text-slate-400 hover:text-slate-200'}">
-          ${isJadwalActive ? '<span class="absolute top-0 left-1/2 -translate-x-1/2 w-10 h-[2.5px] rounded-b-full bg-brand"></span>' : ''}
-          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-            <line x1="16" y1="2" x2="16" y2="6"></line>
-            <line x1="8" y1="2" x2="8" y2="6"></line>
-            <line x1="3" y1="10" x2="21" y2="10"></line>
-            <path d="M8 14h.01M12 14h.01M16 14h.01"></path>
-          </svg>
-          <span class="text-[11px] font-bold tracking-tight">Jadwal</span>
-        </button>
-      `);
-    }
-
-    // 3. Absensi PIC
-    if (hasPermission('picAttendanceRead')) {
-      tabs.push(`
-        <button type="button" data-action="bottom-nav-absensi" class="relative flex flex-col items-center justify-center gap-1 transition-colors ${isAbsensiActive ? 'text-emerald-400' : 'text-slate-400 hover:text-slate-200'}">
-          ${isAbsensiActive ? '<span class="absolute top-0 left-1/2 -translate-x-1/2 w-10 h-[2.5px] rounded-b-full bg-emerald-400"></span>' : ''}
-          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
-            <rect x="9" y="3" width="6" height="4" rx="1"></rect>
-            <polyline points="9 14 11 16 15 12"></polyline>
-          </svg>
-          <span class="text-[11px] font-bold tracking-tight">Absensi</span>
-        </button>
-      `);
-    }
-
-    // 4. Data PIC (last position)
-    if (hasPermission('picsRead')) {
-      tabs.push(`
-        <button type="button" data-action="bottom-nav-pic-data" class="relative flex flex-col items-center justify-center gap-1 transition-colors ${isPicDataActive ? 'text-brand' : 'text-slate-400 hover:text-slate-200'}">
-          ${isPicDataActive ? '<span class="absolute top-0 left-1/2 -translate-x-1/2 w-10 h-[2.5px] rounded-b-full bg-brand"></span>' : ''}
-          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-            <circle cx="9" cy="7" r="4"></circle>
-            <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-          </svg>
-          <span class="text-[11px] font-bold tracking-tight">Data PIC</span>
-        </button>
-      `);
-    }
+  // 2. Jadwal PIC (if permitted — including Ca-BPH, BPH, Admin, Master)
+  if (hasPermission('picSchedulesRead')) {
+    tabSpecs.push({
+      action: 'bottom-nav-jadwal',
+      label: 'Jadwal',
+      active: isJadwalActive,
+      activeColor: 'text-brand',
+      barColor: 'bg-brand',
+      icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+        <line x1="16" y1="2" x2="16" y2="6"></line>
+        <line x1="8" y1="2" x2="8" y2="6"></line>
+        <line x1="3" y1="10" x2="21" y2="10"></line>
+        <path d="M8 14h.01M12 14h.01M16 14h.01"></path>
+      </svg>`
+    });
   }
 
+  // 3. Recap Absen / Absensi PIC Management (if picAttendanceRead)
+  if (hasPermission('picAttendanceRead')) {
+    tabSpecs.push({
+      action: 'bottom-nav-absensi',
+      label: hasSelfPortal ? 'Recap Absen' : 'Absensi',
+      active: isAbsensiActive,
+      activeColor: 'text-emerald-400',
+      barColor: 'bg-emerald-400',
+      icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
+        <rect x="9" y="3" width="6" height="4" rx="1"></rect>
+        <polyline points="9 14 11 16 15 12"></polyline>
+      </svg>`
+    });
+  }
+
+  // 4. Personal Self-Portal tabs (Profil Saya + Absensi Pribadi) for Ca-BPH & BPH
+  if (hasSelfPortal) {
+    tabSpecs.push({
+      action: 'member-open-attendance',
+      label: 'Absensi',
+      active: isMyAttendanceActive,
+      activeColor: 'text-white',
+      barColor: 'bg-slate-300',
+      icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
+        <rect x="9" y="3" width="6" height="4" rx="1"></rect>
+        <polyline points="9 14 11 16 15 12"></polyline>
+      </svg>`
+    });
+    tabSpecs.push({
+      action: 'member-open-profile',
+      label: 'Profil',
+      active: isMyProfileActive,
+      activeColor: 'text-white',
+      barColor: 'bg-slate-300',
+      icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+        <circle cx="12" cy="7" r="4"></circle>
+      </svg>`
+    });
+  }
+
+  // 5. Data PIC (always last position)
+  if (hasPermission('picsRead')) {
+    tabSpecs.push({
+      action: 'bottom-nav-pic-data',
+      label: 'Data PIC',
+      active: isPicDataActive,
+      activeColor: 'text-brand',
+      barColor: 'bg-brand',
+      icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+        <circle cx="9" cy="7" r="4"></circle>
+        <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+        <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+      </svg>`
+    });
+  }
+
+  const dense = tabSpecs.length >= 5;
+  const labelCls = dense
+    ? 'text-[9.5px] font-bold tracking-tight leading-tight text-center truncate max-w-full px-0.5'
+    : 'text-[11px] font-bold tracking-tight';
+
+  const tabsHtml = tabSpecs.map((t) => `
+    <button type="button" data-action="${t.action}" class="relative flex flex-col items-center justify-center gap-1 min-w-0 transition-colors ${t.active ? t.activeColor : 'text-slate-400 hover:text-slate-200'}">
+      ${t.active ? `<span class="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-[2.5px] rounded-b-full ${t.barColor}"></span>` : ''}
+      ${t.icon}
+      <span class="${labelCls}">${t.label}</span>
+    </button>
+  `).join('');
+
   root.innerHTML = `
-    <nav aria-label="Navigasi Bawah Admin" class="fixed bottom-0 inset-x-0 z-40 bg-[#0B0F15]/95 backdrop-blur-lg border-t border-line shadow-[0_-8px_24px_rgba(0,0,0,0.45)]" style="padding-bottom: env(safe-area-inset-bottom, 0px);">
-      <div class="max-w-lg mx-auto h-16 px-2" style="display:grid;grid-template-columns:repeat(${tabs.length},minmax(0,1fr));">
-        ${tabs.join('')}
+    <nav aria-label="Navigasi Bawah" class="fixed bottom-0 inset-x-0 z-40 bg-[#0B0F15]/95 backdrop-blur-lg border-t border-line shadow-[0_-8px_24px_rgba(0,0,0,0.45)]" style="padding-bottom: env(safe-area-inset-bottom, 0px);">
+      <div class="max-w-lg mx-auto h-16 px-1" style="display:grid;grid-template-columns:repeat(${tabSpecs.length},minmax(0,1fr));">
+        ${tabsHtml}
       </div>
     </nav>
   `;

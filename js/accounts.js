@@ -23,6 +23,7 @@ import {
   ALL_PERMISSION_KEYS,
   PERMISSION_GROUPS,
   encodeEmailIndexKey,
+  getCaBphDefaultPermissions,
   getDefaultLegacyLabel,
   getDefaultPermissionsForNewAccount,
   getDefaultPermissionsForRole,
@@ -600,7 +601,7 @@ function renderAccountDetailView() {
         <div>
           <h2 class="text-base font-extrabold text-white">Kategori Role &amp; Label Publik</h2>
           <p class="text-xs text-slate-400 mt-0.5">
-            Pilih <strong class="role-text-member">Member (PIC)</strong> (portal terbatas), <strong class="role-text-cabph">Ca-BPH</strong> (portal Member + tambah/edit rundown &amp; Assign PIC), <strong class="role-text-bph">BPH</strong> (akses operasional penuh), atau <strong class="role-text-admin">Admin</strong> (akses penuh). Mengubah role otomatis menyesuaikan hak akses default (tetap bisa dikustomisasi di switch bawah).
+            Pilih <strong class="role-text-member">Member (PIC)</strong> (portal terbatas), <strong class="role-text-cabph">Ca-BPH</strong> (portal pribadi + kelola rundown &amp; Assign PIC + lihat Jadwal &amp; List PIC + API AI), <strong class="role-text-bph">BPH</strong> (akses operasional penuh + portal pribadi), atau <strong class="role-text-admin">Admin</strong> (akses penuh). Mengubah role otomatis menyesuaikan hak akses default (tetap bisa dikustomisasi di switch bawah).
           </p>
         </div>
         <form id="form-account-label" data-uid="${escapeHtml(uid)}" class="flex flex-col sm:flex-row gap-2.5">
@@ -909,7 +910,7 @@ function openAddAccountModal() {
         });
         if (permsTitle) {
           permsTitle.textContent = selectedRole === 'Ca-BPH'
-            ? 'Hak Akses Awal — Ca-BPH (Portal Member + Tambah/Edit Rundown & Assign PIC)'
+            ? 'Hak Akses Awal — Ca-BPH (Portal Pribadi + Kelola Rundown & Assign PIC + Lihat Jadwal & List PIC + API AI)'
             : `Hak Akses Awal — ${selectedRole} (Akses Penuh Operasional, dapat dikustomisasi)`;
         }
       }
@@ -925,11 +926,12 @@ function openAddAccountModal() {
 }
 
 function applyAddAccountPreset(preset) {
+  const cabphDefaults = getCaBphDefaultPermissions();
   const checkboxes = document.querySelectorAll('[data-add-perm-key]');
   checkboxes.forEach((cb) => {
     const key = cb.dataset.addPermKey;
     if (preset === 'cabph') {
-      cb.checked = key === 'roomsRead' || key === 'roomsWrite';
+      cb.checked = Boolean(cabphDefaults[key]);
     } else if (preset === 'readonly') {
       cb.checked = key.endsWith('Read') && key !== 'adminSecretsRead';
     } else {

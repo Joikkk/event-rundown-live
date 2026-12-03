@@ -97,7 +97,7 @@
       ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('picsWrite').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))",
       ".indexOn": ["name", "major", "createdAt", "linkedUid"],
       "$picId": {
-        ".read": "auth != null && data.child('linkedUid').val() === auth.uid && root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive'",
+        ".read": "auth != null && (data.child('linkedUid').val() === auth.uid || root.child('userAccounts').child(auth.uid).child('linkedPicId').val() === $picId) && root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive'",
         ".validate": "newData.hasChildren(['name'])",
         "name": {
           ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 100"
@@ -120,16 +120,16 @@
       ".read": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('picSchedulesRead').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))",
       ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('picSchedulesWrite').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))",
       "$picId": {
-        ".read": "auth != null && root.child('pics').child($picId).child('linkedUid').val() === auth.uid && root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive'",
-        ".write": "auth != null && root.child('pics').child($picId).child('linkedUid').val() === auth.uid && root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive'"
+        ".read": "auth != null && (root.child('pics').child($picId).child('linkedUid').val() === auth.uid || root.child('userAccounts').child(auth.uid).child('linkedPicId').val() === $picId) && root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive'",
+        ".write": "auth != null && (root.child('pics').child($picId).child('linkedUid').val() === auth.uid || root.child('userAccounts').child(auth.uid).child('linkedPicId').val() === $picId) && root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive'"
       }
     },
     "picProfiles": {
       ".read": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('picProfilesRead').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))",
       ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('picProfilesWrite').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))",
       "$picId": {
-        ".read": "auth != null && root.child('pics').child($picId).child('linkedUid').val() === auth.uid && root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive'",
-        ".write": "auth != null && root.child('pics').child($picId).child('linkedUid').val() === auth.uid && root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive'",
+        ".read": "auth != null && (root.child('pics').child($picId).child('linkedUid').val() === auth.uid || root.child('userAccounts').child(auth.uid).child('linkedPicId').val() === $picId) && root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive'",
+        ".write": "auth != null && (root.child('pics').child($picId).child('linkedUid').val() === auth.uid || root.child('userAccounts').child(auth.uid).child('linkedPicId').val() === $picId) && root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive'",
         "major": {
           ".validate": "newData.isString() && (newData.val() === '' || newData.val() === 'IF' || newData.val() === 'SI' || newData.val() === 'TF' || newData.val() === 'TE' || newData.val() === 'TK' || newData.val() === 'AI' || newData.val() === 'SC' || newData.val() === 'JR' || newData.val() === 'MAN' || newData.val() === 'AKUN' || newData.val() === 'DKV' || newData.val() === 'FILM' || newData.val() === 'ARSI' || newData.val() === 'HTL')"
         },
@@ -213,7 +213,7 @@
       ".read": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('picAttendanceRead').val() === true || root.child('userPermissions').child(auth.uid).child('roomsWrite').val() === true || root.child('userPermissions').child(auth.uid).child('historyWrite').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))",
       ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('picAttendanceWrite').val() === true || root.child('userPermissions').child(auth.uid).child('roomsWrite').val() === true || root.child('userPermissions').child(auth.uid).child('historyWrite').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))",
       "$picId": {
-        ".read": "auth != null && root.child('pics').child($picId).child('linkedUid').val() === auth.uid && root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive'",
+        ".read": "auth != null && (root.child('pics').child($picId).child('linkedUid').val() === auth.uid || root.child('userAccounts').child(auth.uid).child('linkedPicId').val() === $picId) && root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive'",
         "$recordId": {
           ".validate": "newData.hasChildren(['eventName', 'date', 'status', 'fee', 'paymentStatus'])",
           "eventGroupId": {
@@ -247,15 +247,15 @@
             ".validate": "newData.isNumber() && newData.val() >= 0"
           },
           "attendanceStatus": {
-            ".write": "auth != null && root.child('pics').child($picId).child('linkedUid').val() === auth.uid && root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && data.parent().exists() && data.parent().child('eventCompleted').val() !== true && data.val() !== 'present' && newData.val() === 'present'",
+            ".write": "auth != null && (root.child('pics').child($picId).child('linkedUid').val() === auth.uid || root.child('userAccounts').child(auth.uid).child('linkedPicId').val() === $picId) && root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && data.parent().exists() && data.parent().child('eventCompleted').val() !== true && data.val() !== 'present' && newData.val() === 'present'",
             ".validate": "newData.isString() && (newData.val() === 'absent' || newData.val() === 'present')"
           },
           "checkedInAt": {
-            ".write": "auth != null && root.child('pics').child($picId).child('linkedUid').val() === auth.uid && root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && data.parent().exists() && data.parent().child('eventCompleted').val() !== true && data.parent().child('attendanceStatus').val() !== 'present'",
+            ".write": "auth != null && (root.child('pics').child($picId).child('linkedUid').val() === auth.uid || root.child('userAccounts').child(auth.uid).child('linkedPicId').val() === $picId) && root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && data.parent().exists() && data.parent().child('eventCompleted').val() !== true && data.parent().child('attendanceStatus').val() !== 'present'",
             ".validate": "newData.isNumber() && newData.val() >= 0"
           },
           "checkedInMethod": {
-            ".write": "auth != null && root.child('pics').child($picId).child('linkedUid').val() === auth.uid && root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && data.parent().exists() && data.parent().child('eventCompleted').val() !== true && data.parent().child('attendanceStatus').val() !== 'present' && newData.val() === 'auto_login'",
+            ".write": "auth != null && (root.child('pics').child($picId).child('linkedUid').val() === auth.uid || root.child('userAccounts').child(auth.uid).child('linkedPicId').val() === $picId) && root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && data.parent().exists() && data.parent().child('eventCompleted').val() !== true && data.parent().child('attendanceStatus').val() !== 'present' && newData.val() === 'auto_login'",
             ".validate": "newData.isString() && (newData.val() === '' || newData.val() === 'auto_login' || newData.val() === 'manual')"
           },
           "approvalStatus": {

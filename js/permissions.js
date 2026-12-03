@@ -169,9 +169,16 @@ function getMemberDefaultPermissions() {
 }
 
 function getCaBphDefaultPermissions() {
+  const allowed = new Set([
+    'roomsRead',
+    'roomsWrite',
+    'picsRead',
+    'picSchedulesRead',
+    'adminSecretsRead'
+  ]);
   const perms = {};
   ALL_PERMISSION_KEYS.forEach((k) => {
-    perms[k] = k === 'roomsRead' || k === 'roomsWrite';
+    perms[k] = allowed.has(k);
   });
   return perms;
 }
@@ -290,7 +297,7 @@ function isMemberUser() {
 }
 
 function canAccessSelfPortal() {
-  return isMemberUser() || isCaBphUser();
+  return isMemberUser() || isCaBphUser() || isBphUser();
 }
 
 function hasPermission(permKey) {
