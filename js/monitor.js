@@ -347,7 +347,7 @@ function openMobileMenuSheet() {
       label: 'Profil Saya',
       active: isMyProfileActive,
       // user-round
-      icon: `<svg class="w-5 h-5 text-brand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <circle cx="12" cy="8" r="5"></circle>
         <path d="M20 21a8 8 0 0 0-16 0"></path>
       </svg>`
@@ -357,7 +357,7 @@ function openMobileMenuSheet() {
       label: 'Absensi',
       active: isMyAttendanceActive,
       // calendar-check
-      icon: `<svg class="w-5 h-5 text-brand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <path d="M8 2v4"></path>
         <path d="M16 2v4"></path>
         <rect width="18" height="18" x="3" y="4" rx="2"></rect>
@@ -373,7 +373,7 @@ function openMobileMenuSheet() {
       label: 'Data PIC',
       active: isPicDataActive,
       // users-round
-      icon: `<svg class="w-5 h-5 text-brand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <path d="M18 21a8 8 0 0 0-16 0"></path>
         <circle cx="10" cy="8" r="5"></circle>
         <path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3"></path>
@@ -383,44 +383,36 @@ function openMobileMenuSheet() {
 
   const rowsHtml = menuItems.map((item) => `
     <button type="button" data-action="mobile-menu-sheet-nav" data-route="${item.route}"
-      class="w-full px-5 py-3.5 flex items-center justify-between gap-3.5 text-left transition-colors ${
-        item.active ? 'bg-brand/10' : 'hover:bg-elevated/70 active:bg-elevated'
-      }">
-      <div class="flex items-center gap-3.5 min-w-0">
-        <span class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
-          item.active
-            ? 'bg-brand/15 border-brand/50'
-            : 'bg-elevated/90 border-slate-700/70'
-        }">
+      class="camvis-sheet-row${item.active ? ' is-active' : ''}">
+      <div class="camvis-sheet-row-left">
+        <span class="camvis-sheet-icon-box">
           ${item.icon}
         </span>
-        <span class="text-sm font-semibold truncate ${item.active ? 'text-brand-soft' : 'text-slate-100'}">${item.label}</span>
+        <span class="camvis-sheet-row-label">${item.label}</span>
       </div>
-      <svg class="w-5 h-5 shrink-0 ${item.active ? 'text-brand' : 'text-slate-400'}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <svg class="camvis-sheet-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
         <path d="m9 18 6-6-6-6"></path>
       </svg>
     </button>
   `).join('');
 
   sheetRoot.innerHTML = `
-    <div class="camvis-sheet-root fixed inset-0 z-50 flex items-end justify-center">
-      <div data-action="mobile-menu-sheet-close" class="camvis-sheet-backdrop fixed inset-0 bg-black/65 backdrop-blur-[2px]"></div>
-      <div data-sheet-panel role="dialog" aria-modal="true" aria-label="Menu Navigasi"
-        class="camvis-sheet-panel relative z-10 w-full max-w-lg bg-[#121822] border-t border-x border-slate-700/80 rounded-t-2xl shadow-[0_-16px_40px_rgba(0,0,0,0.65)] overflow-hidden">
-        <div class="pt-2.5 pb-3 px-5 border-b border-slate-800/90">
-          <div class="w-10 h-1 rounded-full bg-slate-500/75 mx-auto mb-2.5"></div>
-          <div class="flex items-center justify-between gap-3">
-            <h2 class="text-base font-bold text-white tracking-tight">Menu</h2>
-            <button type="button" data-action="mobile-menu-sheet-close" aria-label="Tutup Menu"
-              class="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-elevated transition-colors">
-              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <div class="camvis-sheet-root">
+      <div data-action="mobile-menu-sheet-close" class="camvis-sheet-backdrop"></div>
+      <div data-sheet-panel role="dialog" aria-modal="true" aria-label="Menu Navigasi" class="camvis-sheet-panel">
+        <div class="camvis-sheet-header">
+          <div class="camvis-sheet-handle"></div>
+          <div class="camvis-sheet-header-row">
+            <h2 class="camvis-sheet-title">Menu</h2>
+            <button type="button" data-action="mobile-menu-sheet-close" aria-label="Tutup Menu" class="camvis-sheet-close">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M18 6 6 18"></path>
                 <path d="m6 6 12 12"></path>
               </svg>
             </button>
           </div>
         </div>
-        <div class="divide-y divide-slate-800/85">
+        <div class="camvis-sheet-list">
           ${rowsHtml}
         </div>
       </div>
@@ -520,7 +512,7 @@ function renderMobileBottomNav() {
         label: 'Monitor',
         active: isMonitorActive,
         // monitor-dot
-        icon: `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        icon: `<svg class="camvis-compact-bnav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="10" r="1"></circle>
           <path d="M22 12v3a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"></path>
           <path d="M12 17v4"></path>
@@ -536,7 +528,7 @@ function renderMobileBottomNav() {
         label: 'Jadwal',
         active: isJadwalActive,
         // calendar-days
-        icon: `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        icon: `<svg class="camvis-compact-bnav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
           <path d="M8 2v4"></path>
           <path d="M16 2v4"></path>
           <rect width="18" height="18" x="3" y="4" rx="2"></rect>
@@ -557,7 +549,7 @@ function renderMobileBottomNav() {
         label: 'Rekap',
         active: isAbsensiActive,
         // clipboard-list
-        icon: `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        icon: `<svg class="camvis-compact-bnav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
           <rect width="8" height="4" x="8" y="2" rx="1" ry="1"></rect>
           <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path>
           <path d="M12 11h4"></path>
@@ -573,7 +565,7 @@ function renderMobileBottomNav() {
       label: 'Menu',
       active: isMenuActive,
       // grid-2x2
-      icon: `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      icon: `<svg class="camvis-compact-bnav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <rect width="7" height="7" x="3" y="3" rx="1"></rect>
         <rect width="7" height="7" x="14" y="3" rx="1"></rect>
         <rect width="7" height="7" x="14" y="14" rx="1"></rect>
@@ -582,16 +574,16 @@ function renderMobileBottomNav() {
     });
 
     const compactHtml = compactTabs.map((t) => `
-      <button type="button" data-action="${t.action}" class="relative flex flex-col items-center justify-center gap-1 min-w-0 transition-colors ${t.active ? 'text-brand' : 'text-slate-400 hover:text-slate-200'}">
+      <button type="button" data-action="${t.action}" class="camvis-compact-bnav-btn${t.active ? ' is-active' : ''}">
         ${t.icon}
-        <span class="text-[12px] font-semibold leading-tight tracking-tight whitespace-nowrap">${t.label}</span>
-        ${t.active ? '<span class="absolute bottom-1 left-1/2 -translate-x-1/2 w-8 h-[2.5px] rounded-full bg-brand"></span>' : ''}
+        <span class="camvis-compact-bnav-label">${t.label}</span>
+        ${t.active ? '<span class="camvis-compact-bnav-bar"></span>' : ''}
       </button>
     `).join('');
 
     root.innerHTML = `
-      <nav aria-label="Navigasi Bawah" class="fixed bottom-0 inset-x-0 z-40 bg-[#0B0F15]/95 backdrop-blur-lg border-t border-slate-800/90 shadow-[0_-8px_24px_rgba(0,0,0,0.45)]" style="padding-bottom: env(safe-area-inset-bottom, 0px);">
-        <div class="max-w-lg mx-auto h-[68px] px-2" style="display:grid;grid-template-columns:repeat(${compactTabs.length},minmax(0,1fr));">
+      <nav aria-label="Navigasi Bawah" class="camvis-compact-bnav">
+        <div class="camvis-compact-bnav-inner" style="grid-template-columns:repeat(${compactTabs.length},minmax(0,1fr));">
           ${compactHtml}
         </div>
       </nav>
