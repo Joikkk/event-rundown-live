@@ -225,7 +225,7 @@ function renderWorkspaceView(shouldRender) {
               <circle cx="536" cy="252" r="3.4" fill="#38BDF8"/>
 
               <!-- Glowing Cyan UMN Building Blueprint (Enlarged Hero Scale) -->
-              <image href="./umn-twin-towers.webp?v=3" x="78" y="28" width="444" height="460" preserveAspectRatio="xMidYMid meet" />
+              <image href="./umn-twin-towers.webp?v=4" x="78" y="28" width="444" height="460" preserveAspectRatio="xMidYMid meet" />
 
               <!-- Floating Tile 1: Top-Left Cyan Rundown Monitor -->
               <g>
