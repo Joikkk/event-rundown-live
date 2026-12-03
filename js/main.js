@@ -2331,6 +2331,8 @@ document.getElementById('form-room').addEventListener('submit', async (e) => {
   const existingId = document.getElementById('room-form-id').value;
   const name = clampText(document.getElementById('room-input-name').value, 120);
   const eventTitle = clampText(document.getElementById('room-input-event').value, 160);
+  const rawGroupTitle = document.getElementById('room-input-evg-title')?.value ?? state.roomEventGroupTitle ?? '';
+  const groupTitle = clampText(rawGroupTitle, 160) || eventTitle;
   const location = clampText(document.getElementById('room-input-location').value, 120);
   const rawDate = document.getElementById('room-input-date').value || todayISO();
   const date = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : todayISO();
@@ -2369,7 +2371,7 @@ document.getElementById('form-room').addEventListener('submit', async (e) => {
       await update(ref(db), updates);
       await saveEventGroupAndAssignments({
         roomId: existingId,
-        eventTitle,
+        eventTitle: groupTitle,
         date,
         startTime: derivedStartTime,
         existingRoom
@@ -2460,7 +2462,7 @@ document.getElementById('form-room').addEventListener('submit', async (e) => {
       await set(newRef, roomPayload);
       await saveEventGroupAndAssignments({
         roomId: newRef.key,
-        eventTitle,
+        eventTitle: groupTitle,
         date,
         startTime: earliestFromDraft,
         existingRoom: null
@@ -2526,6 +2528,10 @@ document.addEventListener('change', (e) => {
 document.addEventListener('input', (e) => {
   const target = e.target;
   if (!target) return;
+  if (target.id === 'room-input-evg-title') {
+    state.roomEventGroupTitle = target.value;
+    return;
+  }
   if (target.dataset?.assignSearch) {
     const scope = target.dataset.assignSearch;
     state.roomAssignSearch = target.value;

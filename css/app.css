@@ -498,6 +498,12 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     display: none;
   }
 
+  .camvis-side-rail.is-grouped-rail #rail-group-pic-data {
+    border: none;
+    background: transparent;
+    padding: 0;
+  }
+
   .camvis-side-rail.is-grouped-rail .camvis-rail-divider {
     display: block;
     width: 62%;

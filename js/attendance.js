@@ -456,10 +456,12 @@ function applyEventGroupSelectionToRoomModal(evgId) {
   if (cleanEvgId) {
     const eg = state.eventGroups?.[cleanEvgId];
     const sampleRoom = Object.values(state.rooms || {}).find((r) => r && r.eventGroupId === cleanEvgId);
+    const groupName = eg?.eventTitle || sampleRoom?.eventTitle || '';
+    state.roomEventGroupTitle = groupName;
     const eventInput = document.getElementById('room-input-event');
     const dateInput = document.getElementById('room-input-date');
-    if (eventInput && (eg?.eventTitle || sampleRoom?.eventTitle)) {
-      eventInput.value = eg?.eventTitle || sampleRoom?.eventTitle || '';
+    if (eventInput && groupName) {
+      eventInput.value = groupName;
     }
     if (dateInput && (eg?.date || sampleRoom?.date)) {
       dateInput.value = eg?.date || sampleRoom?.date || todayISO();
@@ -467,6 +469,7 @@ function applyEventGroupSelectionToRoomModal(evgId) {
     state.roomAssignDraft = loadAssignmentsForEventGroup(cleanEvgId);
     hydrateAssignmentsForEventGroupIfNeeded(cleanEvgId, 'room');
   } else {
+    state.roomEventGroupTitle = '';
     state.roomAssignDraft = [];
   }
   renderRoomEventGroupAndAssignSection();
@@ -481,6 +484,7 @@ function initRoomEventGroupAndAssign({ roomId = null, presetEventGroupId = '' } 
     const evgId = r.eventGroupId || '';
     state.roomEventGroupMode = evgId ? 'existing' : 'new';
     state.roomEventGroupId = evgId;
+    state.roomEventGroupTitle = (evgId && state.eventGroups?.[evgId]?.eventTitle) || r.eventTitle || '';
     state.roomAssignDraft = evgId ? loadAssignmentsForEventGroup(evgId) : [];
     if (evgId) hydrateAssignmentsForEventGroupIfNeeded(evgId, 'room');
     renderRoomEventGroupAndAssignSection();
@@ -490,6 +494,7 @@ function initRoomEventGroupAndAssign({ roomId = null, presetEventGroupId = '' } 
   } else {
     state.roomEventGroupMode = 'new';
     state.roomEventGroupId = '';
+    state.roomEventGroupTitle = '';
     state.roomAssignDraft = [];
     renderRoomEventGroupAndAssignSection();
   }
@@ -502,14 +507,21 @@ function renderRoomEventGroupAndAssignSection() {
 
   if (groupContainer) {
     const activeGroups = getActiveEventGroupsList();
+    const currentGroupTitle = String(state.roomEventGroupTitle || '');
     if (isEdit) {
       const evgId = state.roomEventGroupId;
       const roomCount = evgId
         ? Object.values(state.rooms || {}).filter((r) => r && r.status !== 'history' && r.eventGroupId === evgId).length
         : 1;
       groupContainer.innerHTML = evgId
-        ? `<div class="rounded-xl bg-brand/10 border border-brand/30 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
-             <span class="text-brand-soft font-semibold">Bagian dari Event Group (<strong class="text-white">${roomCount} rundown</strong>) — perhitungan absensi &amp; fee tetap 1 event.</span>
+        ? `<div class="rounded-xl bg-brand/10 border border-brand/30 p-3.5 space-y-2.5">
+             <div class="text-xs text-brand-soft font-semibold">Bagian dari Event Group (<strong class="text-white">${roomCount} rundown</strong>) — perhitungan absensi &amp; fee tetap 1 event.</div>
+             <div>
+               <label for="room-input-evg-title" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-300 mb-1">Nama Event Group (Tampil di Absensi &amp; PIC)</label>
+               <input id="room-input-evg-title" type="text" maxlength="160" value="${escapeHtml(currentGroupTitle)}"
+                 placeholder="Kosongkan untuk mengikuti Nama Event / Acara"
+                 class="w-full px-3 py-2 rounded-lg bg-surface border border-line-strong focus:border-brand focus:outline-none text-xs sm:text-sm text-white placeholder-slate-500" />
+             </div>
            </div>`
         : '';
     } else {
@@ -546,6 +558,14 @@ function renderRoomEventGroupAndAssignSection() {
               </select>
             </div>
           ` : ''}
+          <div>
+            <label for="room-input-evg-title" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-300 mb-1">
+              Nama Event Group <span class="text-slate-500 font-normal normal-case">(tampil di Absensi &amp; dashboard PIC)</span>
+            </label>
+            <input id="room-input-evg-title" type="text" maxlength="160" value="${escapeHtml(currentGroupTitle)}"
+              placeholder="Opsional — otomatis mengikuti Nama Event / Acara jika dikosongkan"
+              class="w-full px-3 py-2 rounded-lg bg-surface border border-line-strong focus:border-brand focus:outline-none text-xs sm:text-sm text-white placeholder-slate-500" />
+          </div>
         </div>
       `;
     }
@@ -1787,13 +1807,17 @@ function renderAllEventsBudgetTabHtml(canWrite) {
               <div class="min-w-0 space-y-1">
                 <div class="flex items-center gap-2 flex-wrap">
                   <span class="text-base font-extrabold text-white">${escapeHtml(ev.eventTitle)}</span>
-                  <span class="px-2 py-0.5 rounded bg-elevated border border-line text-[10px] font-mono font-bold text-slate-300">${ev.roomCount} Rundown</span>
                   <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase ${ev.isFinished ? 'bg-elevated text-slate-400 border border-line' : 'bg-brand/15 text-brand-soft border border-brand/40'}">${ev.isFinished ? 'Selesai' : 'Aktif'}</span>
+                  <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase inline-flex items-center gap-1 ${isTransferPaid ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/40' : 'bg-orange-500/15 text-orange-300 border border-orange-500/40'}">
+                    <span class="w-1.5 h-1.5 rounded-full ${isTransferPaid ? 'bg-emerald-400' : 'bg-orange-400'}"></span>
+                    <span>${isTransferPaid ? 'Paid' : 'Pending'}</span>
+                  </span>
                   ${ev.waitingApprovalCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-orange-500/15 border border-orange-500/40 text-[10px] font-bold text-orange-300">${ev.waitingApprovalCount} Perlu Approval</span>` : ''}
                 </div>
-                <div class="text-xs text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-1">
+                <div class="text-xs text-slate-400 flex flex-wrap items-center gap-2">
                   <span>${escapeHtml(ev.date ? formatDateReadable(ev.date) : 'Tanpa Tanggal')}</span>
-                  ${ev.startTime ? `<span>Start: <strong class="font-mono text-slate-200">${escapeHtml(ev.startTime)}</strong></span>` : ''}
+                  ${ev.startTime ? `<span class="text-slate-600">&bull;</span><span>Start: <strong class="font-mono text-slate-200">${escapeHtml(ev.startTime)}</strong></span>` : ''}
+                  <span class="text-slate-600">&bull;</span>
                   <span>Incharge: <strong class="role-text-bph">${ev.bphCount} BPH</strong> &bull; <strong class="text-slate-200">${ev.picCount} PIC</strong></span>
                 </div>
               </div>
@@ -2521,6 +2545,7 @@ function handleAttendanceAction(action, actionEl) {
       state.roomEventGroupMode = actionEl.dataset.mode === 'existing' ? 'existing' : 'new';
       if (state.roomEventGroupMode === 'new') {
         state.roomEventGroupId = '';
+        state.roomEventGroupTitle = '';
         state.roomAssignDraft = [];
         renderRoomEventGroupAndAssignSection();
       } else {
