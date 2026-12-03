@@ -825,7 +825,6 @@ function renderJadwalPicView(forceRender = false) {
     <div>
       <div class="flex items-center gap-2.5 flex-wrap">
         <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">Cek Jadwal PIC</h1>
-        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-orange-500/15 border border-orange-500/35 text-[10px] font-bold uppercase tracking-wider text-orange-300">Dalam Pengembangan</span>
       </div>
       <p class="text-sm text-slate-400 mt-1">Pilih tanggal dan jam acara untuk mencari PIC yang tersedia berdasarkan jadwal mingguan.</p>
     </div>
@@ -2489,9 +2488,12 @@ function renderMemberPortalView() {
           <span class="w-1.5 h-1.5 rounded-full ${roleDotCls}"></span>
           ${roleBadgeText}
         </div>
-        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-          ${isAttendanceTab ? 'Absensi &amp; Fee Saya' : 'Profil &amp; Jadwal Saya'}
-        </h1>
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+            ${isAttendanceTab ? 'Absensi &amp; Fee Saya' : 'Profil &amp; Jadwal Saya'}
+          </h1>
+          ${isAttendanceTab ? '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-orange-500/15 border border-orange-500/35 text-[10px] font-bold uppercase tracking-wider text-orange-300">Dalam Pengembangan</span>' : ''}
+        </div>
       </div>
       ${isAttendanceTab && canOpenRecap ? `
         <button type="button" data-action="workspace-open-absensi"

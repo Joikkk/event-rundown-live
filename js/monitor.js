@@ -126,7 +126,7 @@ function renderWorkspaceView(shouldRender) {
             </button>
 
             ${canJadwal ? `
-            <!-- Card 2: Jadwal PIC (Dalam Pengembangan — Clickable for Trial & Testing) -->
+            <!-- Card 2: Jadwal PIC -->
             <button type="button" data-action="workspace-open-jadwal" class="w-full text-left group bg-surface hover:bg-elevated/80 border border-line hover:border-orange-500/55 rounded-2xl p-5 flex items-center justify-between gap-4 transition-all duration-200 shadow-sm hover:shadow-[0_10px_30px_rgba(251,146,60,0.08)]">
               <div class="flex items-center gap-4 min-w-0">
                 <div class="w-14 h-14 rounded-xl bg-orange-500/12 border border-orange-500/25 text-orange-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
@@ -141,7 +141,6 @@ function renderWorkspaceView(shouldRender) {
                 <div class="min-w-0">
                   <div class="flex items-center gap-2 flex-wrap">
                     <span class="text-base font-bold text-white group-hover:text-orange-300 transition-colors">Jadwal PIC</span>
-                    <span class="inline-flex items-center px-2 py-0.5 rounded-full bg-orange-500/15 border border-orange-500/35 text-[10px] font-bold uppercase tracking-wider text-orange-300">Dalam Pengembangan</span>
                   </div>
                   <p class="text-sm text-slate-400 mt-1 leading-relaxed">Cek ketersediaan jadwal PIC berdasarkan tanggal &amp; jam acara.</p>
                 </div>
@@ -152,7 +151,7 @@ function renderWorkspaceView(shouldRender) {
             </button>` : ''}
 
             ${canAbsensi ? `
-            <!-- Card 3: Recap Absen / Absensi PIC & Event Budget -->
+            <!-- Card 3: Recap Absen / Absensi PIC & Event Budget (Dalam Pengembangan) -->
             <button type="button" data-action="workspace-open-absensi" class="w-full text-left group bg-surface hover:bg-elevated/80 border border-line hover:border-emerald-500/55 rounded-2xl p-5 flex items-center justify-between gap-4 transition-all duration-200 shadow-sm hover:shadow-[0_10px_30px_rgba(16,185,129,0.08)]">
               <div class="flex items-center gap-4 min-w-0">
                 <div class="w-14 h-14 rounded-xl bg-emerald-500/12 border border-emerald-500/25 text-emerald-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
@@ -165,6 +164,7 @@ function renderWorkspaceView(shouldRender) {
                 <div class="min-w-0">
                   <div class="flex items-center gap-2 flex-wrap">
                     <span class="text-base font-bold text-white group-hover:text-emerald-300 transition-colors">${recapTitle}</span>
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-full bg-orange-500/15 border border-orange-500/35 text-[10px] font-bold uppercase tracking-wider text-orange-300">Dalam Pengembangan</span>
                   </div>
                   <p class="text-sm text-slate-400 mt-1 leading-relaxed">${recapDesc}</p>
                 </div>

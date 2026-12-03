@@ -1623,7 +1623,10 @@ function renderAbsensiView() {
           <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
           ${showRecapLabel ? 'Recap Absen &amp; Event Budget' : 'Absensi &amp; Event Budget'}
         </div>
-        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">${showRecapLabel ? 'Recap Absen &amp; Budget' : 'Absensi PIC &amp; Budget'}</h1>
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">${showRecapLabel ? 'Recap Absen &amp; Budget' : 'Absensi PIC &amp; Budget'}</h1>
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-orange-500/15 border border-orange-500/35 text-[10px] font-bold uppercase tracking-wider text-orange-300">Dalam Pengembangan</span>
+        </div>
         <p class="text-sm text-slate-400 mt-1">
           Verifikasi kehadiran PIC/BPH, approval, pantau total budget per Event Group, status transfer dana ke BPH, dan pembayaran fee per PIC.
         </p>
