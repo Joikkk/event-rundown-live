@@ -1107,15 +1107,22 @@ function updateAuthUI() {
     el.classList.toggle('d-none', !masterActive);
   });
 
-  // Distinguish management "Recap Absen" from personal "Absensi" for BPH / Ca-BPH
+  // Activate 3-section grouped desktop sidebar exclusively for Ca-BPH & BPH
+  const isGroupedSidebarRole = caBphActive || bphActive;
+  const desktopNavEl = document.getElementById('desktop-main-nav');
+  if (desktopNavEl) {
+    desktopNavEl.classList.toggle('is-grouped-rail', isGroupedSidebarRole);
+  }
+
+  // Distinguish management "Recap Absensi" from personal "Absensi" for BPH / Ca-BPH
   const navAbsensiBtn = document.getElementById('nav-absensi');
   const navAbsensiLabel = document.getElementById('nav-absensi-label');
   if (navAbsensiLabel) {
-    navAbsensiLabel.textContent = selfPortalActive ? 'Recap Absen' : 'Absensi';
+    navAbsensiLabel.textContent = selfPortalActive ? 'Recap Absensi' : 'Absensi';
   }
   if (navAbsensiBtn) {
     navAbsensiBtn.title = selfPortalActive
-      ? 'Recap Absen — Approval, Event Budget & Status Paid'
+      ? 'Recap Absensi — Approval, Event Budget & Status Paid'
       : 'Absensi PIC & Budget';
   }
 
@@ -1155,6 +1162,7 @@ function updateAuthUI() {
     toggleByPerm('nav-jadwal', canJadwalRead);
     toggleByPerm('nav-jadwal-mobile', canJadwalRead);
     toggleByPerm('nav-pic-data', canPicsRead);
+    toggleByPerm('rail-group-pic-data', canPicsRead);
     toggleByPerm('nav-pic-data-mobile', canPicsRead);
     toggleByPerm('nav-absensi', canAbsensiRead);
     toggleByPerm('btn-toggle-apikey', canSecretsWrite);

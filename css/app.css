@@ -462,6 +462,78 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     white-space: nowrap;
   }
 
+  .camvis-rail-group {
+    display: contents;
+  }
+
+  .camvis-rail-divider,
+  .camvis-rail-spacer {
+    display: none;
+  }
+
+  /* Grouped 3-section sidebar exclusively for Ca-BPH & BPH */
+  .camvis-side-rail.is-grouped-rail {
+    padding: 0.85rem 0.36rem 0.9rem;
+  }
+
+  .camvis-side-rail.is-grouped-rail .camvis-rail-nav {
+    flex: 1 1 auto;
+    min-height: 100%;
+    gap: 0.35rem;
+  }
+
+  .camvis-side-rail.is-grouped-rail .camvis-rail-group {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.3rem;
+    width: 100%;
+    padding: 0.3rem 0.22rem;
+    border-radius: 0.9rem;
+    border: 1px solid rgba(51, 65, 85, 0.78);
+    background: rgba(16, 22, 33, 0.58);
+  }
+
+  .camvis-side-rail.is-grouped-rail .camvis-rail-group.d-none {
+    display: none;
+  }
+
+  .camvis-side-rail.is-grouped-rail .camvis-rail-divider {
+    display: block;
+    width: 62%;
+    height: 1px;
+    margin: 0.3rem auto;
+    background: rgba(71, 85, 105, 0.55);
+    flex-shrink: 0;
+  }
+
+  .camvis-side-rail.is-grouped-rail .camvis-rail-spacer {
+    display: block;
+    flex: 1 1 auto;
+    min-height: 1rem;
+  }
+
+  .camvis-side-rail.is-grouped-rail .camvis-rail-item {
+    padding: 0.56rem 0.2rem;
+    border-radius: 0.68rem;
+  }
+
+  .camvis-side-rail.is-grouped-rail .camvis-rail-item.is-active::before {
+    left: 0;
+    top: 22%;
+    bottom: 22%;
+    width: 2.5px;
+  }
+
+  .camvis-side-rail.is-grouped-rail .camvis-rail-label {
+    font-size: 10px;
+    line-height: 1.15;
+    white-space: normal;
+    word-break: break-word;
+    overflow: visible;
+    text-overflow: clip;
+  }
+
   body.has-desktop-rail main,
   body.has-desktop-rail #app-footer,
   body.has-desktop-rail #global-alert {
