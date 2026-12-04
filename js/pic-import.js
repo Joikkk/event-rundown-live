@@ -1,5 +1,6 @@
 import {
   db,
+  get,
   push,
   ref,
   update
@@ -9,7 +10,11 @@ import {
 } from './main.js';
 import {
   hasPermission,
-  logAccountActivity
+  isMasterUser,
+  logAccountActivity,
+  normalizeGenTag,
+  normalizeGensList,
+  renderGenBadgesHtml
 } from './permissions.js';
 import {
   PIC_DAYS,
@@ -19,6 +24,7 @@ import {
   minutesToHHMM,
   normalizePicPhoneForStorage,
   resolvePicMajorCode,
+  serializeDateOverridesMap,
   timeToMinutes
 } from './pic.js';
 import {
@@ -85,6 +91,28 @@ function parsePicBulkSlotsCell(rawCell, dayLabel) {
   return { slots, errors };
 }
 
+function parsePicBulkSingleGenCell(rawCell) {
+  const text = String(rawCell ?? '').trim();
+  if (!text || /^(?:-|–|—|none|null|n\/a|kosong|tidak\s+ada)$/i.test(text)) {
+    return { gen: null, error: null };
+  }
+
+  const genMentions = text.match(/gen(?=\s*[-:]?\s*\d+|\b)/gi) || [];
+  const hasExplicitMultiSep = /[,;|/+&\r\n]/.test(text);
+  const hasMultiWords = /\b(?:dan|and)\b/i.test(text) || genMentions.length > 1;
+  const hasMultipleNumbers = /\d+\s+\d+/.test(text) || /\d+\s*[-–—]\s*\d+/.test(text);
+
+  if (hasExplicitMultiSep || hasMultiWords || hasMultipleNumbers) {
+    return {
+      gen: null,
+      error: 'Kolom Gen hanya boleh berisi 1 Gen per baris (misal: "Gen 15"). Penambahan Gen ke-2 dst dilakukan manual di Detail PIC/Akun.'
+    };
+  }
+
+  const normalized = normalizeGenTag(text);
+  return { gen: normalized || null, error: null };
+}
+
 function detectPicBulkColumns(headerRow) {
   const normalized = (headerRow || []).map((c) => String(c ?? '').trim().toLowerCase());
   const findCol = (preds) => normalized.findIndex((h) => preds.some((re) => re.test(h)));
@@ -97,25 +125,26 @@ function detectPicBulkColumns(headerRow) {
   const bankCol = findCol([/^bank$/, /nama\s*bank/]);
   const accountCol = findCol([/rekening/, /rek/, /account/]);
   const notesCol = findCol([/catatan/, /note/, /ket/]);
+  const genCol = findCol([/^gen\b/, /\bgen$/, /generasi/, /angkatan/]);
   const dayCols = {};
   PIC_DAYS.forEach((d) => {
     dayCols[d.key] = findCol([new RegExp(`^${d.key}$`), new RegExp(d.key)]);
   });
 
-  const hasHeader = nameCol !== -1 && (majorCol !== -1 || phoneCol !== -1 || dayCols.senin !== -1);
+  const hasHeader = nameCol !== -1 && (majorCol !== -1 || phoneCol !== -1 || genCol !== -1 || dayCols.senin !== -1);
   if (hasHeader) {
     return {
       hasHeader: true,
-      map: { name: nameCol, major: majorCol, phone: phoneCol, personalEmail: personalEmailCol, studentEmail: studentEmailCol, bank: bankCol, account: accountCol, notes: notesCol, ...dayCols }
+      map: { name: nameCol, major: majorCol, phone: phoneCol, personalEmail: personalEmailCol, studentEmail: studentEmailCol, bank: bankCol, account: accountCol, notes: notesCol, gen: genCol, ...dayCols }
     };
   }
 
-  // Fallback: exact 14-column Google Sheets Template order
+  // Fallback: exact Google Sheets Template order (14 base columns + optional 15th Gen column)
   return {
     hasHeader: false,
     map: {
       name: 0, major: 1, phone: 2, personalEmail: 3, studentEmail: 4, bank: 5, account: 6, notes: 7,
-      senin: 8, selasa: 9, rabu: 10, kamis: 11, jumat: 12, sabtu: 13
+      senin: 8, selasa: 9, rabu: 10, kamis: 11, jumat: 12, sabtu: 13, gen: 14
     }
   };
 }
@@ -154,10 +183,11 @@ function parsePicBulkMatrix(matrix) {
     const bankName = getVal(row, map.bank) || 'BCA';
     const bankAccount = getVal(row, map.account);
     const notes = getVal(row, map.notes);
+    const rawGen = getVal(row, map.gen);
 
     // Skip completely empty rows
     const hasAnyDay = PIC_DAYS.some((d) => getVal(row, map[d.key]) !== '');
-    if (!name && !rawMajor && !rawPhone && !hasAnyDay) return;
+    if (!name && !rawMajor && !rawPhone && !rawGen && !hasAnyDay) return;
 
     const errors = [];
     const warnings = [];
@@ -168,6 +198,12 @@ function parsePicBulkMatrix(matrix) {
     if (rawMajor && !majorCode) {
       warnings.push(`Jurusan "${rawMajor}" tidak dikenali (akan dikosongkan)`);
     }
+
+    const genRes = parsePicBulkSingleGenCell(rawGen);
+    if (genRes.error) {
+      errors.push(genRes.error);
+    }
+    const gen = genRes.gen;
 
     const phone = normalizePicPhoneForStorage(rawPhone);
     if (personalEmail && !basicEmailRe.test(personalEmail)) {
@@ -188,12 +224,18 @@ function parsePicBulkMatrix(matrix) {
     });
 
     const existingPicId = name ? (existingByName.get(name.toLowerCase()) || null) : null;
+    const existingPic = existingPicId ? (state.pics?.[existingPicId] || null) : null;
+    const existingGens = existingPic ? normalizeGensList(existingPic.gens) : [];
+    const mergedGens = gen ? normalizeGensList([...existingGens, gen]) : existingGens;
 
     parsed.push({
       rowNum: (hasHeader ? rIdx + 2 : rIdx + 1),
       name,
       major: majorCode,
       majorName: getPicMajorFullName(majorCode),
+      gen,
+      existingGens,
+      mergedGens,
       phone,
       personalEmail,
       studentEmail,
@@ -368,6 +410,20 @@ function renderPicBulkModal() {
         </div>
       </div>
 
+      <!-- Template / Column Order Guidance -->
+      <div class="rounded-xl bg-canvas border border-line p-3.5 space-y-2 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="font-bold text-slate-200">Panduan Urutan Kolom Template (File / Copy-Paste Sheet)</span>
+          <span class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-500/40 text-sky-300 text-[11px] font-semibold">Opsional: Kolom Gen (contoh: Gen 15)</span>
+        </div>
+        <p class="text-[11px] text-slate-400 leading-relaxed font-mono">
+          Nama Lengkap | Jurusan | Nomor WA | Email Pribadi | Email Student | Bank | No. Rekening | Catatan | Senin | Selasa | Rabu | Kamis | Jumat | Sabtu | <span class="text-brand-soft font-bold">Gen</span>
+        </p>
+        <p class="text-[11px] text-slate-400 leading-relaxed">
+          Aturan kolom <strong class="text-slate-200">Gen</strong>: isi maksimal <strong class="text-slate-200">1 Gen per baris</strong> (misal: <span class="font-mono text-sky-300">Gen 15</span>) atau biarkan kosong. Penambahan Gen ke-2 dst dilakukan manual di Detail PIC / Akun. Pada mode <strong class="text-slate-200">Update</strong>, Gen baru digabung ke daftar Gen PIC tanpa menghapus Gen lama (dan jika kosong, Gen lama dipertahankan).
+        </p>
+      </div>
+
       ${rows.length > 0 ? `
         <!-- Summary & Duplicate Handling Bar -->
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 p-3.5 rounded-xl bg-canvas border border-line">
@@ -382,7 +438,7 @@ function renderPicBulkModal() {
             <div class="flex items-center gap-2 text-xs">
               <span class="text-slate-400">Jika nama sudah ada:</span>
               <select id="pic-bulk-dup-mode" class="px-2.5 py-1.5 rounded-lg bg-surface border border-line-strong text-xs font-semibold text-white focus:border-brand focus:outline-none">
-                <option value="update" ${state.picBulkDuplicateMode === 'update' ? 'selected' : ''}>Update data &amp; jadwal (foto tetap aman)</option>
+                <option value="update" ${state.picBulkDuplicateMode === 'update' ? 'selected' : ''}>Update data, jadwal &amp; gabung Gen (foto &amp; Gen lama tetap aman)</option>
                 <option value="skip" ${state.picBulkDuplicateMode === 'skip' ? 'selected' : ''}>Lewati (Skip)</option>
               </select>
             </div>
@@ -398,6 +454,7 @@ function renderPicBulkModal() {
                   <th class="px-3 py-2.5">Status</th>
                   <th class="px-3 py-2.5">Nama PIC</th>
                   <th class="px-3 py-2.5">Jurusan</th>
+                  <th class="px-3 py-2.5">Gen</th>
                   <th class="px-3 py-2.5">Nomor WA (62)</th>
                   <th class="px-3 py-2.5">Email</th>
                   <th class="px-3 py-2.5">Rekening</th>
@@ -430,6 +487,20 @@ function renderPicBulkModal() {
                         ${r.major
                           ? `<span class="font-bold text-brand-soft">${escapeHtml(r.major)}</span><div class="text-[10px] text-slate-400">${escapeHtml(r.majorName)}</div>`
                           : `<span class="text-slate-500">-</span>`
+                        }
+                      </td>
+                      <td class="px-3 py-2.5 align-top whitespace-nowrap">
+                        ${r.gen
+                          ? `${renderGenBadgesHtml([r.gen], 'compact')}${isDup && state.picBulkDuplicateMode !== 'skip'
+                              ? (r.existingGens.includes(r.gen)
+                                  ? '<div class="text-[10px] text-slate-400 mt-0.5">Sudah ada</div>'
+                                  : r.existingGens.length > 0
+                                    ? `<div class="text-[10px] text-sky-300 mt-0.5">Gabung: ${escapeHtml(r.mergedGens.join(', '))}</div>`
+                                    : '<div class="text-[10px] text-emerald-300 mt-0.5">Ditambahkan</div>')
+                              : ''}`
+                          : (isDup && r.existingGens.length > 0
+                              ? `${renderGenBadgesHtml(r.existingGens, 'compact')}<div class="text-[10px] text-slate-400 mt-0.5">Dipertahankan</div>`
+                              : '<span class="text-slate-500">-</span>')
                         }
                       </td>
                       <td class="px-3 py-2.5 align-top font-mono text-slate-200 whitespace-nowrap">${escapeHtml(r.phone || '-')}</td>
@@ -555,6 +626,9 @@ async function savePicBulkImport() {
 
     // Deduplicate within the same import batch by lowercase name (later row wins)
     const batchNameToId = new Map();
+    const batchMergedGens = new Map();
+    const linkedUidsSet = new Set();
+    const pendingAccountGenSyncs = new Map();
 
     rowsToImport.forEach((row, i) => {
       const lowerName = row.name.toLowerCase();
@@ -574,6 +648,15 @@ async function savePicBulkImport() {
       const prevLinkedUid = String(existingPic.linkedUid || '').trim();
       const matchedUid = row.studentEmail ? resolveUidForEmail(row.studentEmail) : '';
       const effectiveLinkedUid = matchedUid || prevLinkedUid;
+
+      const priorBatchGens = batchMergedGens.get(picId);
+      const baseGens = priorBatchGens !== undefined
+        ? priorBatchGens
+        : normalizeGensList(existingPic.gens);
+      const finalGens = row.gen
+        ? normalizeGensList([...baseGens, row.gen])
+        : baseGens;
+      batchMergedGens.set(picId, finalGens);
 
       const profileFields = {
         major: resolvePicMajorCode(row.major),
@@ -596,13 +679,30 @@ async function savePicBulkImport() {
       if (effectiveLinkedUid) {
         picPayload.linkedUid = effectiveLinkedUid;
       }
+      if (existingPic.accountRole) {
+        picPayload.accountRole = existingPic.accountRole;
+      }
+      if (finalGens.length > 0) {
+        picPayload.gens = finalGens;
+      }
 
       atomicUpdates[`pics/${picId}`] = picPayload;
       if (matchedUid) {
         accountLinkUpdates[`userAccounts/${matchedUid}/linkedPicId`] = picId;
+        linkedUidsSet.add(matchedUid);
+      }
+      if (effectiveLinkedUid && isMasterUser() && finalGens.length > 0) {
+        const prevAccQueued = pendingAccountGenSyncs.get(effectiveLinkedUid) || [];
+        pendingAccountGenSyncs.set(effectiveLinkedUid, normalizeGensList([...prevAccQueued, ...finalGens]));
       }
       if (canWriteSchedules) {
-        atomicUpdates[`picSchedules/${picId}`] = row.schedule;
+        const schedulePayload = { ...row.schedule };
+        const rawOverrides = state.picSchedules?.[picId]?.dateOverrides;
+        const existingOverrides = rawOverrides ? serializeDateOverridesMap(rawOverrides) : null;
+        if (existingOverrides && Object.keys(existingOverrides).length > 0) {
+          schedulePayload.dateOverrides = existingOverrides;
+        }
+        atomicUpdates[`picSchedules/${picId}`] = schedulePayload;
       }
       if (canWriteProfiles) {
         if (isUpdate) {
@@ -632,14 +732,34 @@ async function savePicBulkImport() {
       state.picProfilesCache[pid] = prof;
     });
 
-    // 2. Non-blocking secondary write: sync userAccounts/{uid}/linkedPicId
+    // 2. Non-blocking secondary write: sync userAccounts/{uid}/linkedPicId (and Master-only gens)
+    if (isMasterUser() && pendingAccountGenSyncs.size > 0) {
+      await Promise.all(Array.from(pendingAccountGenSyncs.entries()).map(async ([uid, importedGens]) => {
+        let baseAccGens = normalizeGensList(state.managedAccounts?.[uid]?.gens);
+        if (!state.managedAccountsLoaded && !state.managedAccounts?.[uid]) {
+          try {
+            const snap = await get(ref(db, `userAccounts/${uid}/gens`));
+            if (snap && snap.exists()) {
+              baseAccGens = normalizeGensList(snap.val());
+            }
+          } catch (readErr) {
+            console.warn('Skipped reading existing userAccounts/gens before merge:', readErr?.code || readErr?.message);
+          }
+        }
+        const mergedAccGens = normalizeGensList([...baseAccGens, ...importedGens]);
+        if (mergedAccGens.length > 0) {
+          accountLinkUpdates[`userAccounts/${uid}/gens`] = mergedAccGens;
+        }
+      }));
+    }
+
     const linkKeys = Object.keys(accountLinkUpdates);
     if (linkKeys.length > 0) {
       try {
         await update(ref(db), accountLinkUpdates);
-        linkedCount = linkKeys.length;
+        linkedCount = linkedUidsSet.size;
       } catch (linkErr) {
-        console.warn('Secondary auto-link userAccounts/linkedPicId skipped:', linkErr?.code || linkErr?.message);
+        console.warn('Secondary auto-link userAccounts skipped:', linkErr?.code || linkErr?.message);
       }
     }
 

@@ -3903,6 +3903,7 @@ export {
   saveMemberSelfProfile,
   savePicForm,
   savePicOverrideForm,
+  serializeDateOverridesMap,
   setPicOverrideMode,
   startMemberProfileEdit,
   submitChangePasswordForm,
