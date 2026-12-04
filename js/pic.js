@@ -3183,12 +3183,11 @@ function renderPicScheduleOverridesSection(picId, scheduleObj, canEdit = false, 
               slotsHtml = `<span class="inline-flex items-center px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-bold">Semua ${dates.length} hari Bebas / Available Seharian</span>`;
             } else {
               slotsHtml = busyDates.map((dIso) => {
-                const dm = getDayMetaFromISO(dIso);
                 const daySlots = ov.dailySlots[dIso] || [];
                 const slotText = daySlots.map((s) => `${s.start}–${s.end}${s.label ? ` (${s.label})` : ''}`).join(', ');
                 return `
                   <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-orange-500/15 border border-orange-500/40 text-orange-300 text-xs">
-                    <strong class="text-white font-semibold">${escapeHtml(dm.weekday)}, ${escapeHtml(formatDateReadable(dIso))}:</strong>
+                    <strong class="text-white font-semibold">${escapeHtml(formatDateReadable(dIso))}:</strong>
                     <span class="font-mono">${escapeHtml(slotText)}</span>
                   </span>
                 `;
@@ -3279,16 +3278,21 @@ function openPicOverrideModal(picId, overrideId = null) {
   const defDate = state.jadwalDate || todayISO();
 
   const clonedDaily = {};
-  if (existing?.dailySlots) {
+  if (existing?.mode === 'per-day' && existing?.dailySlots) {
     Object.entries(existing.dailySlots).forEach(([dKey, list]) => {
       clonedDaily[dKey] = list.map((s) => ({ ...s }));
+    });
+  } else if (existing?.slots?.length > 0) {
+    const legacyDates = enumerateIsoDatesInRange(existing.startDate, existing.endDate, 31);
+    legacyDates.forEach((dKey) => {
+      clonedDaily[dKey] = existing.slots.map((s) => ({ ...s }));
     });
   }
 
   state.picOverrideDraft = {
     picId,
     overrideId: existing?.id || null,
-    mode: existing?.mode || 'uniform',
+    mode: 'per-day',
     startDate: existing?.startDate || defDate,
     endDate: existing?.endDate || defDate,
     note: existing?.note || '',
@@ -3448,101 +3452,66 @@ function renderPicOverrideModal() {
   const draft = state.picOverrideDraft;
   if (!mount || !draft) return;
 
+  draft.mode = 'per-day';
   const isEdit = Boolean(draft.overrideId);
   const picName = state.pics?.[draft.picId]?.name || (state.linkedPicId === draft.picId ? state.memberPic?.name : '') || draft.picId;
-  const isPerDay = draft.mode === 'per-day';
   const spanDays = countIsoDateSpanDays(draft.startDate, draft.endDate);
-  const slots = draft.slots || [];
-  const rangeDates = isPerDay ? enumerateIsoDatesInRange(draft.startDate, draft.endDate, 31) : [];
+  const rangeDates = enumerateIsoDatesInRange(draft.startDate, draft.endDate, 31);
 
-  const scheduleEditorHtml = isPerDay
-    ? `
-      <div class="p-4 rounded-xl bg-canvas border border-line space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <div class="text-xs font-bold uppercase tracking-wider text-slate-200">Jadwal Per Hari (${rangeDates.length} Hari)</div>
-            <div class="text-[11px] text-slate-400">Atur slot sibuk masing-masing tanggal. Tanggal tanpa slot otomatis berstatus Bebas Seharian.</div>
-          </div>
-          <button type="button" data-action="pic-override-copy-default"
-            class="px-2.5 py-1 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-brand-soft text-[11px] font-bold transition-colors">
-            Salin dari Jadwal Default
-          </button>
+  const scheduleEditorHtml = `
+    <div class="p-4 rounded-xl bg-canvas border border-line space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-200">Jadwal Per Hari (${rangeDates.length} Hari)</div>
+          <div class="text-[11px] text-slate-400">Atur slot sibuk masing-masing tanggal. Tanggal tanpa slot otomatis berstatus Bebas Seharian.</div>
         </div>
+        <button type="button" data-action="pic-override-copy-default"
+          class="px-2.5 py-1 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-brand-soft text-[11px] font-bold transition-colors">
+          Salin dari Jadwal Default
+        </button>
+      </div>
 
-        ${spanDays > 31 ? `
-          <div class="p-3 rounded-lg bg-red-950/80 border border-red-700 text-xs text-red-200">
-            Rentang tanggal saat ini ${spanDays} hari. Mode Per Hari maksimal 31 hari agar mudah dikelola.
-          </div>
-        ` : `
-          <div class="space-y-2.5">
-            ${rangeDates.map((dIso) => {
-              const dm = getDayMetaFromISO(dIso);
-              const dSlots = draft.dailySlots?.[dIso] || [];
-              return `
-                <div class="p-3 rounded-xl bg-surface border border-line space-y-2">
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex items-center gap-2">
-                      <span class="text-xs font-extrabold text-white">${escapeHtml(dm.weekday)}, ${escapeHtml(formatDateReadable(dIso))}</span>
-                      <span class="font-mono text-[10px] px-1.5 py-0.5 rounded ${dSlots.length > 0 ? 'bg-orange-500/15 text-orange-300 border border-orange-500/40' : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/40'}">
-                        ${dSlots.length > 0 ? `${dSlots.length} slot` : 'Bebas'}
-                      </span>
-                    </div>
-                    <div class="flex items-center gap-1.5">
-                      ${dSlots.length > 0 ? `
-                        <button type="button" data-action="pic-override-clear-slots" data-date-key="${escapeHtml(dIso)}"
-                          class="px-2 py-0.5 rounded-lg bg-emerald-500/15 hover:bg-elevated border border-emerald-500/40 text-emerald-300 text-[10px] font-bold transition-colors">
-                          Set Bebas
-                        </button>
-                      ` : ''}
-                      <button type="button" data-action="pic-override-add-slot" data-date-key="${escapeHtml(dIso)}"
-                        class="px-2.5 py-1 rounded-lg bg-elevated hover:bg-brand hover:text-slate-950 border border-line-strong text-brand-soft text-[11px] font-bold transition-colors">
-                        + Slot
-                      </button>
-                    </div>
+      ${spanDays > 31 ? `
+        <div class="p-3 rounded-lg bg-red-950/80 border border-red-700 text-xs text-red-200">
+          Rentang tanggal saat ini ${spanDays} hari. Mode Per Hari maksimal 31 hari agar mudah dikelola.
+        </div>
+      ` : `
+        <div class="space-y-2.5">
+          ${rangeDates.map((dIso) => {
+            const dSlots = draft.dailySlots?.[dIso] || [];
+            return `
+              <div class="p-3 rounded-xl bg-surface border border-line space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    <span class="text-xs font-extrabold text-white">${escapeHtml(formatDateReadable(dIso))}</span>
+                    <span class="font-mono text-[10px] px-1.5 py-0.5 rounded ${dSlots.length > 0 ? 'bg-orange-500/15 text-orange-300 border border-orange-500/40' : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/40'}">
+                      ${dSlots.length > 0 ? `${dSlots.length} slot` : 'Bebas'}
+                    </span>
                   </div>
-                  ${dSlots.length === 0
-                    ? `<div class="text-[11px] text-slate-500 italic">Bebas seharian (tidak ada kegiatan pada tanggal ini).</div>`
-                    : `<div class="space-y-2">${renderPicOverrideSlotRowsHtml(dSlots, dIso)}</div>`
-                  }
+                  <div class="flex items-center gap-1.5">
+                    ${dSlots.length > 0 ? `
+                      <button type="button" data-action="pic-override-clear-slots" data-date-key="${escapeHtml(dIso)}"
+                        class="px-2 py-0.5 rounded-lg bg-emerald-500/15 hover:bg-elevated border border-emerald-500/40 text-emerald-300 text-[10px] font-bold transition-colors">
+                        Set Bebas
+                      </button>
+                    ` : ''}
+                    <button type="button" data-action="pic-override-add-slot" data-date-key="${escapeHtml(dIso)}"
+                      class="px-2.5 py-1 rounded-lg bg-elevated hover:bg-brand hover:text-slate-950 border border-line-strong text-brand-soft text-[11px] font-bold transition-colors">
+                      + Slot
+                    </button>
+                  </div>
                 </div>
-              `;
-            }).join('')}
-          </div>
-        `}
-      </div>
-    `
-    : `
-      <div class="p-4 rounded-xl bg-canvas border border-line space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <div class="text-xs font-bold uppercase tracking-wider text-slate-200">Slot Jam Sibuk (Berlaku Setiap Hari di Rentang Ini)</div>
-            <div class="text-[11px] text-slate-400">Kosongkan slot (0 slot) bila PIC tersedia penuh seharian pada rentang tanggal ini.</div>
-          </div>
-          <div class="flex flex-wrap items-center gap-1.5">
-            ${slots.length > 0 ? `
-              <button type="button" data-action="pic-override-clear-slots"
-                class="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-elevated border border-emerald-500/40 text-emerald-300 text-[11px] font-bold transition-colors">
-                Set Bebas Seharian
-              </button>
-            ` : ''}
-            <button type="button" data-action="pic-override-add-slot"
-              class="px-2.5 py-1 rounded-lg bg-elevated hover:bg-brand hover:text-slate-950 border border-line-strong text-brand-soft text-[11px] font-bold transition-colors">
-              + Tambah Slot Sibuk
-            </button>
-          </div>
+                ${dSlots.length === 0
+                  ? `<div class="text-[11px] text-slate-500 italic">Bebas seharian (tidak ada kegiatan pada tanggal ini).</div>`
+                  : `<div class="space-y-2">${renderPicOverrideSlotRowsHtml(dSlots, dIso)}</div>`
+                }
+              </div>
+            `;
+          }).join('')}
         </div>
-
-        ${slots.length === 0 ? `
-          <div class="p-3 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-xs text-emerald-300 font-semibold text-center">
-            Bebas Seharian (0 slot sibuk) — PIC akan berstatus Available Penuh di Cek Jadwal PIC pada rentang tanggal ini.
-          </div>
-        ` : `
-          <div class="space-y-2">
-            ${renderPicOverrideSlotRowsHtml(slots, '')}
-          </div>
-        `}
-      </div>
-    `;
+      `}
+    </div>
+  `;
 
   mount.innerHTML = `
     <div class="px-6 py-4 border-b border-line flex items-center justify-between gap-3 shrink-0">
@@ -3569,31 +3538,6 @@ function renderPicOverrideModal() {
         </div>
       </div>
       <p class="text-[11px] text-slate-400 -mt-3">Isi tanggal yang sama untuk 1 hari, atau rentang tanggal (mis: 7 Des – 13 Des).</p>
-
-      <!-- Mode Toggle -->
-      <div class="space-y-1.5">
-        <div class="text-xs font-semibold uppercase tracking-wider text-slate-300">Pola Jadwal pada Rentang Tanggal</div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <button type="button" data-action="pic-override-set-mode" data-mode="uniform"
-            class="px-3.5 py-2.5 rounded-xl border text-left transition-colors ${
-              !isPerDay
-                ? 'bg-brand/15 border-brand/40 text-white'
-                : 'bg-canvas border-line text-slate-300 hover:border-line-strong'
-            }">
-            <div class="text-xs font-extrabold ${!isPerDay ? 'text-brand-soft' : 'text-white'}">Sama untuk Semua Hari</div>
-            <div class="text-[11px] text-slate-400 mt-0.5">Cocok untuk libur penuh atau jam kegiatan yang sama tiap hari.</div>
-          </button>
-          <button type="button" data-action="pic-override-set-mode" data-mode="per-day"
-            class="px-3.5 py-2.5 rounded-xl border text-left transition-colors ${
-              isPerDay
-                ? 'bg-brand/15 border-brand/40 text-white'
-                : 'bg-canvas border-line text-slate-300 hover:border-line-strong'
-            }">
-            <div class="text-xs font-extrabold ${isPerDay ? 'text-brand-soft' : 'text-white'}">Berbeda Tiap Hari (Per Tanggal)</div>
-            <div class="text-[11px] text-slate-400 mt-0.5">Cocok untuk jadwal seminggu yang kegiatannya beda tiap hari.</div>
-          </button>
-        </div>
-      </div>
 
       <div>
         <label for="pic-override-note" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">Keterangan Override <span class="text-[11px] font-normal normal-case text-slate-500">(Opsional)</span></label>
@@ -3627,11 +3571,11 @@ function renderPicOverrideModal() {
         endDateEl.value = startDateEl.value;
       }
       syncPicOverrideDraftFromDom();
-      if (state.picOverrideDraft?.mode === 'per-day') renderPicOverrideModal();
+      renderPicOverrideModal();
     });
     endDateEl.addEventListener('change', () => {
       syncPicOverrideDraftFromDom();
-      if (state.picOverrideDraft?.mode === 'per-day') renderPicOverrideModal();
+      renderPicOverrideModal();
     });
   }
 }
