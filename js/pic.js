@@ -585,6 +585,64 @@ function renderMiniCalendarHtml() {
   `;
 }
 
+function buildJadwalHourTicks(startMin, endMin) {
+  const total = Math.max(1, endMin - startMin);
+  const stepMin = total > 600 ? 120 : 60;
+  const ticks = [
+    { min: startMin, pct: 0, label: minutesToHHMM(startMin), isFirst: true, isLast: false }
+  ];
+
+  const firstWhole = Math.ceil((startMin + 1) / stepMin) * stepMin;
+  for (let t = firstWhole; t < endMin; t += stepMin) {
+    const pct = ((t - startMin) / total) * 100;
+    if (pct >= 6 && pct <= 94) {
+      ticks.push({
+        min: t,
+        pct,
+        label: minutesToHHMM(t),
+        isFirst: false,
+        isLast: false
+      });
+    }
+  }
+
+  ticks.push({ min: endMin, pct: 100, label: minutesToHHMM(endMin), isFirst: false, isLast: true });
+  return ticks;
+}
+
+function buildPicTimelineSegments(item, startMin, endMin) {
+  const combined = [
+    ...(item.availableSlots || []).map((s) => ({ type: 'free', start: s.start, end: s.end })),
+    ...(item.mergedConflicts || []).map((c) => ({ type: 'busy', start: c.start, end: c.end }))
+  ].sort((a, b) => a.start - b.start);
+
+  const totalSpan = Math.max(1, endMin - startMin);
+  const isSingle = combined.length === 1;
+
+  return combined.map((seg) => {
+    const duration = Math.max(1, seg.end - seg.start);
+    const share = duration / totalSpan;
+    const rangeText = `${minutesToHHMM(seg.start)}–${minutesToHHMM(seg.end)}`;
+    const durText = formatDurationId(duration);
+
+    let label = rangeText;
+    if (isSingle && seg.type === 'free') {
+      label = `${rangeText} (Full ${durText})`;
+    } else if (isSingle && seg.type === 'busy') {
+      label = `${rangeText} (Penuh ${durText})`;
+    } else if (seg.type === 'free' && share >= 0.55) {
+      label = `${rangeText} (${durText})`;
+    }
+
+    return {
+      duration,
+      label,
+      tooltip: `${seg.type === 'free' ? 'Tersedia' : 'Bentrok'}: ${rangeText} (${durText})`,
+      cls: seg.type === 'free' ? 'is-free' : `is-busy is-busy-${item.status}`
+    };
+  });
+}
+
 function renderJadwalPicView(forceRender = false) {
   const container = document.getElementById('view-jadwal');
   if (!container) return;
@@ -639,7 +697,7 @@ function renderJadwalPicView(forceRender = false) {
       <div class="bg-surface/70 border border-line border-dashed rounded-2xl p-8 sm:p-10 text-center space-y-2">
         <div class="text-sm font-bold text-slate-200">Pilih Tanggal &amp; Jam Acara lalu klik "Cari PIC"</div>
         <p class="text-xs text-slate-400 max-w-lg mx-auto leading-relaxed">
-          Sistem akan otomatis mencocokkan jadwal PIC
+          Sistem akan otomatis mencocokkan jadwal PIC ke dalam tampilan time-block.
         </p>
       </div>
     `;
@@ -667,186 +725,128 @@ function renderJadwalPicView(forceRender = false) {
       : evaluated.filter((r) => r.status === state.jadwalStatusFilter);
 
     const eventDurationLabel = formatDurationId(endMin - startMin);
+    const hourTicks = buildJadwalHourTicks(startMin, endMin);
 
-    const statusMeta = {
-      green: {
-        label: 'Available Penuh',
-        sub: 'Tidak bentrok sama sekali',
-        cardBorder: 'border-emerald-500/40 hover:border-emerald-400/70',
-        dot: 'bg-emerald-400',
-        pill: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
-        filterActive: 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
-      },
-      yellow: {
-        label: 'Bentrok ≤ 2 Jam',
-        sub: 'Bisa ikut sebagian besar',
-        cardBorder: 'border-yellow-400/45 hover:border-yellow-400/80',
-        dot: 'bg-yellow-400',
-        pill: 'bg-yellow-400/15 text-yellow-200 border-yellow-400/45',
-        filterActive: 'bg-yellow-400/20 border-yellow-400 text-yellow-200'
-      },
-      orange: {
-        label: 'Bentrok > 2 Jam',
-        sub: 'Bisa ikut sebagian waktu',
-        cardBorder: 'border-orange-500/45 hover:border-orange-400/80',
-        dot: 'bg-orange-400',
-        pill: 'bg-orange-500/15 text-orange-300 border-orange-500/45',
-        filterActive: 'bg-orange-500/20 border-orange-400 text-orange-200'
-      },
-      red: {
-        label: 'Bentrok Penuh / ≤ 1 Jam',
-        sub: 'Tidak disarankan',
-        cardBorder: 'border-red-500/45 hover:border-red-400/80',
-        dot: 'bg-red-400',
-        pill: 'bg-red-500/15 text-red-300 border-red-500/45',
-        filterActive: 'bg-red-500/20 border-red-400 text-red-200'
+    const getStatusBadgeText = (item) => {
+      if (item.status === 'green') {
+        return `Available Penuh (${eventDurationLabel})`;
       }
+      if (item.status === 'yellow') {
+        return `Bentrok ≤ 2 Jam (${formatDurationId(item.availableMinutes)} bebas)`;
+      }
+      if (item.status === 'orange') {
+        return `Bentrok > 2 Jam (${formatDurationId(item.availableMinutes)} bebas)`;
+      }
+      return item.availableMinutes === 0
+        ? 'Bentrok Penuh'
+        : `Penuh / ≤ 1 Jam (${formatDurationId(item.availableMinutes)} bebas)`;
     };
 
-    const renderPicResultCard = (item) => {
-      const m = statusMeta[item.status];
-      const availText = item.availableSlots.length > 0
-        ? item.availableSlots.map((s) => `${minutesToHHMM(s.start)} – ${minutesToHHMM(s.end)}`).join(', ')
-        : 'Tidak ada jam kosong di rentang event';
-      const conflictText = item.mergedConflicts.length > 0
-        ? item.mergedConflicts.map((c) => `${minutesToHHMM(c.start)}–${minutesToHHMM(c.end)}`).join(', ')
-        : '';
+    const filterPills = [
+      { key: 'all', label: `Semua PIC (${counts.all})` },
+      { key: 'green', label: `Hijau (${counts.green})` },
+      { key: 'yellow', label: `Kuning (${counts.yellow})` },
+      { key: 'orange', label: `Oren (${counts.orange})` },
+      { key: 'red', label: `Merah (${counts.red})` }
+    ];
 
-      let noteBlock = '';
-      if (item.status === 'green') {
-        noteBlock = `
-          <div class="text-xs text-emerald-300 font-medium flex items-center gap-1.5 flex-wrap">
-            <span class="font-bold">Available:</span>
-            <span class="font-mono">${escapeHtml(state.jadwalStartTime)} – ${escapeHtml(state.jadwalEndTime)} (Full ${escapeHtml(eventDurationLabel)})</span>
-          </div>
-        `;
-      } else if (item.status === 'yellow' || item.status === 'orange') {
-        noteBlock = `
-          <div class="space-y-1">
-            <div class="text-xs ${item.status === 'yellow' ? 'text-yellow-200' : 'text-orange-200'} font-medium flex items-center gap-1.5 flex-wrap">
-              <span class="font-bold">Jam Available (Rentang Event):</span>
-              <span class="font-mono font-bold px-2 py-0.5 rounded bg-canvas border border-line">${escapeHtml(availText)}</span>
-              <span class="text-slate-400">(${formatDurationId(item.availableMinutes)})</span>
-            </div>
-            <div class="text-[11px] text-slate-400">
-              Bentrok ${formatDurationId(item.conflictMinutes)} pada slot: <span class="font-mono text-slate-300">${escapeHtml(conflictText)}</span>
-            </div>
-          </div>
-        `;
-      } else {
-        noteBlock = `
-          <div class="space-y-1">
-            <div class="text-xs text-red-300 font-medium">
-              ${item.availableMinutes === 0
-                ? 'Bentrok penuh sepanjang jam acara.'
-                : `Hanya bisa berpartisipasi ${formatDurationId(item.availableMinutes)} (<span class="font-mono">${escapeHtml(availText)}</span>) &mdash; ≤ 1 jam.`
-              }
-            </div>
-            <div class="text-[11px] text-slate-400">
-              Bentrok ${formatDurationId(item.conflictMinutes)} pada slot: <span class="font-mono text-slate-300">${escapeHtml(conflictText)}</span>
-            </div>
-          </div>
-        `;
-      }
+    const renderTimeBlockRow = (item) => {
+      const segments = buildPicTimelineSegments(item, startMin, endMin);
+      const badgeText = getStatusBadgeText(item);
+      const timelineHtml = segments.map((seg) => `
+        <div class="jtb-seg ${seg.cls}" style="flex:${seg.duration} 1 0%;" title="${escapeHtml(seg.tooltip)}">
+          <span class="jtb-seg-label">${escapeHtml(seg.label)}</span>
+        </div>
+      `).join('');
 
       return `
-        <div class="bg-surface border ${m.cardBorder} rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors">
-          <div class="space-y-1.5 min-w-0">
-            <div class="flex items-center gap-2.5 flex-wrap">
-              <span class="w-2.5 h-2.5 rounded-full ${m.dot} shrink-0"></span>
-              <h3 class="text-sm sm:text-base font-bold text-white truncate">${escapeHtml(item.name)}</h3>
-              <span class="inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-bold ${m.pill}">
-                ${m.label}
-              </span>
-            </div>
-            ${noteBlock}
+        <div class="jtb-row">
+          <div class="jtb-pic-info">
+            <div class="jtb-pic-name" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</div>
+            <span class="jtb-status-pill is-${item.status}">${escapeHtml(badgeText)}</span>
           </div>
-
-          <button type="button" data-action="open-pic-detail" data-pic-id="${escapeHtml(item.id)}" class="self-start sm:self-center shrink-0 px-3 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-xs font-semibold text-brand-soft transition-colors flex items-center gap-1">
-            <span>Detail</span>
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="9 18 15 12 9 6"></polyline></svg>
-          </button>
+          <div class="jtb-timeline" aria-label="Time-block ketersediaan ${escapeHtml(item.name)}">
+            ${timelineHtml}
+          </div>
+          <div class="jtb-action">
+            <button type="button" data-action="open-pic-detail" data-pic-id="${escapeHtml(item.id)}" class="jtb-detail-btn">
+              Detail
+            </button>
+          </div>
         </div>
       `;
     };
 
+    const axisTicksHtml = hourTicks.map((t) => {
+      const edgeCls = t.isFirst ? ' is-first' : (t.isLast ? ' is-last' : '');
+      return `<span class="jtb-axis-tick${edgeCls}" style="left:${t.pct.toFixed(4)}%;">${escapeHtml(t.label)}</span>`;
+    }).join('');
+
     resultsHtml = `
       <div class="space-y-4">
-        <!-- Result Context Header -->
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-surface/80 border border-line rounded-xl px-4 py-3">
-          <div class="text-xs sm:text-sm text-slate-300">
-            Hasil untuk <strong class="text-white">${escapeHtml(dayMeta.fullLabel)}</strong> &bull;
-            <span class="font-mono font-bold text-brand-soft">${escapeHtml(state.jadwalStartTime)} – ${escapeHtml(state.jadwalEndTime)}</span>
-            <span class="text-slate-400">(${escapeHtml(eventDurationLabel)})</span>
+        <!-- Filter Pills & Legend Bar -->
+        <div class="jtb-filter-bar">
+          <div class="jtb-filter-pills" role="group" aria-label="Filter status ketersediaan PIC">
+            ${filterPills.map((fp) => `
+              <button type="button" data-action="jadwal-filter" data-status="${fp.key}"
+                class="jtb-pill jtb-pill-${fp.key}${state.jadwalStatusFilter === fp.key ? ' is-active' : ''}">
+                ${escapeHtml(fp.label)}
+              </button>
+            `).join('')}
           </div>
-          ${dayMeta.isSunday ? `<span class="text-[11px] font-semibold text-orange-300">Hari Minggu di luar jadwal rutin Senin–Sabtu</span>` : ''}
+
+          <div class="jtb-legend" aria-label="Legenda status warna">
+            <span class="jtb-legend-item"><span class="jtb-legend-dot is-green"></span>Tidak bentrok</span>
+            <span class="jtb-legend-item"><span class="jtb-legend-dot is-yellow"></span>Bentrok ≤ 2 jam</span>
+            <span class="jtb-legend-item"><span class="jtb-legend-dot is-orange"></span>Bentrok &gt; 2 jam</span>
+            <span class="jtb-legend-item"><span class="jtb-legend-dot is-red"></span>Penuh / ≤ 1 jam</span>
+          </div>
         </div>
 
-        <!-- 4-Color Status Summary & Filter Chips -->
-        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-          <button type="button" data-action="jadwal-filter" data-status="all" class="p-3 rounded-xl border text-left transition-all ${state.jadwalStatusFilter === 'all' ? 'bg-brand/15 border-brand text-white' : 'bg-surface border-line text-slate-300 hover:border-line-strong'}">
-            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Semua PIC</div>
-            <div class="font-mono text-xl font-extrabold mt-0.5">${counts.all}</div>
-          </button>
-          <button type="button" data-action="jadwal-filter" data-status="green" class="p-3 rounded-xl border text-left transition-all ${state.jadwalStatusFilter === 'green' ? statusMeta.green.filterActive : 'bg-surface border-line text-slate-300 hover:border-emerald-500/50'}">
-            <div class="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-300"><span class="w-2 h-2 rounded-full bg-emerald-400"></span>Hijau</div>
-            <div class="font-mono text-xl font-extrabold text-emerald-300 mt-0.5">${counts.green}</div>
-            <div class="text-[10px] text-slate-400 truncate">Tidak bentrok</div>
-          </button>
-          <button type="button" data-action="jadwal-filter" data-status="yellow" class="p-3 rounded-xl border text-left transition-all ${state.jadwalStatusFilter === 'yellow' ? statusMeta.yellow.filterActive : 'bg-surface border-line text-slate-300 hover:border-yellow-400/50'}">
-            <div class="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-yellow-300"><span class="w-2 h-2 rounded-full bg-yellow-400"></span>Kuning</div>
-            <div class="font-mono text-xl font-extrabold text-yellow-300 mt-0.5">${counts.yellow}</div>
-            <div class="text-[10px] text-slate-400 truncate">Bentrok ≤ 2 jam</div>
-          </button>
-          <button type="button" data-action="jadwal-filter" data-status="orange" class="p-3 rounded-xl border text-left transition-all ${state.jadwalStatusFilter === 'orange' ? statusMeta.orange.filterActive : 'bg-surface border-line text-slate-300 hover:border-orange-500/50'}">
-            <div class="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-orange-300"><span class="w-2 h-2 rounded-full bg-orange-400"></span>Oren</div>
-            <div class="font-mono text-xl font-extrabold text-orange-300 mt-0.5">${counts.orange}</div>
-            <div class="text-[10px] text-slate-400 truncate">Bentrok > 2 jam</div>
-          </button>
-          <button type="button" data-action="jadwal-filter" data-status="red" class="col-span-2 sm:col-span-1 p-3 rounded-xl border text-left transition-all ${state.jadwalStatusFilter === 'red' ? statusMeta.red.filterActive : 'bg-surface border-line text-slate-300 hover:border-red-500/50'}">
-            <div class="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-red-300"><span class="w-2 h-2 rounded-full bg-red-400"></span>Merah</div>
-            <div class="font-mono text-xl font-extrabold text-red-300 mt-0.5">${counts.red}</div>
-            <div class="text-[10px] text-slate-400 truncate">Penuh / ≤ 1 jam</div>
-          </button>
-        </div>
+        ${dayMeta.isSunday ? `<div class="jtb-sunday-banner">Hari Minggu berada di luar jadwal rutin Senin–Sabtu, sehingga semua PIC ditampilkan tanpa bentrok kelas mingguan.</div>` : ''}
 
-        <!-- Results List -->
-        <div class="space-y-2.5">
-          ${filtered.length > 0
-            ? filtered.map(renderPicResultCard).join('')
-            : `<div class="bg-surface border border-line rounded-xl p-8 text-center text-sm text-slate-400">Tidak ada PIC pada kategori status ini.</div>`
-          }
+        <!-- Time-Block Table (Desktop) / Cards (Mobile) -->
+        <div class="jtb-table-card">
+          <div class="jtb-table-head">
+            <div class="jtb-col-label">NAMA PIC &amp; STATUS</div>
+            <div class="jtb-axis" aria-hidden="true">${axisTicksHtml}</div>
+            <div class="jtb-col-label jtb-col-action">AKSI</div>
+          </div>
+          <div class="jtb-rows">
+            ${filtered.length > 0
+              ? filtered.map(renderTimeBlockRow).join('')
+              : `<div class="p-8 text-center text-sm text-slate-400">Tidak ada PIC pada kategori status ini.</div>`
+            }
+          </div>
         </div>
       </div>
     `;
   }
 
   container.innerHTML = `
-    <div>
-      <div class="flex items-center gap-2.5 flex-wrap">
-        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">Cek Jadwal PIC</h1>
-      </div>
-      <p class="text-sm text-slate-400 mt-1">Pilih tanggal dan jam acara untuk mencari PIC yang tersedia berdasarkan jadwal mingguan.</p>
+    <div class="jtb-header">
+      <h1 class="jtb-title">Cek Jadwal PIC</h1>
+      <p class="jtb-subtitle">Pilih tanggal dan jam acara untuk memantau ketersediaan PIC dalam tampilan time-block.</p>
     </div>
 
     ${renderPicRulesAlertBanner()}
 
-    <!-- Search Filter Card -->
-    <div class="bg-surface border border-line rounded-2xl p-5 sm:p-6 shadow-sm">
-      <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
-        <!-- Mini Calendar Date Picker -->
-        <div class="md:col-span-5 relative">
-          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">Tanggal &amp; Bulan Acara</label>
-          <button id="btn-jadwal-calendar" type="button" data-action="cal-toggle" class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border ${state.jadwalCalendarOpen ? 'border-brand' : 'border-line-strong hover:border-brand/60'} text-left flex items-center justify-between gap-2 transition-colors">
-            <div class="flex items-center gap-2.5 min-w-0">
+    <!-- Horizontal Filter Toolbar (Desktop) / Stacked Toolbar (Mobile) -->
+    <div class="jtb-toolbar-card">
+      <div class="jtb-toolbar">
+        <!-- Date Picker -->
+        <div class="jtb-date-wrap">
+          <button id="btn-jadwal-calendar" type="button" data-action="cal-toggle"
+            class="jtb-date-btn${state.jadwalCalendarOpen ? ' is-open' : ''}" aria-label="Pilih tanggal acara">
+            <span class="jtb-date-left">
               <svg class="w-4 h-4 text-brand shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
                 <line x1="16" y1="2" x2="16" y2="6"></line>
                 <line x1="8" y1="2" x2="8" y2="6"></line>
                 <line x1="3" y1="10" x2="21" y2="10"></line>
               </svg>
-              <span class="text-sm font-bold text-white truncate">${escapeHtml(dayMeta.fullLabel)}</span>
-            </div>
+              <span class="jtb-date-text">${escapeHtml(dayMeta.fullLabel)}</span>
+            </span>
             <svg class="w-4 h-4 text-slate-400 shrink-0 transition-transform ${state.jadwalCalendarOpen ? 'rotate-180 text-brand' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
               <polyline points="6 9 12 15 18 9"></polyline>
             </svg>
@@ -854,36 +854,28 @@ function renderJadwalPicView(forceRender = false) {
           ${state.jadwalCalendarOpen ? renderMiniCalendarHtml() : ''}
         </div>
 
-        <!-- Event Start Time -->
-        <div class="md:col-span-2">
-          <label for="jadwal-input-start" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">Jam Mulai</label>
-          <input id="jadwal-input-start" type="time" value="${escapeHtml(state.jadwalStartTime)}" class="w-full px-3 py-2.5 rounded-xl bg-canvas border border-line-strong focus:border-brand focus:outline-none text-sm font-mono font-bold text-white" />
+        <!-- Start & End Time Range -->
+        <div class="jtb-time-group">
+          <span class="jtb-time-prefix">Jam</span>
+          <div class="jtb-time-field">
+            <label for="jadwal-input-start" class="jtb-time-mobile-label">Mulai</label>
+            <input id="jadwal-input-start" type="time" value="${escapeHtml(state.jadwalStartTime)}" class="jtb-time-input" aria-label="Jam Mulai" />
+          </div>
+          <span class="jtb-time-sep" aria-hidden="true">-</span>
+          <div class="jtb-time-field">
+            <label for="jadwal-input-end" class="jtb-time-mobile-label">Selesai</label>
+            <input id="jadwal-input-end" type="time" value="${escapeHtml(state.jadwalEndTime)}" class="jtb-time-input" aria-label="Jam Selesai" />
+          </div>
         </div>
 
-        <!-- Event End Time -->
-        <div class="md:col-span-2">
-          <label for="jadwal-input-end" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">Jam Selesai</label>
-          <input id="jadwal-input-end" type="time" value="${escapeHtml(state.jadwalEndTime)}" class="w-full px-3 py-2.5 rounded-xl bg-canvas border border-line-strong focus:border-brand focus:outline-none text-sm font-mono font-bold text-white" />
-        </div>
-
-        <!-- Cari PIC CTA -->
-        <div class="md:col-span-3">
-          <button type="button" data-action="jadwal-search" class="w-full py-2.5 px-5 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 font-extrabold text-sm transition-colors flex items-center justify-center gap-2 shadow-sm">
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6">
-              <circle cx="11" cy="11" r="8"></circle>
-              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-            </svg>
-            <span>Cari PIC</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Legend Strip -->
-      <div class="mt-4 pt-3.5 border-t border-line/70 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[11px] text-slate-400">
-        <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-400"></span><strong class="text-slate-200">Hijau:</strong> Tidak bentrok</span>
-        <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-yellow-400"></span><strong class="text-slate-200">Kuning:</strong> Bentrok ≤ 2 jam</span>
-        <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-orange-400"></span><strong class="text-slate-200">Oren:</strong> Bentrok &gt; 2 jam (parsial)</span>
-        <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-red-400"></span><strong class="text-slate-200">Merah:</strong> Bentrok penuh / ≤ 1 jam</span>
+        <!-- Search CTA -->
+        <button type="button" data-action="jadwal-search" class="jtb-search-btn">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <span>Cari PIC</span>
+        </button>
       </div>
     </div>
 
