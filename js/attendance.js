@@ -11,6 +11,7 @@ import {
 } from './main.js';
 import {
   canAccessSelfPortal,
+  canEditFeeAndLateness,
   getActorLabel,
   hasPermission,
   isCaBphUser,
@@ -51,6 +52,42 @@ function sanitizeFeeAmount(raw) {
   const n = parseInt(cleaned, 10);
   if (!Number.isFinite(n) || n < 0) return 0;
   return Math.min(n, 100000000);
+}
+
+const LATE_PENALTY_PER_MINUTE = 1000;
+
+function sanitizeLateMinutes(raw) {
+  const cleaned = String(raw ?? '').replace(/[^\d]/g, '');
+  if (!cleaned) return 0;
+  const n = parseInt(cleaned, 10);
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return Math.min(n, 1440);
+}
+
+function computeRecordFeeBreakdown(rec) {
+  const grossFee = sanitizeFeeAmount(rec?.fee ?? 0);
+  const lateMinutes = sanitizeLateMinutes(rec?.lateMinutes ?? 0);
+  const netFee = Math.max(0, grossFee - lateMinutes * LATE_PENALTY_PER_MINUTE);
+  const lateDeduction = Math.max(0, grossFee - netFee);
+  return { grossFee, lateMinutes, lateDeduction, netFee };
+}
+
+function isRecordFeeEditable(rec) {
+  return Boolean(
+    rec
+    && canEditFeeAndLateness()
+    && rec.approvalStatus !== 'approved'
+    && rec.paymentStatus !== 'paid'
+  );
+}
+
+function isRecordLateEditable(rec) {
+  return Boolean(
+    rec
+    && canEditFeeAndLateness()
+    && rec.paymentStatus !== 'paid'
+    && rec.approvalStatus !== 'declined'
+  );
 }
 
 function parseEventStartMs(dateStr, startTimeStr) {
@@ -824,6 +861,8 @@ async function saveEventGroupAndAssignments({
     const lockedFee = hasPrevFee
       ? sanitizeFeeAmount(prev.fee)
       : getDefaultFeeForRole(lockedRole);
+    const lockedLateMinutes = sanitizeLateMinutes(prev?.lateMinutes ?? 0);
+    const lockedLateDeduction = Math.max(0, lockedFee - Math.max(0, lockedFee - lockedLateMinutes * LATE_PENALTY_PER_MINUTE));
 
     updates[`picAttendance/${picId}/${evgId}`] = {
       eventGroupId: evgId,
@@ -835,6 +874,8 @@ async function saveEventGroupAndAssignments({
       assigneeRole: lockedRole,
       jobdesk: clampText(prev?.jobdesk || '', 160),
       fee: lockedFee,
+      lateMinutes: lockedLateMinutes,
+      lateDeduction: lockedLateDeduction,
       attendanceStatus: prev?.attendanceStatus === 'present' ? 'present' : 'absent',
       checkedInAt: Number(prev?.checkedInAt || 0),
       checkedInMethod: String(prev?.checkedInMethod || ''),
@@ -1187,6 +1228,8 @@ async function approvePicAttendance(picId, evgId) {
   const effectiveFee = (typeof rec.fee === 'number' && Number.isFinite(rec.fee))
     ? sanitizeFeeAmount(rec.fee)
     : getDefaultFeeForRole(lockedRole);
+  const existingLateMinutes = sanitizeLateMinutes(rec.lateMinutes ?? 0);
+  const existingLateDeduction = Math.max(0, effectiveFee - Math.max(0, effectiveFee - existingLateMinutes * LATE_PENALTY_PER_MINUTE));
   try {
     await update(ref(db, `picAttendance/${picId}/${evgId}`), {
       attendanceStatus: 'present',
@@ -1195,6 +1238,8 @@ async function approvePicAttendance(picId, evgId) {
       approvalStatus: 'approved',
       assigneeRole: lockedRole,
       fee: effectiveFee,
+      lateMinutes: existingLateMinutes,
+      lateDeduction: existingLateDeduction,
       declineReason: '',
       approvedBy: actor,
       approvedAt: nowTs,
@@ -1210,6 +1255,172 @@ async function approvePicAttendance(picId, evgId) {
     showToast(`Kehadiran ${rec.picName || 'PIC'} di-Approve. Fee aktif di dashboard PIC.`, 'success');
   } catch (err) {
     handleWriteError(err, 'Gagal menyetujui kehadiran PIC.');
+  }
+}
+
+function updateEditFeeLatePreview() {
+  const previewEl = document.getElementById('edit-fee-late-preview');
+  const feeInput = document.getElementById('edit-fee-late-fee');
+  const lateInput = document.getElementById('edit-fee-late-minutes');
+  if (!previewEl) return;
+
+  const target = state.editingFeeLateTarget;
+  const rec = target ? state.allPicAttendance?.[target.picId]?.[target.eventGroupId] : null;
+  const grossFee = (feeInput && !feeInput.disabled)
+    ? sanitizeFeeAmount(feeInput.value)
+    : sanitizeFeeAmount(rec?.fee ?? feeInput?.value ?? 0);
+  const lateMinutes = sanitizeLateMinutes(lateInput?.value ?? rec?.lateMinutes ?? 0);
+  const netFee = Math.max(0, grossFee - lateMinutes * LATE_PENALTY_PER_MINUTE);
+  const lateDeduction = Math.max(0, grossFee - netFee);
+
+  previewEl.innerHTML = `
+    <div class="flex items-center justify-between gap-2 text-slate-300">
+      <span>Fee Event (Transfer ke BPH)</span>
+      <span class="font-mono font-bold text-white">${escapeHtml(formatRupiah(grossFee))}</span>
+    </div>
+    <div class="flex items-center justify-between gap-2 ${lateMinutes > 0 ? 'text-orange-300' : 'text-slate-400'}">
+      <span>Potongan Telat (${lateMinutes} menit &times; Rp 1.000)</span>
+      <span class="font-mono font-bold">-${escapeHtml(formatRupiah(lateDeduction))}</span>
+    </div>
+    <div class="pt-1.5 border-t border-line flex items-center justify-between gap-2">
+      <span class="font-bold text-emerald-300">Fee Bersih (Transfer ke PIC)</span>
+      <span class="font-mono text-sm font-extrabold text-emerald-300">${escapeHtml(formatRupiah(netFee))}</span>
+    </div>
+  `;
+}
+
+function openEditFeeLateModal(picId, evgId) {
+  if (!canEditFeeAndLateness()) {
+    showToast('Hanya Master, Admin, dan BPH yang dapat mengubah nominal fee & keterlambatan.', 'warning');
+    return;
+  }
+  const rec = state.allPicAttendance?.[picId]?.[evgId];
+  if (!rec) return;
+  if (rec.paymentStatus === 'paid') {
+    showToast('Data fee & keterlambatan terkunci karena status pembayaran PIC sudah Paid.', 'warning');
+    return;
+  }
+
+  state.editingFeeLateTarget = { picId, eventGroupId: evgId };
+  const breakdown = computeRecordFeeBreakdown(rec);
+  const feeEditable = isRecordFeeEditable(rec);
+  const lateEditable = isRecordLateEditable(rec);
+
+  const subEl = document.getElementById('edit-fee-late-subtitle');
+  const errEl = document.getElementById('edit-fee-late-error');
+  const feeInput = document.getElementById('edit-fee-late-fee');
+  const lockEl = document.getElementById('edit-fee-late-fee-lock');
+  const lateInput = document.getElementById('edit-fee-late-minutes');
+
+  const picName = state.pics?.[picId]?.name || rec.picName || picId;
+  if (subEl) subEl.textContent = `PIC: ${picName} • Event: ${rec.eventName || evgId}`;
+  if (errEl) {
+    errEl.textContent = '';
+    errEl.classList.add('d-none');
+  }
+  if (feeInput) {
+    feeInput.value = String(breakdown.grossFee);
+    feeInput.disabled = !feeEditable;
+  }
+  if (lockEl) {
+    lockEl.classList.toggle('d-none', feeEditable);
+  }
+  if (lateInput) {
+    lateInput.value = String(breakdown.lateMinutes);
+    lateInput.disabled = !lateEditable;
+  }
+
+  updateEditFeeLatePreview();
+  openModal('modal-edit-fee-late');
+  setTimeout(() => {
+    (feeEditable ? feeInput : lateInput)?.focus();
+  }, 40);
+}
+
+async function submitEditFeeLateForm() {
+  if (!canEditFeeAndLateness()) {
+    showToast('Hanya Master, Admin, dan BPH yang dapat mengubah nominal fee & keterlambatan.', 'warning');
+    return;
+  }
+  const target = state.editingFeeLateTarget;
+  if (!target) return;
+  const rec = state.allPicAttendance?.[target.picId]?.[target.eventGroupId];
+  if (!rec) return;
+
+  if (rec.paymentStatus === 'paid') {
+    showToast('Data fee & keterlambatan terkunci karena status pembayaran PIC sudah Paid.', 'warning');
+    closeModal('modal-edit-fee-late');
+    return;
+  }
+
+  const feeInput = document.getElementById('edit-fee-late-fee');
+  const lateInput = document.getElementById('edit-fee-late-minutes');
+  const errEl = document.getElementById('edit-fee-late-error');
+  const btn = document.getElementById('btn-submit-edit-fee-late');
+
+  const feeEditable = isRecordFeeEditable(rec);
+  const lateEditable = isRecordLateEditable(rec);
+  const existingGross = sanitizeFeeAmount(rec.fee);
+
+  if (feeInput && String(feeInput.value).trim() === '') {
+    if (errEl) {
+      errEl.textContent = 'Nominal fee tidak boleh kosong.';
+      errEl.classList.remove('d-none');
+    }
+    return;
+  }
+  if (lateInput && (String(lateInput.value).trim() === '' || Number(lateInput.value) < 0)) {
+    if (errEl) {
+      errEl.textContent = 'Menit keterlambatan harus berupa angka minimal 0.';
+      errEl.classList.remove('d-none');
+    }
+    return;
+  }
+
+  if (!feeEditable && feeInput && sanitizeFeeAmount(feeInput.value) !== existingGross) {
+    showToast('Nominal fee sudah terkunci (Approved/Paid) dan tidak dapat diubah.', 'warning');
+  }
+
+  const finalGrossFee = feeEditable ? sanitizeFeeAmount(feeInput?.value) : existingGross;
+  const finalLateMinutes = lateEditable
+    ? sanitizeLateMinutes(lateInput?.value)
+    : sanitizeLateMinutes(rec.lateMinutes);
+  const finalNetFee = Math.max(0, finalGrossFee - finalLateMinutes * LATE_PENALTY_PER_MINUTE);
+  const finalLateDeduction = Math.max(0, finalGrossFee - finalNetFee);
+
+  const nowTs = serverNow();
+  const actor = getActorLabel();
+  const payload = {
+    lateMinutes: finalLateMinutes,
+    lateDeduction: finalLateDeduction,
+    updatedAt: nowTs,
+    updatedBy: actor
+  };
+  // Security lock: ONLY write `fee` when record is still unapproved & unpaid
+  if (feeEditable) {
+    payload.fee = finalGrossFee;
+  }
+
+  if (btn) btn.disabled = true;
+  try {
+    await update(ref(db, `picAttendance/${target.picId}/${target.eventGroupId}`), payload);
+    const picName = state.pics?.[target.picId]?.name || rec.picName || target.picId;
+    logAccountActivity({
+      action: 'attendance_fee_late',
+      category: 'pic',
+      detail: `Atur Fee/Telat ${picName} (${rec.eventName || target.eventGroupId}): Fee ${formatRupiah(finalGrossFee)}, Telat ${finalLateMinutes} mnt (-${formatRupiah(finalLateDeduction)}), Net ${formatRupiah(finalNetFee)}`,
+      target: `${target.picId}/${target.eventGroupId}`
+    });
+    state.editingFeeLateTarget = null;
+    closeModal('modal-edit-fee-late');
+    showToast(
+      `Tersimpan: Fee Event ${formatRupiah(finalGrossFee)}${finalLateMinutes > 0 ? `, Telat ${finalLateMinutes} mnt (Net PIC: ${formatRupiah(finalNetFee)})` : ''}.`,
+      'success'
+    );
+  } catch (err) {
+    handleWriteError(err, 'Gagal menyimpan nominal fee / keterlambatan.');
+  } finally {
+    if (btn) btn.disabled = false;
   }
 }
 
@@ -1552,6 +1763,7 @@ function buildEventGroupsIndex() {
       const ev = eventsMap.get(evgId);
       const picObj = state.pics?.[picId];
       const storedRole = normalizeStoredAssigneeRole(rec.assigneeRole, picObj, picId);
+      const breakdown = computeRecordFeeBreakdown(rec);
       ev.records.push({
         ...rec,
         picId,
@@ -1559,7 +1771,11 @@ function buildEventGroupsIndex() {
         picName: picObj?.name || rec.picName || picId,
         picMajor: picObj?.major || '',
         assigneeRole: storedRole,
-        fee: Number(rec.fee || 0)
+        fee: breakdown.grossFee,
+        grossFee: breakdown.grossFee,
+        lateMinutes: breakdown.lateMinutes,
+        lateDeduction: breakdown.lateDeduction,
+        netFee: breakdown.netFee
       });
     });
   });
@@ -1574,12 +1790,14 @@ function buildEventGroupsIndex() {
     });
     const bphRecords = ev.records.filter((r) => isBphOrKoorRole(r.assigneeRole));
     const picRecords = ev.records.filter((r) => !isBphOrKoorRole(r.assigneeRole));
-    const activeBudget = ev.records
-      .filter((r) => r.approvalStatus !== 'declined')
-      .reduce((s, r) => s + Number(r.fee || 0), 0);
+    const nonDeclined = ev.records.filter((r) => r.approvalStatus !== 'declined');
+    const activeBudget = nonDeclined
+      .reduce((s, r) => s + Number(r.grossFee ?? r.fee ?? 0), 0);
     const approvedBudget = ev.records
       .filter((r) => r.approvalStatus === 'approved')
-      .reduce((s, r) => s + Number(r.fee || 0), 0);
+      .reduce((s, r) => s + Number(r.grossFee ?? r.fee ?? 0), 0);
+    const totalLateMinutes = nonDeclined.reduce((s, r) => s + Number(r.lateMinutes || 0), 0);
+    const totalLateDeduction = nonDeclined.reduce((s, r) => s + Number(r.lateDeduction || 0), 0);
     const roomCount = Math.max(1, Object.keys(ev.roomIds || {}).length);
     const isFinished = isEventGroupFinished(ev.id);
     const waitingApprovalCount = isFinished
@@ -1593,6 +1811,8 @@ function buildEventGroupsIndex() {
       picCount: picRecords.length,
       totalBudget: activeBudget,
       approvedBudget,
+      totalLateMinutes,
+      totalLateDeduction,
       roomCount,
       waitingApprovalCount
     };
@@ -1690,6 +1910,9 @@ function renderAllEventsBudgetTabHtml(canWrite) {
   const grandPaidBudget = allEvents.filter((e) => e.transferStatus === 'paid').reduce((s, e) => s + e.totalBudget, 0);
   const grandPendingBudget = Math.max(0, grandTotalBudget - grandPaidBudget);
   const pendingApprovalTotal = allEvents.reduce((s, e) => s + e.waitingApprovalCount, 0);
+  const grandLateMinutes = allEvents.reduce((s, e) => s + Number(e.totalLateMinutes || 0), 0);
+  const grandLateDeduction = allEvents.reduce((s, e) => s + Number(e.totalLateDeduction || 0), 0);
+  const canEditFeeLate = canEditFeeAndLateness();
 
   const eventCardsHtml = filteredEvents.length === 0
     ? `
@@ -1708,7 +1931,7 @@ function renderAllEventsBudgetTabHtml(canWrite) {
           <div class="border-t border-line bg-canvas/60">
             <div class="px-4 sm:px-5 py-3.5 border-b border-line flex flex-wrap items-center justify-between gap-2.5 bg-surface/60">
               <div class="text-[11px] text-slate-400 leading-relaxed">
-                Status <strong class="text-slate-200">Transfer Event</strong> menandakan dana event sudah ditransfer ke BPH. Untuk menandai pembayaran ke masing-masing PIC, gunakan tab <strong class="text-emerald-300">PIC Fee</strong>.
+                Status <strong class="text-slate-200">Transfer Event</strong> menandakan dana event (gross sebelum potongan telat) sudah ditransfer ke BPH. Untuk menandai pembayaran ke masing-masing PIC, gunakan tab <strong class="text-emerald-300">PIC Fee</strong>.
               </div>
               <div class="flex flex-wrap items-center gap-2 shrink-0">
                 ${canWrite ? `
@@ -1738,6 +1961,19 @@ function renderAllEventsBudgetTabHtml(canWrite) {
               </div>
             </div>
 
+            ${ev.totalLateDeduction > 0 ? `
+              <div class="px-4 sm:px-5 py-2.5 border-b border-line bg-amber-500/10 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div class="text-amber-200">
+                  Selisih potongan telat event ini: <strong class="font-mono text-amber-300">${escapeHtml(formatRupiah(ev.totalLateDeduction))}</strong>
+                  <span class="text-slate-300">(${ev.totalLateMinutes} menit • dana transfer ke BPH tetap gross ${escapeHtml(formatRupiah(ev.totalBudget))})</span>
+                </div>
+                <button type="button" data-action="absensi-add-to-kas" data-amount="${ev.totalLateDeduction}" data-evg-id="${escapeHtml(ev.id)}"
+                  class="px-3 py-1 rounded-lg bg-amber-500/15 hover:bg-elevated border border-amber-400/50 text-amber-200 font-bold text-[11px] transition-colors">
+                  Tambahkan ke Uang Kas
+                </button>
+              </div>
+            ` : ''}
+
             ${ev.records.length === 0 ? `
               <div class="p-6 text-center text-xs text-slate-500">Belum ada PIC/BPH di-assign pada event ini.</div>
             ` : `
@@ -1745,6 +1981,8 @@ function renderAllEventsBudgetTabHtml(canWrite) {
                 ${ev.records.map((rec) => {
                   const isPresent = rec.attendanceStatus === 'present';
                   const canApproveOrDecline = canWrite && isPresent && ev.isFinished;
+                  const canEditFee = canEditFeeLate && isRecordFeeEditable(rec);
+                  const canEditLate = canEditFeeLate && isRecordLateEditable(rec);
                   const st = resolveAttendanceDisplayStatus(rec, ev.transferStatus);
                   const checkinLabel = isPresent
                     ? `Hadir${rec.checkedInAt ? ` (${formatHHMM(new Date(rec.checkedInAt))}${rec.checkedInMethod === 'manual' ? ' • Manual' : ' • Auto'})` : ''}`
@@ -1761,6 +1999,11 @@ function renderAllEventsBudgetTabHtml(canWrite) {
                             ${escapeHtml(checkinLabel)}
                           </span>
                           ${renderStatusBadge(st)}
+                          ${rec.lateMinutes > 0 && rec.approvalStatus !== 'declined' ? `
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/40">
+                              Telat ${rec.lateMinutes} mnt (-${escapeHtml(formatRupiah(rec.lateDeduction))})
+                            </span>
+                          ` : ''}
                           ${isPresent && !ev.isFinished && rec.approvalStatus === 'pending' ? `
                             <span class="text-[11px] text-slate-500 italic">Approval aktif setelah event selesai</span>
                           ` : ''}
@@ -1773,9 +2016,23 @@ function renderAllEventsBudgetTabHtml(canWrite) {
                       </div>
 
                       <div class="flex flex-wrap items-center justify-between lg:justify-end gap-2 shrink-0">
-                        <div class="font-mono text-sm font-extrabold ${rec.approvalStatus === 'declined' ? 'text-slate-500 line-through' : 'text-white'} mr-1">
-                          ${escapeHtml(formatRupiah(rec.fee))}
+                        <div class="text-right mr-1">
+                          <div class="font-mono text-sm font-extrabold ${rec.approvalStatus === 'declined' ? 'text-slate-500 line-through' : 'text-white'}">
+                            ${escapeHtml(formatRupiah(rec.grossFee))}
+                          </div>
+                          ${rec.lateMinutes > 0 && rec.approvalStatus !== 'declined' ? `
+                            <div class="text-[10px] font-mono text-amber-300">Net PIC: ${escapeHtml(formatRupiah(rec.netFee))}</div>
+                          ` : ''}
                         </div>
+                        ${(canEditFee || canEditLate) ? `
+                          <button type="button" data-action="absensi-edit-fee-late" data-pic-id="${escapeHtml(rec.picId)}" data-evg-id="${escapeHtml(ev.id)}"
+                            title="${canEditFee ? 'Edit nominal fee (sebelum Approve) atau atur menit keterlambatan' : 'Fee sudah dikunci (Approved); hanya dapat mengatur menit keterlambatan'}"
+                            class="px-2.5 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-slate-200 text-xs font-bold transition-colors">
+                            ${canEditFee ? 'Edit Fee / Telat' : 'Atur Telat'}
+                          </button>
+                        ` : (canEditFeeLate && rec.paymentStatus === 'paid' ? `
+                          <span class="px-2 py-1 rounded bg-elevated border border-line text-[10px] font-semibold text-slate-500">Fee Terkunci</span>
+                        ` : '')}
                         ${canWrite && !isPresent ? `
                           <button type="button" data-action="absensi-mark-present" data-pic-id="${escapeHtml(rec.picId)}" data-evg-id="${escapeHtml(ev.id)}"
                             class="px-3 py-1.5 rounded-lg bg-brand/15 hover:bg-brand/25 border border-brand/45 text-brand-soft text-xs font-bold transition-colors">
@@ -1816,6 +2073,7 @@ function renderAllEventsBudgetTabHtml(canWrite) {
                     <span>${isTransferPaid ? 'Paid' : 'Pending'}</span>
                   </span>
                   ${ev.waitingApprovalCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-orange-500/15 border border-orange-500/40 text-[10px] font-bold text-orange-300">${ev.waitingApprovalCount} Perlu Approval</span>` : ''}
+                  ${ev.totalLateDeduction > 0 ? `<span class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/40 text-[10px] font-bold text-amber-300">Potongan Telat ${escapeHtml(formatRupiah(ev.totalLateDeduction))}</span>` : ''}
                 </div>
                 <div class="text-xs text-slate-400 flex flex-wrap items-center gap-2">
                   <span>${escapeHtml(ev.date ? formatDateReadable(ev.date) : 'Tanpa Tanggal')}</span>
@@ -1863,6 +2121,24 @@ function renderAllEventsBudgetTabHtml(canWrite) {
         <div class="text-[11px] text-slate-400 mt-1">Event selesai &amp; siap verifikasi</div>
       </div>
     </div>
+
+    ${grandLateDeduction > 0 ? `
+      <div class="bg-amber-500/10 border border-amber-500/40 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="space-y-0.5">
+          <div class="text-xs font-bold text-amber-200">
+            Selisih Dana Potongan Keterlambatan: <span class="font-mono text-sm font-extrabold text-amber-300">${escapeHtml(formatRupiah(grandLateDeduction))}</span>
+            <span class="text-amber-200 font-normal">(${grandLateMinutes} menit total)</span>
+          </div>
+          <p class="text-[11px] text-slate-300">
+            Nominal transfer event ke BPH tetap dihitung dari gross sebelum potongan keterlambatan; selisih ini merupakan sisa dari potongan fee PIC.
+          </p>
+        </div>
+        <button type="button" data-action="absensi-add-to-kas" data-amount="${grandLateDeduction}"
+          class="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-elevated border border-amber-400/50 text-amber-200 text-xs font-extrabold whitespace-nowrap transition-colors shrink-0">
+          Tambahkan ke Uang Kas
+        </button>
+      </div>
+    ` : ''}
 
     <!-- Search & Filter -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1931,11 +2207,16 @@ function computePicFeeSummary(picId, picObj) {
     .map(([evgId, rec]) => {
       const liveTransfer = state.eventGroups?.[evgId]?.transferStatus || rec.eventTransferStatus || 'pending';
       const st = resolveAttendanceDisplayStatus(rec, liveTransfer);
+      const breakdown = computeRecordFeeBreakdown(rec);
       return {
         ...rec,
         eventGroupId: evgId,
         picId,
-        fee: Number(rec.fee || 0),
+        grossFee: breakdown.grossFee,
+        lateMinutes: breakdown.lateMinutes,
+        lateDeduction: breakdown.lateDeduction,
+        netFee: breakdown.netFee,
+        fee: breakdown.netFee,
         liveTransfer,
         displayStatus: st
       };
@@ -1948,16 +2229,22 @@ function computePicFeeSummary(picId, picObj) {
   let pendingCount = 0;
   let waitingCount = 0;
   let paidCount = 0;
+  let totalLateMinutes = 0;
+  let totalLateDeduction = 0;
 
   records.forEach((r) => {
+    if (r.approvalStatus !== 'declined') {
+      totalLateMinutes += Number(r.lateMinutes || 0);
+      totalLateDeduction += Number(r.lateDeduction || 0);
+    }
     if (r.displayStatus.key === 'pending') {
-      pendingFee += r.fee;
+      pendingFee += r.netFee;
       pendingCount += 1;
     } else if (r.displayStatus.key === 'waiting') {
-      waitingFee += r.fee;
+      waitingFee += r.netFee;
       waitingCount += 1;
     } else if (r.displayStatus.key === 'paid') {
-      paidFee += r.fee;
+      paidFee += r.netFee;
       paidCount += 1;
     }
   });
@@ -1974,11 +2261,15 @@ function computePicFeeSummary(picId, picObj) {
     paidFee,
     pendingCount,
     waitingCount,
-    paidCount
+    paidCount,
+    totalLateMinutes,
+    totalLateDeduction
   };
 }
 
 function renderPicFeeTabHtml(canWrite) {
+  const canEditFeeLate = canEditFeeAndLateness();
+
   // Detail View for a single PIC/BPH
   if (state.picFeeSelectedPicId) {
     const picId = state.picFeeSelectedPicId;
@@ -1987,7 +2278,7 @@ function renderPicFeeTabHtml(canWrite) {
     const selectMode = Boolean(state.picFeeSelectMode);
     const selectedSet = new Set(state.picFeeSelectedKeys || []);
     const selectedRecords = summary.records.filter((r) => selectedSet.has(r.eventGroupId) && r.approvalStatus === 'approved');
-    const selectedTotalFee = selectedRecords.reduce((s, r) => s + r.fee, 0);
+    const selectedTotalFee = selectedRecords.reduce((s, r) => s + r.netFee, 0);
 
     return `
       <div class="space-y-5">
@@ -2021,8 +2312,13 @@ function renderPicFeeTabHtml(canWrite) {
               ${summary.major ? `<span class="font-mono text-xs px-2 py-0.5 rounded bg-elevated text-slate-300 border border-line">${escapeHtml(summary.major)}</span>` : ''}
             </div>
             <p class="text-xs text-slate-400">
-              ${summary.records.length} riwayat event incharge &bull; Toggle Paid per event atau gunakan mode Select untuk ubah beberapa event sekaligus.
+              ${summary.records.length} riwayat event incharge &bull; Nominal berikut sudah merupakan net fee setelah potongan keterlambatan.
             </p>
+            ${summary.totalLateDeduction > 0 ? `
+              <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs font-semibold">
+                Total Potongan Keterlambatan: <span class="font-mono font-bold text-amber-300">-${escapeHtml(formatRupiah(summary.totalLateDeduction))}</span> (${summary.totalLateMinutes} menit)
+              </div>
+            ` : ''}
           </div>
           <div class="grid grid-cols-3 gap-3 shrink-0">
             <div class="px-3.5 py-2.5 rounded-xl bg-canvas border border-line">
@@ -2080,6 +2376,8 @@ function renderPicFeeTabHtml(canWrite) {
                 const isApproved = rec.approvalStatus === 'approved';
                 const isPaid = rec.paymentStatus === 'paid';
                 const isSelected = selectedSet.has(rec.eventGroupId);
+                const canEditFee = canEditFeeLate && isRecordFeeEditable(rec);
+                const canEditLate = canEditFeeLate && isRecordLateEditable(rec);
                 return `
                   <div class="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-elevated/50 transition-colors">
                     <div class="flex items-start gap-3 min-w-0">
@@ -2092,6 +2390,11 @@ function renderPicFeeTabHtml(canWrite) {
                         <div class="flex items-center gap-2 flex-wrap">
                           <span class="text-sm font-bold text-white">${escapeHtml(rec.date ? formatDateReadable(rec.date) : '-')}</span>
                           ${renderStatusBadge(rec.displayStatus)}
+                          ${rec.lateMinutes > 0 && rec.approvalStatus !== 'declined' ? `
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/40">
+                              Telat ${rec.lateMinutes} mnt (-${escapeHtml(formatRupiah(rec.lateDeduction))})
+                            </span>
+                          ` : ''}
                         </div>
                         <div class="text-xs text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-1">
                           <span>Event: <strong class="text-slate-200">${escapeHtml(rec.eventName || '-')}</strong></span>
@@ -2106,10 +2409,23 @@ function renderPicFeeTabHtml(canWrite) {
                       </div>
                     </div>
 
-                    <div class="flex items-center justify-between sm:justify-end gap-3 shrink-0">
-                      <div class="font-mono text-sm font-extrabold ${rec.approvalStatus === 'declined' ? 'text-slate-500 line-through' : 'text-white'}">
-                        ${escapeHtml(formatRupiah(rec.fee))}
+                    <div class="flex flex-wrap items-center justify-between sm:justify-end gap-2.5 shrink-0">
+                      <div class="text-right">
+                        <div class="font-mono text-sm font-extrabold ${rec.approvalStatus === 'declined' ? 'text-slate-500 line-through' : 'text-white'}">
+                          ${escapeHtml(formatRupiah(rec.netFee))}
+                        </div>
+                        ${rec.lateMinutes > 0 && rec.approvalStatus !== 'declined' ? `
+                          <div class="text-[10px] font-mono text-slate-400">
+                            Gross <span class="line-through">${escapeHtml(formatRupiah(rec.grossFee))}</span> &minus; ${escapeHtml(formatRupiah(rec.lateDeduction))}
+                          </div>
+                        ` : ''}
                       </div>
+                      ${(canEditFee || canEditLate) && !selectMode ? `
+                        <button type="button" data-action="absensi-edit-fee-late" data-pic-id="${escapeHtml(picId)}" data-evg-id="${escapeHtml(rec.eventGroupId)}"
+                          class="px-2.5 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-slate-200 text-xs font-bold transition-colors">
+                          ${canEditFee ? 'Edit Fee / Telat' : 'Atur Telat'}
+                        </button>
+                      ` : ''}
                       ${canWrite && isApproved && !selectMode ? `
                         <button type="button" data-action="picfee-toggle-single-pay" data-pic-id="${escapeHtml(picId)}" data-evg-id="${escapeHtml(rec.eventGroupId)}" data-next="${isPaid ? 'unpaid' : 'paid'}"
                           class="px-3 py-1.5 rounded-lg border text-xs font-extrabold transition-colors ${
@@ -2148,6 +2464,8 @@ function renderPicFeeTabHtml(canWrite) {
   const totalPendingAll = allList.reduce((s, x) => s + x.pendingFee, 0);
   const totalWaitingAll = allList.reduce((s, x) => s + x.waitingFee, 0);
   const totalPaidAll = allList.reduce((s, x) => s + x.paidFee, 0);
+  const totalLateMinutesAll = allList.reduce((s, x) => s + Number(x.totalLateMinutes || 0), 0);
+  const totalLateDeductionAll = allList.reduce((s, x) => s + Number(x.totalLateDeduction || 0), 0);
 
   return `
     <!-- Summary Strip (Order: 1. Pending, 2. Waiting, 3. Paid) -->
@@ -2155,19 +2473,37 @@ function renderPicFeeTabHtml(canWrite) {
       <div class="bg-surface border border-line rounded-2xl p-4">
         <div class="text-[11px] font-semibold uppercase tracking-wider text-orange-300">Menunggu Transfer Event (Pending)</div>
         <div class="font-mono text-2xl font-extrabold text-orange-300 mt-1 tabular-nums">${escapeHtml(formatRupiah(totalPendingAll))}</div>
-        <div class="text-[11px] text-slate-400 mt-1">Menunggu transfer dari SPV</div>
+        <div class="text-[11px] text-slate-400 mt-1">Menunggu transfer dari SPV (net PIC)</div>
       </div>
       <div class="bg-surface border border-line rounded-2xl p-4">
         <div class="text-[11px] font-semibold uppercase tracking-wider text-yellow-300">Total Belum Ditransfer (Waiting)</div>
         <div class="font-mono text-2xl font-extrabold text-yellow-300 mt-1 tabular-nums">${escapeHtml(formatRupiah(totalWaitingAll))}</div>
-        <div class="text-[11px] text-slate-400 mt-1">Uang yang sudah di transfer oleh SPV (${allList.filter((x) => x.waitingFee > 0).length} orang)</div>
+        <div class="text-[11px] text-slate-400 mt-1">Net fee yang sudah ditransfer SPV (${allList.filter((x) => x.waitingFee > 0).length} orang)</div>
       </div>
       <div class="bg-surface border border-line rounded-2xl p-4">
         <div class="text-[11px] font-semibold uppercase tracking-wider text-emerald-300">Total Sudah Ditransfer (Paid)</div>
         <div class="font-mono text-2xl font-extrabold text-emerald-400 mt-1 tabular-nums">${escapeHtml(formatRupiah(totalPaidAll))}</div>
-        <div class="text-[11px] text-slate-400 mt-1">Total fee PIC &amp; BPH yang sudah lunas</div>
+        <div class="text-[11px] text-slate-400 mt-1">Total net fee PIC &amp; BPH yang sudah lunas</div>
       </div>
     </div>
+
+    ${totalLateDeductionAll > 0 ? `
+      <div class="bg-amber-500/10 border border-amber-500/40 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="space-y-0.5">
+          <div class="text-xs font-bold text-amber-200">
+            Selisih Dana Potongan Keterlambatan: <span class="font-mono text-sm font-extrabold text-amber-300">${escapeHtml(formatRupiah(totalLateDeductionAll))}</span>
+            <span class="text-amber-200 font-normal">(${totalLateMinutesAll} menit total)</span>
+          </div>
+          <p class="text-[11px] text-slate-300">
+            Seluruh fee di tab ini sudah dipotong keterlambatan (-Rp 1.000/menit); selisihnya dapat dialokasikan ke kas.
+          </p>
+        </div>
+        <button type="button" data-action="absensi-add-to-kas" data-amount="${totalLateDeductionAll}"
+          class="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-elevated border border-amber-400/50 text-amber-200 text-xs font-extrabold whitespace-nowrap transition-colors shrink-0">
+          Tambahkan ke Uang Kas
+        </button>
+      </div>
+    ` : ''}
 
     <!-- Search & Filter -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -2214,6 +2550,7 @@ function renderPicFeeTabHtml(canWrite) {
                   ${item.pendingCount > 0 ? `<span class="text-orange-300">${item.pendingCount} Pending</span>` : ''}
                   ${item.waitingCount > 0 ? `<span class="text-yellow-300 font-semibold">${item.waitingCount} Waiting</span>` : ''}
                   ${item.paidCount > 0 ? `<span class="text-emerald-300">${item.paidCount} Paid</span>` : ''}
+                  ${item.totalLateDeduction > 0 ? `<span class="text-amber-300 font-semibold">Potongan Telat -${escapeHtml(formatRupiah(item.totalLateDeduction))}</span>` : ''}
                 </div>
               </div>
               <div class="flex items-center justify-between sm:justify-end gap-3 shrink-0">
@@ -2283,12 +2620,17 @@ function renderMemberAttendanceSection(container, pic, subTabsHtml) {
     .map(([id, rec]) => {
       const liveTransfer = state.eventGroups?.[id]?.transferStatus || null;
       const displayStatus = resolveAttendanceDisplayStatus(rec, liveTransfer);
+      const breakdown = computeRecordFeeBreakdown(rec);
       return {
         id,
         eventName: String(rec.eventName || 'Event Camvis').trim(),
         date: String(rec.date || '').trim(),
         jobdesk: String(rec.jobdesk || '').trim(),
-        fee: Number(rec.fee || 0),
+        fee: breakdown.netFee,
+        grossFee: breakdown.grossFee,
+        lateMinutes: breakdown.lateMinutes,
+        lateDeduction: breakdown.lateDeduction,
+        netFee: breakdown.netFee,
         declineReason: String(rec.declineReason || '').trim(),
         paidAt: rec.paidAt ? Number(rec.paidAt) : null,
         checkedInAt: rec.checkedInAt ? Number(rec.checkedInAt) : null,
@@ -2311,12 +2653,14 @@ function renderMemberAttendanceSection(container, pic, subTabsHtml) {
   };
   const filtered = records.filter((r) => matchesMemberFilter(r, filter));
 
-  // Fee ONLY appears & counts once Approved (pending / waiting / paid)
+  // Fee ONLY appears & counts once Approved (pending / waiting / paid), net after lateness
   const approvedRecords = records.filter((r) => r.displayStatus.showFee);
-  const totalApprovedFee = approvedRecords.reduce((s, r) => s + r.fee, 0);
-  const paidFee = approvedRecords.filter((r) => r.displayStatus.key === 'paid').reduce((s, r) => s + r.fee, 0);
-  const waitingFee = approvedRecords.filter((r) => r.displayStatus.key === 'waiting').reduce((s, r) => s + r.fee, 0);
-  const pendingFee = approvedRecords.filter((r) => r.displayStatus.key === 'pending').reduce((s, r) => s + r.fee, 0);
+  const totalApprovedFee = approvedRecords.reduce((s, r) => s + r.netFee, 0);
+  const approvedLateMinutes = approvedRecords.reduce((s, r) => s + Number(r.lateMinutes || 0), 0);
+  const approvedLateDeduction = approvedRecords.reduce((s, r) => s + Number(r.lateDeduction || 0), 0);
+  const paidFee = approvedRecords.filter((r) => r.displayStatus.key === 'paid').reduce((s, r) => s + r.netFee, 0);
+  const waitingFee = approvedRecords.filter((r) => r.displayStatus.key === 'waiting').reduce((s, r) => s + r.netFee, 0);
+  const pendingFee = approvedRecords.filter((r) => r.displayStatus.key === 'pending').reduce((s, r) => s + r.netFee, 0);
   const waitingCombinedFee = waitingFee + pendingFee;
 
   const paidCount = records.filter((r) => r.displayStatus.key === 'paid').length;
@@ -2358,6 +2702,11 @@ function renderMemberAttendanceSection(container, pic, subTabsHtml) {
                   <div class="flex items-center gap-2 flex-wrap">
                     <span class="text-sm sm:text-base font-bold text-white">${escapeHtml(dateDisplay)}</span>
                     ${renderStatusBadge(st)}
+                    ${st.showFee && rec.lateMinutes > 0 ? `
+                      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/40">
+                        Telat ${rec.lateMinutes} mnt (-${escapeHtml(formatRupiah(rec.lateDeduction))})
+                      </span>
+                    ` : ''}
                   </div>
                   <div class="text-xs text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span>Event: <strong class="text-slate-300">${escapeHtml(rec.eventName)}</strong></span>
@@ -2367,7 +2716,11 @@ function renderMemberAttendanceSection(container, pic, subTabsHtml) {
                 </div>
                 <div class="shrink-0 text-left sm:text-right">
                   ${st.showFee
-                    ? `<div class="font-mono text-base font-extrabold text-white tabular-nums">${escapeHtml(formatRupiah(rec.fee))}</div>`
+                    ? `<div class="font-mono text-base font-extrabold text-white tabular-nums">${escapeHtml(formatRupiah(rec.netFee))}</div>${
+                        rec.lateMinutes > 0
+                          ? `<div class="text-[11px] font-mono text-slate-400">Gross <span class="line-through">${escapeHtml(formatRupiah(rec.grossFee))}</span> &minus; ${escapeHtml(formatRupiah(rec.lateDeduction))}</div>`
+                          : ''
+                      }`
                     : `<div class="text-xs font-semibold text-slate-500 italic">${st.key === 'rejected' ? 'Fee tidak berlaku' : 'Fee menunggu approval'}</div>`}
                 </div>
               </div>
@@ -2409,8 +2762,13 @@ function renderMemberAttendanceSection(container, pic, subTabsHtml) {
         </div>
       </div>
       <div class="bg-surface border border-line rounded-2xl p-5">
-        <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Fee Disetujui</div>
+        <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Fee Disetujui (Net)</div>
         <div class="font-mono text-2xl sm:text-3xl font-extrabold text-brand-soft mt-1.5 tabular-nums">${escapeHtml(formatRupiah(totalApprovedFee))}</div>
+        ${approvedLateDeduction > 0 ? `
+          <div class="text-[11px] text-amber-300 mt-1">
+            Termasuk potongan telat -${escapeHtml(formatRupiah(approvedLateDeduction))} (${approvedLateMinutes} menit)
+          </div>
+        ` : ''}
       </div>
     </div>
 
@@ -2480,6 +2838,19 @@ function handleAttendanceAction(action, actionEl) {
     case 'absensi-decline':
       openDeclineAttendanceModal(actionEl.dataset.picId, actionEl.dataset.evgId);
       return true;
+    case 'absensi-edit-fee-late':
+      openEditFeeLateModal(actionEl.dataset.picId, actionEl.dataset.evgId);
+      return true;
+    case 'absensi-add-to-kas': {
+      const amount = Number(actionEl.dataset.amount || 0);
+      showToast(
+        amount > 0
+          ? `Selisih potongan keterlambatan (${formatRupiah(amount)}) tercatat untuk kas. Fitur Uang Kas belum terhubung (placeholder).`
+          : 'Tidak ada selisih potongan keterlambatan.',
+        'info'
+      );
+      return true;
+    }
     case 'absensi-toggle-transfer':
       toggleEventTransferStatus(actionEl.dataset.evgId);
       return true;
@@ -2596,9 +2967,11 @@ export {
   saveEventGroupAndAssignments,
   submitDeclineAttendance,
   submitEditEventAssignModal,
+  submitEditFeeLateForm,
   submitRenameEventGroup,
   syncEventGroupCompletionOnRoomArchive,
   syncEventGroupStartTimeFromRoom,
   unmountAbsensiView,
-  unsubscribeAttendanceData
+  unsubscribeAttendanceData,
+  updateEditFeeLatePreview
 };

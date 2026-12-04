@@ -15,6 +15,7 @@ import {
   syncLegacyAccountsToDb,
   syncPicAccountsByStudentEmail,
   toggleAccountPermissionSwitch,
+  toggleBulkAccountDefaultGen,
   unmountAccountsView,
   unsubscribeMasterAccountLogs,
   unsubscribeMasterAccounts
@@ -37,10 +38,12 @@ import {
   saveEventGroupAndAssignments,
   submitDeclineAttendance,
   submitEditEventAssignModal,
+  submitEditFeeLateForm,
   submitRenameEventGroup,
   syncEventGroupStartTimeFromRoom,
   unmountAbsensiView,
-  unsubscribeAttendanceData
+  unsubscribeAttendanceData,
+  updateEditFeeLatePreview
 } from './attendance.js';
 import {
   applyPicCrop,
@@ -121,16 +124,21 @@ import {
 } from './pic-import.js';
 import {
   addMemberScheduleSlot,
+  addPicOverrideDraftSlot,
   cancelMemberProfileEdit,
+  clearPicOverrideDraftSlots,
   confirmDeletePic,
+  confirmDeletePicOverride,
   getDayMetaFromISO,
   loadPicPhotoOnDemand,
   loadPicProfileOnDemand,
   minutesToHHMM,
   openChangePasswordModal,
   openPicFormModal,
+  openPicOverrideModal,
   removeMemberProfilePhoto,
   removeMemberScheduleSlot,
+  removePicOverrideDraftSlot,
   renderJadwalPicView,
   renderMemberPortalView,
   renderPicDataView,
@@ -139,6 +147,7 @@ import {
   renderPicMajorFilterUI,
   saveMemberSelfProfile,
   savePicForm,
+  savePicOverrideForm,
   startMemberProfileEdit,
   submitChangePasswordForm,
   subscribeAdminPics,
@@ -2521,6 +2530,12 @@ document.getElementById('form-change-password')?.addEventListener('submit', subm
 document.getElementById('btn-save-edit-event-assign')?.addEventListener('click', () => {
   submitEditEventAssignModal();
 });
+document.getElementById('form-edit-fee-late')?.addEventListener('submit', (e) => {
+  e.preventDefault();
+  submitEditFeeLateForm();
+});
+document.getElementById('edit-fee-late-fee')?.addEventListener('input', updateEditFeeLatePreview);
+document.getElementById('edit-fee-late-minutes')?.addEventListener('input', updateEditFeeLatePreview);
 
 // Event Group selector & Assign PIC search delegation (inside modal-room & modal-edit-event-assign)
 document.addEventListener('change', (e) => {
@@ -2747,6 +2762,8 @@ document.addEventListener('click', (e) => {
     closeModal(modalId);
     if (modalId === 'modal-login') resetLoginFormFields();
     if (modalId === 'modal-pic-form') state.picEditDraft = null;
+    if (modalId === 'modal-pic-schedule-override') state.picOverrideDraft = null;
+    if (modalId === 'modal-edit-fee-late') state.editingFeeLateTarget = null;
     if (modalId === 'modal-pic-bulk') closePicBulkModal();
     return;
   }
@@ -2771,6 +2788,8 @@ document.addEventListener('click', (e) => {
     e.target.classList.add('d-none');
     if (e.target.id === 'modal-login') resetLoginFormFields();
     if (e.target.id === 'modal-pic-form') state.picEditDraft = null;
+    if (e.target.id === 'modal-pic-schedule-override') state.picOverrideDraft = null;
+    if (e.target.id === 'modal-edit-fee-late') state.editingFeeLateTarget = null;
     return;
   }
 
@@ -2821,6 +2840,9 @@ document.addEventListener('click', (e) => {
         state.accountRoleFilter = actionEl.dataset.role || 'all';
         renderAccountsView();
       }
+      break;
+    case 'bulk-toggle-default-gen':
+      if (isMasterUser() && actionEl.dataset.gen) toggleBulkAccountDefaultGen(actionEl.dataset.gen);
       break;
     case 'add-account-preset':
       if (isMasterUser()) applyAddAccountPreset(actionEl.dataset.preset);
@@ -3100,6 +3122,24 @@ document.addEventListener('click', (e) => {
     }
     case 'pic-save-form':
       savePicForm();
+      break;
+    case 'pic-override-open':
+      openPicOverrideModal(actionEl.dataset.picId || picId, actionEl.dataset.overrideId || null);
+      break;
+    case 'pic-override-delete':
+      confirmDeletePicOverride(actionEl.dataset.picId || picId, actionEl.dataset.overrideId);
+      break;
+    case 'pic-override-add-slot':
+      addPicOverrideDraftSlot();
+      break;
+    case 'pic-override-remove-slot':
+      removePicOverrideDraftSlot(Number(actionEl.dataset.idx));
+      break;
+    case 'pic-override-clear-slots':
+      clearPicOverrideDraftSlots();
+      break;
+    case 'pic-override-save':
+      savePicOverrideForm();
       break;
     // ---- Modul Rundown Monitor ----
     case 'open-room':

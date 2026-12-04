@@ -27,9 +27,12 @@ import {
   unmountProtectedView
 } from './main.js';
 import {
+  GEN_PRESET_OPTIONS,
   canAccessSelfPortal,
   encodeEmailIndexKey,
   getActorLabel,
+  getAvailableGenOptions,
+  getPrimaryGenSortValue,
   hasPermission,
   isBphUser,
   isCaBphUser,
@@ -37,6 +40,8 @@ import {
   isMemberUser,
   logAccountActivity,
   normalizeEmail,
+  normalizeGensList,
+  renderGenBadgesHtml,
   renderRoleBadgeHtml
 } from './permissions.js';
 import {
@@ -380,10 +385,99 @@ function normalizeDaySlots(rawSlots) {
     .sort((a, b) => timeToMinutes(a.start) - timeToMinutes(b.start));
 }
 
-function getPicListSorted(filterQuery = '', sortMode = 'az', majorFilterCodes = []) {
+function normalizeDateOverrides(rawOverrides) {
+  if (!rawOverrides || typeof rawOverrides !== 'object') return [];
+  const entries = Array.isArray(rawOverrides)
+    ? rawOverrides.map((v, i) => [v?.id || String(i), v])
+    : Object.entries(rawOverrides);
+  const isoRe = /^\d{4}-\d{2}-\d{2}$/;
+
+  return entries
+    .filter(([, ov]) => ov && typeof ov === 'object')
+    .map(([key, ov]) => {
+      const startDate = String(ov.startDate || ov.date || '').trim();
+      const rawEnd = String(ov.endDate || startDate).trim();
+      if (!isoRe.test(startDate)) return null;
+      const endDate = isoRe.test(rawEnd) && rawEnd >= startDate ? rawEnd : startDate;
+      return {
+        id: String(ov.id || key).trim(),
+        startDate,
+        endDate,
+        note: String(ov.note || '').trim(),
+        slots: normalizeDaySlots(ov.slots),
+        updatedAt: Number(ov.updatedAt || 0),
+        updatedBy: String(ov.updatedBy || '').trim()
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.startDate.localeCompare(b.startDate) || a.endDate.localeCompare(b.endDate));
+}
+
+function serializeDateOverridesMap(rawOverrides) {
+  const list = normalizeDateOverrides(rawOverrides);
+  const out = {};
+  list.forEach((ov) => {
+    if (!ov || !ov.id) return;
+    const entry = {
+      id: ov.id,
+      startDate: ov.startDate,
+      endDate: ov.endDate,
+      note: ov.note || '',
+      updatedAt: Number(ov.updatedAt || Date.now()),
+      updatedBy: ov.updatedBy || ''
+    };
+    if (Array.isArray(ov.slots) && ov.slots.length > 0) {
+      entry.slots = ov.slots;
+    }
+    out[ov.id] = entry;
+  });
+  return out;
+}
+
+function countIsoDateSpanDays(startDate, endDate) {
+  const [sy, sm, sd] = String(startDate || '').split('-').map(Number);
+  const [ey, em, ed] = String(endDate || startDate || '').split('-').map(Number);
+  if (!sy || !sm || !sd || !ey || !em || !ed) return 1;
+  const sMs = Date.UTC(sy, sm - 1, sd);
+  const eMs = Date.UTC(ey, em - 1, ed);
+  return Math.max(1, Math.round((eMs - sMs) / 86400000) + 1);
+}
+
+function formatOverrideRangeLabel(startDate, endDate) {
+  if (!startDate) return '-';
+  if (!endDate || startDate === endDate) {
+    return formatDateReadable(startDate);
+  }
+  return `${formatDateReadable(startDate)} – ${formatDateReadable(endDate)} (${countIsoDateSpanDays(startDate, endDate)} hari)`;
+}
+
+function getEffectivePicDaySlots(picId, isoDate, dayKey, scheduleObjOverride = null) {
+  const sched = scheduleObjOverride || state.picSchedules[picId] || {};
+  if (isoDate && /^\d{4}-\d{2}-\d{2}$/.test(isoDate)) {
+    const overrides = normalizeDateOverrides(sched.dateOverrides);
+    const matches = overrides.filter((ov) => ov.startDate <= isoDate && isoDate <= ov.endDate);
+    if (matches.length > 0) {
+      matches.sort((a, b) => {
+        const spanDiff = countIsoDateSpanDays(a.startDate, a.endDate) - countIsoDateSpanDays(b.startDate, b.endDate);
+        if (spanDiff !== 0) return spanDiff;
+        return (b.updatedAt || 0) - (a.updatedAt || 0);
+      });
+      return { slots: matches[0].slots, isOverride: true, override: matches[0] };
+    }
+  }
+  return {
+    slots: dayKey ? normalizeDaySlots(sched[dayKey]) : [],
+    isOverride: false,
+    override: null
+  };
+}
+
+function getPicListSorted(filterQuery = '', sortMode = 'az', majorFilterCodes = [], genFilter = 'all') {
   if (!state.isAdmin) return [];
   const q = (filterQuery || '').trim().toLowerCase();
   const activeMajors = Array.isArray(majorFilterCodes) ? majorFilterCodes.filter(Boolean) : [];
+  const activeGen = String(genFilter || 'all').trim();
+
   const list = Object.entries(state.pics || {})
     .filter(([, p]) => p && typeof p === 'object')
     .map(([id, p]) => {
@@ -395,12 +489,14 @@ function getPicListSorted(filterQuery = '', sortMode = 'az', majorFilterCodes = 
       const majorCode = resolvePicMajorCode(p.major || state.picProfilesCache[id]?.major || '');
       const majorName = getPicMajorFullName(majorCode);
       const linkedRole = String(p.accountRole || (p.linkedUid && state.managedAccounts?.[p.linkedUid]?.role) || '').trim();
+      const gens = normalizeGensList(p.gens || (p.linkedUid && state.managedAccounts?.[p.linkedUid]?.gens) || []);
       return {
         id,
         name: String(p.name || 'Tanpa Nama').trim(),
         major: majorCode,
         majorName,
         accountRole: linkedRole,
+        gens,
         active: p.active !== false,
         createdAt: Number(p.createdAt || 0),
         updatedAt: Number(p.updatedAt || 0),
@@ -408,10 +504,16 @@ function getPicListSorted(filterQuery = '', sortMode = 'az', majorFilterCodes = 
       };
     })
     .filter((p) => {
-      if (q && !p.name.toLowerCase().includes(q) && !p.majorName.toLowerCase().includes(q) && !p.major.toLowerCase().includes(q)) {
+      if (q && !p.name.toLowerCase().includes(q) && !p.majorName.toLowerCase().includes(q) && !p.major.toLowerCase().includes(q) && !p.gens.join(' ').toLowerCase().includes(q)) {
         return false;
       }
       if (activeMajors.length > 0 && !activeMajors.includes(p.major)) {
+        return false;
+      }
+      if (activeGen === '__none__' && p.gens.length > 0) {
+        return false;
+      }
+      if (activeGen && activeGen !== 'all' && activeGen !== '__none__' && !p.gens.includes(activeGen)) {
         return false;
       }
       return true;
@@ -421,16 +523,21 @@ function getPicListSorted(filterQuery = '', sortMode = 'az', majorFilterCodes = 
     list.sort((a, b) => b.name.localeCompare(a.name, 'id', { sensitivity: 'base' }));
   } else if (sortMode === 'newest') {
     list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  } else if (sortMode === 'gen-desc') {
+    list.sort((a, b) => (getPrimaryGenSortValue(b.gens, 'desc') - getPrimaryGenSortValue(a.gens, 'desc')) || a.name.localeCompare(b.name, 'id', { sensitivity: 'base' }));
+  } else if (sortMode === 'gen-asc') {
+    list.sort((a, b) => (getPrimaryGenSortValue(a.gens, 'asc') - getPrimaryGenSortValue(b.gens, 'asc')) || a.name.localeCompare(b.name, 'id', { sensitivity: 'base' }));
   } else {
     list.sort((a, b) => a.name.localeCompare(b.name, 'id', { sensitivity: 'base' }));
   }
   return list;
 }
 
-// Pure Availability & Conflict Evaluator (ONLY reads PIC Name + Weekly Schedule)
-function evaluatePicAvailability(picId, picName, dayKey, eventStartMin, eventEndMin) {
+// Pure Availability & Conflict Evaluator (reads PIC Weekly Default + Date/Range Overrides)
+function evaluatePicAvailability(picId, picName, dayKey, eventStartMin, eventEndMin, isoDate = '') {
   const eventDuration = Math.max(0, eventEndMin - eventStartMin);
-  const daySlots = dayKey ? normalizeDaySlots(state.picSchedules[picId]?.[dayKey]) : [];
+  const resolved = getEffectivePicDaySlots(picId, isoDate, dayKey);
+  const daySlots = resolved.slots;
 
   // Clip busy slots to event window
   const rawConflicts = [];
@@ -503,7 +610,10 @@ function evaluatePicAvailability(picId, picName, dayKey, eventStartMin, eventEnd
     availableMinutes,
     availableSlots,
     mergedConflicts,
-    daySlots
+    daySlots,
+    isDateOverride: resolved.isOverride,
+    overrideNote: resolved.override?.note || '',
+    overrideRange: resolved.override ? formatOverrideRangeLabel(resolved.override.startDate, resolved.override.endDate) : ''
   };
 }
 
@@ -659,6 +769,14 @@ function renderJadwalPicView(forceRender = false) {
   container.classList.remove('d-none');
   const dayMeta = getDayMetaFromISO(state.jadwalDate);
   const allPics = getPicListSorted('', 'az');
+  const availableGens = getAvailableGenOptions({ pics: state.pics, accounts: state.managedAccounts });
+  const activeGenFilter = state.jadwalGenFilter || 'all';
+  const genFilteredPics = activeGenFilter === 'all'
+    ? allPics
+    : allPics.filter((p) => {
+        if (activeGenFilter === '__none__') return !p.gens || p.gens.length === 0;
+        return Array.isArray(p.gens) && p.gens.includes(activeGenFilter);
+      });
   const startMin = timeToMinutes(state.jadwalStartTime);
   const endMin = timeToMinutes(state.jadwalEndTime);
   const isValidRange = startMin !== null && endMin !== null && endMin > startMin;
@@ -697,7 +815,7 @@ function renderJadwalPicView(forceRender = false) {
       <div class="bg-surface/70 border border-line border-dashed rounded-2xl p-8 sm:p-10 text-center space-y-2">
         <div class="text-sm font-bold text-slate-200">Pilih Tanggal &amp; Jam Acara lalu klik "Cari PIC"</div>
         <p class="text-xs text-slate-400 max-w-lg mx-auto leading-relaxed">
-          Sistem akan otomatis mencocokkan jadwal PIC ke dalam tampilan time-block.
+          Sistem akan otomatis mencocokkan Jadwal Default dan Override tanggal PIC ke dalam tampilan time-block.
         </p>
       </div>
     `;
@@ -708,8 +826,8 @@ function renderJadwalPicView(forceRender = false) {
       </div>
     `;
   } else {
-    const evaluated = allPics
-      .map((p) => evaluatePicAvailability(p.id, p.name, dayMeta.dayKey, startMin, endMin))
+    const evaluated = genFilteredPics
+      .map((p) => evaluatePicAvailability(p.id, p.name, dayMeta.dayKey, startMin, endMin, state.jadwalDate))
       .sort((a, b) => a.rank - b.rank || a.conflictMinutes - b.conflictMinutes || a.name.localeCompare(b.name, 'id'));
 
     const counts = {
@@ -753,6 +871,8 @@ function renderJadwalPicView(forceRender = false) {
     const renderTimeBlockRow = (item) => {
       const segments = buildPicTimelineSegments(item, startMin, endMin);
       const badgeText = getStatusBadgeText(item);
+      const picGens = normalizeGensList(state.pics?.[item.id]?.gens);
+      const overrideTitle = [item.overrideRange, item.overrideNote].filter(Boolean).join(' • ') || 'Memakai jadwal override khusus tanggal ini';
       const timelineHtml = segments.map((seg) => `
         <div class="jtb-seg ${seg.cls}" style="flex:${seg.duration} 1 0%;" title="${escapeHtml(seg.tooltip)}">
           <span class="jtb-seg-label">${escapeHtml(seg.label)}</span>
@@ -762,8 +882,17 @@ function renderJadwalPicView(forceRender = false) {
       return `
         <div class="jtb-row">
           <div class="jtb-pic-info">
-            <div class="jtb-pic-name" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</div>
-            <span class="jtb-status-pill is-${item.status}">${escapeHtml(badgeText)}</span>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <div class="jtb-pic-name" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</div>
+              ${picGens.length > 0 ? renderGenBadgesHtml(picGens, { compact: true, max: 2 }) : ''}
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="jtb-status-pill is-${item.status}">${escapeHtml(badgeText)}</span>
+              ${item.isDateOverride ? `
+                <span class="inline-flex items-center px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/40 text-sky-300 text-[10px] font-bold"
+                  title="${escapeHtml(overrideTitle)}">Override</span>
+              ` : ''}
+            </div>
           </div>
           <div class="jtb-timeline" aria-label="Time-block ketersediaan ${escapeHtml(item.name)}">
             ${timelineHtml}
@@ -786,13 +915,21 @@ function renderJadwalPicView(forceRender = false) {
       <div class="space-y-4">
         <!-- Filter Pills & Legend Bar -->
         <div class="jtb-filter-bar">
-          <div class="jtb-filter-pills" role="group" aria-label="Filter status ketersediaan PIC">
-            ${filterPills.map((fp) => `
-              <button type="button" data-action="jadwal-filter" data-status="${fp.key}"
-                class="jtb-pill jtb-pill-${fp.key}${state.jadwalStatusFilter === fp.key ? ' is-active' : ''}">
-                ${escapeHtml(fp.label)}
-              </button>
-            `).join('')}
+          <div class="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+            <div class="jtb-filter-pills" role="group" aria-label="Filter status ketersediaan PIC">
+              ${filterPills.map((fp) => `
+                <button type="button" data-action="jadwal-filter" data-status="${fp.key}"
+                  class="jtb-pill jtb-pill-${fp.key}${state.jadwalStatusFilter === fp.key ? ' is-active' : ''}">
+                  ${escapeHtml(fp.label)}
+                </button>
+              `).join('')}
+            </div>
+            <select id="jadwal-gen-filter" aria-label="Filter Gen PIC"
+              class="px-3 py-1.5 rounded-lg bg-elevated border border-line-strong text-xs font-semibold text-slate-200 focus:border-brand focus:outline-none">
+              <option value="all"${activeGenFilter === 'all' ? ' selected' : ''}>Semua Gen (${allPics.length})</option>
+              ${availableGens.map((g) => `<option value="${escapeHtml(g)}"${activeGenFilter === g ? ' selected' : ''}>${escapeHtml(g)}</option>`).join('')}
+              <option value="__none__"${activeGenFilter === '__none__' ? ' selected' : ''}>Tanpa Tag Gen</option>
+            </select>
           </div>
 
           <div class="jtb-legend" aria-label="Legenda status warna">
@@ -803,7 +940,7 @@ function renderJadwalPicView(forceRender = false) {
           </div>
         </div>
 
-        ${dayMeta.isSunday ? `<div class="jtb-sunday-banner">Hari Minggu berada di luar jadwal rutin Senin–Sabtu, sehingga semua PIC ditampilkan tanpa bentrok kelas mingguan.</div>` : ''}
+        ${dayMeta.isSunday ? `<div class="jtb-sunday-banner">Hari Minggu berada di luar jadwal rutin Senin–Sabtu, sehingga PIC tampil bebas bentrok kecuali memiliki Override khusus pada tanggal ini.</div>` : ''}
 
         <!-- Time-Block Table (Desktop) / Cards (Mobile) -->
         <div class="jtb-table-card">
@@ -815,7 +952,7 @@ function renderJadwalPicView(forceRender = false) {
           <div class="jtb-rows">
             ${filtered.length > 0
               ? filtered.map(renderTimeBlockRow).join('')
-              : `<div class="p-8 text-center text-sm text-slate-400">Tidak ada PIC pada kategori status ini.</div>`
+              : `<div class="p-8 text-center text-sm text-slate-400">Tidak ada PIC pada kategori status${activeGenFilter !== 'all' ? ` / ${escapeHtml(activeGenFilter === '__none__' ? 'Tanpa Tag Gen' : activeGenFilter)}` : ''} ini.</div>`
             }
           </div>
         </div>
@@ -910,6 +1047,13 @@ function renderJadwalPicView(forceRender = false) {
     endInput.addEventListener('change', syncTimeInputs);
     endInput.addEventListener('keydown', triggerTimeSearchOnEnter);
   }
+  const jadwalGenSelect = document.getElementById('jadwal-gen-filter');
+  if (jadwalGenSelect) {
+    jadwalGenSelect.addEventListener('change', () => {
+      state.jadwalGenFilter = jadwalGenSelect.value || 'all';
+      renderJadwalPicView(true);
+    });
+  }
 }
 
 // ---------- 7D-2. HALAMAN 2: DATA PIC (#pic-data) — Matches Reference Daftar PIC ----------
@@ -973,12 +1117,22 @@ function ensurePicDataViewMounted() {
               <div id="pic-major-filter-menu" class="d-none absolute right-0 sm:right-0 left-0 sm:left-auto mt-2 w-60 rounded-2xl bg-[#0F141D] border border-line-strong shadow-2xl z-30 overflow-hidden"></div>
             </div>
 
+            <!-- Gen Filter Dropdown -->
+            <div class="relative">
+              <select id="pic-data-gen-filter" class="appearance-none pl-4 pr-9 py-2.5 rounded-xl bg-surface border border-line hover:border-line-strong focus:border-brand focus:outline-none text-xs sm:text-sm font-semibold text-slate-200 cursor-pointer">
+                <option value="all">Semua Gen</option>
+              </select>
+              <svg class="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            </div>
+
             <!-- Sort Dropdown -->
             <div class="relative">
               <select id="pic-data-sort" class="appearance-none pl-4 pr-9 py-2.5 rounded-xl bg-surface border border-line hover:border-line-strong focus:border-brand focus:outline-none text-xs sm:text-sm font-semibold text-slate-200 cursor-pointer">
                 <option value="az" ${state.picSort === 'az' ? 'selected' : ''}>Urutkan: A – Z</option>
                 <option value="za" ${state.picSort === 'za' ? 'selected' : ''}>Urutkan: Z – A</option>
                 <option value="newest" ${state.picSort === 'newest' ? 'selected' : ''}>Urutkan: Terbaru</option>
+                <option value="gen-desc" ${state.picSort === 'gen-desc' ? 'selected' : ''}>Urutkan: Gen Terbaru</option>
+                <option value="gen-asc" ${state.picSort === 'gen-asc' ? 'selected' : ''}>Urutkan: Gen Terlama</option>
               </select>
               <svg class="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
             </div>
@@ -1016,6 +1170,13 @@ function ensurePicDataViewMounted() {
     if (searchEl) {
       searchEl.addEventListener('input', (e) => {
         state.picSearch = e.target.value;
+        renderPicDataView();
+      });
+    }
+    const genFilterEl = document.getElementById('pic-data-gen-filter');
+    if (genFilterEl) {
+      genFilterEl.addEventListener('change', (e) => {
+        state.picGenFilter = e.target.value || 'all';
         renderPicDataView();
       });
     }
@@ -1179,8 +1340,20 @@ function renderPicDataView() {
   // Render multi-select Major filter dropdown & active chips
   renderPicMajorFilterUI();
 
+  const activeGen = state.picGenFilter || 'all';
+  const genFilterEl = document.getElementById('pic-data-gen-filter');
+  if (genFilterEl) {
+    const genOpts = getAvailableGenOptions({ pics: state.pics, accounts: state.managedAccounts });
+    genFilterEl.innerHTML = [
+      `<option value="all">Semua Gen</option>`,
+      ...genOpts.map((g) => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`),
+      `<option value="__none__">Tanpa Tag Gen</option>`
+    ].join('');
+    genFilterEl.value = activeGen;
+  }
+
   const totalAll = Object.keys(state.pics || {}).length;
-  const filtered = getPicListSorted(state.picSearch, state.picSort, state.picMajorFilter);
+  const filtered = getPicListSorted(state.picSearch, state.picSort, state.picMajorFilter, activeGen);
   const rowsEl = document.getElementById('pic-data-rows');
   const emptyEl = document.getElementById('pic-data-empty');
   const footerEl = document.getElementById('pic-data-footer');
@@ -1193,11 +1366,12 @@ function renderPicDataView() {
     emptyEl.classList.remove('d-none');
     const emptyTitle = document.getElementById('pic-data-empty-title');
     const emptyDesc = document.getElementById('pic-data-empty-desc');
-    if (totalAll > 0 && (state.picSearch.trim() || state.picMajorFilter.length > 0)) {
+    if (totalAll > 0 && (state.picSearch.trim() || state.picMajorFilter.length > 0 || activeGen !== 'all')) {
       if (emptyTitle) emptyTitle.textContent = 'PIC Tidak Ditemukan';
       const parts = [];
       if (state.picSearch.trim()) parts.push(`kata kunci "${state.picSearch.trim()}"`);
       if (state.picMajorFilter.length > 0) parts.push(`jurusan ${state.picMajorFilter.join(', ')}`);
+      if (activeGen !== 'all') parts.push(activeGen === '__none__' ? 'tanpa tag Gen' : activeGen);
       if (emptyDesc) emptyDesc.textContent = `Tidak ada data PIC yang cocok dengan ${parts.join(' dan ')}.`;
     } else {
       if (emptyTitle) emptyTitle.textContent = 'Belum Ada Data PIC';
@@ -1224,6 +1398,7 @@ function renderPicDataView() {
           <div class="flex items-center gap-2 flex-wrap">
             <span class="text-sm sm:text-base font-bold text-white group-hover:text-brand-soft truncate transition-colors">${escapeHtml(pic.name)}</span>
             ${pic.accountRole ? renderRoleBadgeHtml(pic.accountRole, { compact: true }) : ''}
+            ${pic.gens?.length ? renderGenBadgesHtml(pic.gens, { compact: true, max: 3 }) : ''}
           </div>
           ${majorSubtitle}
         </div>
@@ -1431,7 +1606,11 @@ function renderPicDetailView() {
           <div class="space-y-3 min-w-0">
             <div>
               <div class="text-xs font-medium text-slate-400">Nama</div>
-              <div class="text-base sm:text-lg font-extrabold text-white mt-0.5 break-words">${escapeHtml(pic.name)}</div>
+              <div class="flex items-center gap-2 flex-wrap mt-0.5">
+                <div class="text-base sm:text-lg font-extrabold text-white break-words">${escapeHtml(pic.name)}</div>
+                ${pic.accountRole ? renderRoleBadgeHtml(pic.accountRole, { compact: true }) : ''}
+              </div>
+              ${normalizeGensList(pic.gens).length > 0 ? `<div class="mt-1.5 flex flex-wrap gap-1">${renderGenBadgesHtml(normalizeGensList(pic.gens))}</div>` : ''}
             </div>
             <div>
               <div class="text-xs font-medium text-slate-400">Jurusan</div>
@@ -1506,7 +1685,7 @@ function renderPicDetailView() {
     </div>
 
     ${canViewSchedule ? `
-      <!-- Weekly Schedule Timetable Card (Matches Reference Image 2) -->
+      <!-- Weekly Schedule Timetable Card -->
       <div class="bg-surface border border-line rounded-2xl p-5 sm:p-6 space-y-5">
         <div class="flex items-center gap-3">
           <div class="w-10 h-10 rounded-xl bg-brand/12 border border-brand/30 text-brand flex items-center justify-center shrink-0">
@@ -1518,8 +1697,8 @@ function renderPicDetailView() {
             </svg>
           </div>
           <div>
-            <h2 class="text-lg font-extrabold text-white">Jadwal PIC</h2>
-            <p class="text-xs sm:text-sm text-slate-400">Overview ketersediaan jadwal PIC dalam satu minggu (Senin–Sabtu).</p>
+            <h2 class="text-lg font-extrabold text-white">Jadwal Default Mingguan PIC</h2>
+            <p class="text-xs sm:text-sm text-slate-400">Berlaku sebagai acuan mingguan (Senin–Sabtu) saat tidak ada jadwal override pada tanggal tertentu.</p>
           </div>
         </div>
 
@@ -1530,6 +1709,8 @@ function renderPicDetailView() {
           ${daySummaryPills}
         </div>
       </div>
+
+      ${renderPicScheduleOverridesSection(picId, schedule, Boolean(hasPermission('picSchedulesWrite') || isSelfPic), false)}
     ` : ''}
   `;
 }
@@ -1565,10 +1746,13 @@ async function openPicFormModal(picId = null) {
     scheduleDraft[d.key] = normalizeDaySlots(rawSched[d.key]).map((s) => ({ ...s }));
   });
 
+  const initialGens = isEdit ? normalizeGensList(state.pics[picId].gens) : [];
   state.picEditDraft = {
     id: isEdit ? picId : null,
     name: isEdit ? String(state.pics[picId].name || '') : '',
     major: isEdit ? resolvePicMajorCode(state.pics[picId].major || profile.major || '') : '',
+    gens: initialGens,
+    gensExtra: '',
     phone: normalizePicPhoneForStorage(profile.phone || ''),
     personalEmail: String(profile.personalEmail || ''),
     studentEmail: String(profile.studentEmail || ''),
@@ -1606,6 +1790,15 @@ function syncPicDraftFromDom() {
   if (bankEl) draft.bankName = bankEl.value;
   if (accEl) draft.bankAccount = accEl.value;
   if (notesEl) draft.notes = notesEl.value;
+
+  const genCbs = document.querySelectorAll('[data-pic-form-gen-cb]');
+  if (genCbs.length > 0) {
+    draft.gens = Array.from(genCbs).filter((cb) => cb.checked).map((cb) => cb.value);
+  }
+  const extraGenEl = document.getElementById('pic-form-gens-extra');
+  if (extraGenEl) {
+    draft.gensExtra = extraGenEl.value;
+  }
 
   document.querySelectorAll('[data-pic-slot-day]').forEach((input) => {
     const dayKey = input.dataset.picSlotDay;
@@ -1760,14 +1953,39 @@ function renderPicFormModal() {
               <input id="pic-form-notes" type="text" value="${escapeHtml(draft.notes)}" placeholder="Catatan tambahan PIC (angkatan/peran)" class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line focus:border-brand focus:outline-none text-sm text-white placeholder-slate-500" />
             </div>
           </div>
+          <div class="sm:col-span-2 p-3.5 rounded-xl bg-canvas border border-line space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label class="text-xs font-semibold uppercase tracking-wider text-slate-300">Riwayat &amp; Tag Gen (Bisa Pilih Lebih dari Satu)</label>
+              <span class="text-[11px] text-slate-400">Otomatis tersinkron ke akun tertaut</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              ${normalizeGensList([...getAvailableGenOptions({ pics: state.pics, accounts: state.managedAccounts }), ...(draft.gens || [])]).map((g) => {
+                const checked = (draft.gens || []).includes(g);
+                return `
+                  <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+                    checked
+                      ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
+                      : 'bg-surface border-line text-slate-300 hover:border-line-strong'
+                  }">
+                    <input type="checkbox" data-pic-form-gen-cb value="${escapeHtml(g)}" ${checked ? 'checked' : ''}
+                      class="w-3.5 h-3.5 rounded border-line-strong bg-surface accent-brand" />
+                    <span>${escapeHtml(g)}</span>
+                  </label>
+                `;
+              }).join('')}
+            </div>
+            <input id="pic-form-gens-extra" type="text" maxlength="80" value="${escapeHtml(draft.gensExtra || '')}"
+              placeholder="Tambah Gen lain (opsional, pisah koma mis: Gen 11, Gen 16)"
+              class="w-full sm:max-w-sm px-3 py-1.5 rounded-lg bg-surface border border-line focus:border-brand focus:outline-none text-xs text-white placeholder-slate-500" />
+          </div>
         </div>
       </div>
 
-      <!-- Section 2: Weekly Schedule Slots -->
+      <!-- Section 2: Default Weekly Schedule Slots -->
       <div class="space-y-3 pt-2 border-t border-line">
         <div>
-          <h4 class="text-xs font-bold uppercase tracking-wider text-brand">Jadwal Sibuk / Kuliah Mingguan (Senin – Sabtu)</h4>
-          <p class="text-xs text-slate-400 mt-0.5">Tambahkan satu atau beberapa slot jam sibuk per hari (misal: 08:00–11:00 dan 14:00–17:00).</p>
+          <h4 class="text-xs font-bold uppercase tracking-wider text-brand">Jadwal Default Mingguan (Senin – Sabtu)</h4>
+          <p class="text-xs text-slate-400 mt-0.5">Jadwal default dipakai untuk minggu normal. Pengaturan tanggal spesifik / rentang tanggal khusus dilakukan melalui menu <strong>Jadwal Override</strong> pada halaman PIC Dashboard.</p>
         </div>
         <div class="space-y-2.5">
           ${daysEditorHtml}
@@ -1989,12 +2207,17 @@ async function savePicForm() {
     cleanSchedule[d.key] = dayClean;
   }
 
+  const finalGens = normalizeGensList([...(draft.gens || []), draft.gensExtra || '']);
   const isEdit = Boolean(draft.id);
   const picId = isEdit ? draft.id : push(ref(db, 'pics')).key;
   const nowTs = Date.now();
   const existingPicObj = isEdit ? (state.pics[picId] || {}) : {};
   const existingCreatedAt = existingPicObj.createdAt ? existingPicObj.createdAt : nowTs;
   const prevLinkedUid = String(existingPicObj.linkedUid || '').trim();
+  const existingOverrides = serializeDateOverridesMap(state.picSchedules?.[picId]?.dateOverrides);
+  if (Object.keys(existingOverrides).length > 0) {
+    cleanSchedule.dateOverrides = existingOverrides;
+  }
 
   const profilePayload = {
     major: majorCode,
@@ -2028,6 +2251,12 @@ async function savePicForm() {
       createdAt: existingCreatedAt,
       updatedAt: nowTs
     };
+    if (existingPicObj.accountRole) {
+      picPayload.accountRole = existingPicObj.accountRole;
+    }
+    if (finalGens.length > 0) {
+      picPayload.gens = finalGens;
+    }
     if (effectiveLinkedUid && effectiveLinkedUid !== MASTER_UID) {
       picPayload.linkedUid = effectiveLinkedUid;
     }
@@ -2048,16 +2277,25 @@ async function savePicForm() {
       state.picProfilesCache[picId] = profilePayload;
     }
 
-    // 2. Non-blocking secondary write: sync userAccounts/{uid}/linkedPicId so account-link issues never block PIC edits
+    // 2. Non-blocking secondary write: sync userAccounts/{uid}/linkedPicId & gens
     let accountLinked = false;
-    if (resolvedUid && resolvedUid !== MASTER_UID) {
+    const targetSyncUid = (resolvedUid || effectiveLinkedUid || '').trim();
+    if (targetSyncUid && targetSyncUid !== MASTER_UID) {
       try {
-        const linkUpdates = { [`userAccounts/${resolvedUid}/linkedPicId`]: picId };
-        if (prevLinkedUid && prevLinkedUid !== resolvedUid && prevLinkedUid !== MASTER_UID) {
+        const linkUpdates = {};
+        if (resolvedUid && resolvedUid !== MASTER_UID) {
+          linkUpdates[`userAccounts/${resolvedUid}/linkedPicId`] = picId;
+        }
+        if (isMasterUser()) {
+          linkUpdates[`userAccounts/${targetSyncUid}/gens`] = finalGens.length > 0 ? finalGens : null;
+        }
+        if (prevLinkedUid && resolvedUid && prevLinkedUid !== resolvedUid && prevLinkedUid !== MASTER_UID) {
           linkUpdates[`userAccounts/${prevLinkedUid}/linkedPicId`] = null;
         }
-        await update(ref(db), linkUpdates);
-        accountLinked = true;
+        if (Object.keys(linkUpdates).length > 0) {
+          await update(ref(db), linkUpdates);
+        }
+        accountLinked = Boolean(resolvedUid);
       } catch (linkErr) {
         console.warn('Auto-link userAccounts/linkedPicId skipped:', linkErr?.code || linkErr?.message);
       }
@@ -2421,6 +2659,13 @@ async function saveMemberSelfProfile() {
     saveBtn.textContent = 'Menyimpan...';
   }
 
+  const existingOverrides = serializeDateOverridesMap(
+    state.memberSchedule?.dateOverrides || state.picSchedules?.[picId]?.dateOverrides
+  );
+  if (Object.keys(existingOverrides).length > 0) {
+    cleanSchedule.dateOverrides = existingOverrides;
+  }
+
   try {
     // Self-portal writes ONLY to own /picProfiles/{linkedPicId} and /picSchedules/{linkedPicId}
     await update(ref(db), {
@@ -2428,8 +2673,9 @@ async function saveMemberSelfProfile() {
       [`picSchedules/${picId}`]: cleanSchedule
     });
     state.picProfilesCache[picId] = { ...profilePayload };
+    state.memberSchedule = { ...cleanSchedule };
     if (state.picSchedules && typeof state.picSchedules === 'object') {
-      state.picSchedules[picId] = cleanSchedule;
+      state.picSchedules[picId] = { ...cleanSchedule };
     }
     logAccountActivity({
       action: 'member_profile_edit',
@@ -2779,6 +3025,7 @@ function renderMemberPortalView() {
             <div>
               <div class="text-xs font-medium text-slate-400">Nama Lengkap</div>
               <div class="text-base sm:text-lg font-extrabold text-white mt-0.5 break-words">${escapeHtml(pic.name)}</div>
+              ${normalizeGensList(pic.gens).length > 0 ? `<div class="mt-1.5 flex flex-wrap gap-1">${renderGenBadgesHtml(normalizeGensList(pic.gens))}</div>` : ''}
             </div>
             <div>
               <div class="text-xs font-medium text-slate-400">Jurusan</div>
@@ -2834,7 +3081,7 @@ function renderMemberPortalView() {
       </div>
     </div>
 
-    <!-- Weekly Schedule Card -->
+    <!-- Default Weekly Schedule Card -->
     <div class="bg-surface border border-line rounded-2xl p-5 sm:p-6 space-y-5">
       <div class="flex items-center justify-between gap-3 flex-wrap">
         <div class="flex items-center gap-3">
@@ -2847,8 +3094,8 @@ function renderMemberPortalView() {
             </svg>
           </div>
           <div>
-            <h2 class="text-lg font-extrabold text-white">Jadwal Mingguan Saya</h2>
-            <p class="text-xs sm:text-sm text-slate-400">Overview jadwal kuliah / sibuk Anda dalam satu minggu (Senin–Sabtu).</p>
+            <h2 class="text-lg font-extrabold text-white">Jadwal Default Mingguan Saya</h2>
+            <p class="text-xs sm:text-sm text-slate-400">Acuan minggu normal (Senin–Sabtu) saat tidak ada jadwal override tanggal khusus.</p>
           </div>
         </div>
       </div>
@@ -2859,7 +3106,461 @@ function renderMemberPortalView() {
         ${daySummaryPills}
       </div>
     </div>
+
+    ${renderPicScheduleOverridesSection(picId, schedule, true, true)}
   `;
+}
+
+// ==================== SCHEDULE OVERRIDE PER TANGGAL / RENTANG TANGGAL ====================
+function canEditPicScheduleById(picId) {
+  if (!picId) return false;
+  return hasPermission('picSchedulesWrite') || (canAccessSelfPortal() && Boolean(state.linkedPicId && state.linkedPicId === picId));
+}
+
+function renderPicScheduleOverridesSection(picId, scheduleObj, canEdit = false, isMemberTheme = false) {
+  const overrides = normalizeDateOverrides(scheduleObj?.dateOverrides);
+  const accentBorder = isMemberTheme ? 'border-emerald-500/35' : 'border-brand/30';
+  const accentBg = isMemberTheme ? 'bg-emerald-500/15 text-emerald-300' : 'bg-brand/12 text-brand';
+  const btnCls = isMemberTheme
+    ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+    : 'bg-brand hover:bg-brand-hover text-slate-950';
+
+  const itemsHtml = overrides.length === 0
+    ? `
+      <div class="rounded-xl bg-canvas/80 border border-dashed border-line p-5 text-center space-y-1">
+        <div class="text-xs font-bold text-slate-200">Belum Ada Jadwal Override Tanggal Khusus</div>
+        <p class="text-[11px] text-slate-400 max-w-lg mx-auto">
+          Saat ini seluruh tanggal memakai Jadwal Default Mingguan. Tambahkan override untuk minggu UAS, libur semester, atau tanggal tertentu tanpa mengubah Jadwal Default.
+        </p>
+      </div>
+    `
+    : `
+      <div class="space-y-2.5">
+        ${overrides.map((ov) => {
+          const rangeLabel = formatOverrideRangeLabel(ov.startDate, ov.endDate);
+          const slotsHtml = ov.slots.length === 0
+            ? `<span class="inline-flex items-center px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-bold">Bebas / Available Seharian (0 slot sibuk)</span>`
+            : ov.slots.map((s) => `
+                <span class="inline-flex items-center px-2.5 py-1 rounded-lg bg-orange-500/15 border border-orange-500/40 text-orange-300 text-xs font-mono font-semibold">
+                  ${escapeHtml(s.start)}–${escapeHtml(s.end)}${s.label ? ` <span class="font-sans text-slate-300 ml-1">(${escapeHtml(s.label)})</span>` : ''}
+                </span>
+              `).join('');
+          return `
+            <div class="rounded-xl bg-canvas border border-line p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div class="min-w-0 space-y-2">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="inline-flex items-center px-2.5 py-0.5 rounded-lg bg-sky-500/15 border border-sky-500/40 text-sky-300 text-xs font-bold">
+                    ${escapeHtml(rangeLabel)}
+                  </span>
+                  ${ov.note ? `<span class="inline-flex items-center px-2 py-0.5 rounded bg-elevated border border-line text-[11px] font-semibold text-slate-200">${escapeHtml(ov.note)}</span>` : ''}
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  ${slotsHtml}
+                </div>
+              </div>
+              ${canEdit ? `
+                <div class="flex items-center gap-2 shrink-0">
+                  <button type="button" data-action="pic-override-open" data-pic-id="${escapeHtml(picId)}" data-override-id="${escapeHtml(ov.id)}"
+                    class="px-3 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-xs font-bold text-slate-200 transition-colors">
+                    Edit
+                  </button>
+                  <button type="button" data-action="pic-override-delete" data-pic-id="${escapeHtml(picId)}" data-override-id="${escapeHtml(ov.id)}"
+                    class="px-3 py-1.5 rounded-lg bg-elevated hover:bg-red-950/80 hover:border-red-700 hover:text-red-200 border border-line text-xs font-semibold text-slate-300 transition-colors">
+                    Hapus
+                  </button>
+                </div>
+              ` : ''}
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+
+  return `
+    <div class="bg-surface border border-line rounded-2xl p-5 sm:p-6 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl ${accentBg} border ${accentBorder} flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+              <line x1="16" y1="2" x2="16" y2="6"></line>
+              <line x1="8" y1="2" x2="8" y2="6"></line>
+              <line x1="3" y1="10" x2="21" y2="10"></line>
+              <path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"></path>
+            </svg>
+          </div>
+          <div>
+            <h2 class="text-lg font-extrabold text-white">Jadwal Khusus (Override Tanggal / Rentang Tanggal)</h2>
+            <p class="text-xs sm:text-sm text-slate-400">Otomatis menggantikan Jadwal Default di <strong>Cek Jadwal PIC</strong> khusus pada tanggal yang ditentukan.</p>
+          </div>
+        </div>
+        ${canEdit ? `
+          <button type="button" data-action="pic-override-open" data-pic-id="${escapeHtml(picId)}"
+            class="px-4 py-2 rounded-xl ${btnCls} text-xs sm:text-sm font-extrabold transition-colors shrink-0 shadow-sm">
+            + Tambah Override
+          </button>
+        ` : ''}
+      </div>
+      ${itemsHtml}
+    </div>
+  `;
+}
+
+function openPicOverrideModal(picId, overrideId = null) {
+  if (!canEditPicScheduleById(picId)) {
+    showToast('Anda tidak memiliki izin mengatur override jadwal PIC ini.', 'warning');
+    return;
+  }
+  const sched = state.picSchedules?.[picId] || (state.linkedPicId === picId ? state.memberSchedule : {}) || {};
+  const existing = overrideId
+    ? normalizeDateOverrides(sched.dateOverrides).find((ov) => ov.id === overrideId) || null
+    : null;
+  const defDate = state.jadwalDate || todayISO();
+
+  state.picOverrideDraft = {
+    picId,
+    overrideId: existing?.id || null,
+    startDate: existing?.startDate || defDate,
+    endDate: existing?.endDate || defDate,
+    note: existing?.note || '',
+    slots: existing ? existing.slots.map((s) => ({ ...s })) : []
+  };
+
+  renderPicOverrideModal();
+  openModal('modal-pic-schedule-override');
+  setTimeout(() => {
+    document.getElementById('pic-override-start-date')?.focus();
+  }, 40);
+}
+
+function syncPicOverrideDraftFromDom() {
+  const draft = state.picOverrideDraft;
+  if (!draft) return;
+  const startEl = document.getElementById('pic-override-start-date');
+  const endEl = document.getElementById('pic-override-end-date');
+  const noteEl = document.getElementById('pic-override-note');
+  if (startEl) draft.startDate = startEl.value;
+  if (endEl) draft.endDate = endEl.value;
+  if (noteEl) draft.note = noteEl.value;
+
+  document.querySelectorAll('[data-ov-slot-idx]').forEach((input) => {
+    const idx = Number(input.dataset.ovSlotIdx);
+    const field = input.dataset.ovSlotField;
+    if (draft.slots[idx] && field) {
+      draft.slots[idx][field] = input.value;
+    }
+  });
+}
+
+function addPicOverrideDraftSlot() {
+  const draft = state.picOverrideDraft;
+  if (!draft) return;
+  syncPicOverrideDraftFromDom();
+  let nextStart = '08:00';
+  let nextEnd = '11:00';
+  if (draft.slots.length > 0) {
+    const lastEndMin = timeToMinutes(draft.slots[draft.slots.length - 1].end);
+    if (lastEndMin !== null && lastEndMin <= 20 * 60) {
+      nextStart = minutesToHHMM(Math.min(21 * 60, lastEndMin + 60));
+      nextEnd = minutesToHHMM(Math.min(23 * 60, lastEndMin + 180));
+    } else {
+      nextStart = '14:00';
+      nextEnd = '16:00';
+    }
+  }
+  draft.slots.push({ start: nextStart, end: nextEnd, label: '' });
+  renderPicOverrideModal();
+}
+
+function removePicOverrideDraftSlot(idx) {
+  const draft = state.picOverrideDraft;
+  if (!draft || Number.isNaN(idx)) return;
+  syncPicOverrideDraftFromDom();
+  draft.slots.splice(idx, 1);
+  renderPicOverrideModal();
+}
+
+function clearPicOverrideDraftSlots() {
+  const draft = state.picOverrideDraft;
+  if (!draft) return;
+  syncPicOverrideDraftFromDom();
+  draft.slots = [];
+  renderPicOverrideModal();
+}
+
+function renderPicOverrideModal() {
+  const mount = document.getElementById('pic-override-modal-mount');
+  const draft = state.picOverrideDraft;
+  if (!mount || !draft) return;
+
+  const isEdit = Boolean(draft.overrideId);
+  const picName = state.pics?.[draft.picId]?.name || (state.linkedPicId === draft.picId ? state.memberPic?.name : '') || draft.picId;
+  const slots = draft.slots || [];
+
+  mount.innerHTML = `
+    <div class="px-6 py-4 border-b border-line flex items-center justify-between gap-3 shrink-0">
+      <div>
+        <h3 class="text-base font-bold text-white">${isEdit ? 'Edit Override Jadwal Tanggal' : 'Tambah Override Jadwal Tanggal'}</h3>
+        <p class="text-xs text-slate-400 mt-0.5">PIC: <strong class="text-slate-200">${escapeHtml(picName)}</strong> &bull; Tidak mengubah Jadwal Default mingguan.</p>
+      </div>
+      <button type="button" data-close-modal="modal-pic-schedule-override" class="text-slate-400 hover:text-white text-2xl leading-none px-1">&times;</button>
+    </div>
+
+    <form id="form-pic-schedule-override" class="flex-1 overflow-y-auto p-6 space-y-5">
+      <div id="pic-override-error" class="d-none p-3 rounded-lg bg-red-950/80 border border-red-700 text-xs font-medium text-red-200"></div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label for="pic-override-start-date" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">Tanggal Mulai *</label>
+          <input id="pic-override-start-date" type="date" required value="${escapeHtml(draft.startDate)}"
+            class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line-strong focus:border-brand focus:outline-none text-sm font-mono text-white" />
+        </div>
+        <div>
+          <label for="pic-override-end-date" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">Tanggal Selesai *</label>
+          <input id="pic-override-end-date" type="date" required value="${escapeHtml(draft.endDate)}"
+            class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line-strong focus:border-brand focus:outline-none text-sm font-mono text-white" />
+        </div>
+      </div>
+      <p class="text-[11px] text-slate-400 -mt-3">Isi tanggal yang sama untuk 1 hari, atau rentang tanggal (mis: 7 Des – 19 Des).</p>
+
+      <div>
+        <label for="pic-override-note" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">Keterangan Override <span class="text-[11px] font-normal normal-case text-slate-500">(Opsional)</span></label>
+        <input id="pic-override-note" type="text" maxlength="160" value="${escapeHtml(draft.note || '')}"
+          placeholder="Contoh: Minggu UAS, Libur Semester, Izin Workshop"
+          class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line-strong focus:border-brand focus:outline-none text-sm text-white placeholder-slate-500" />
+      </div>
+
+      <div class="p-4 rounded-xl bg-canvas border border-line space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="text-xs font-bold uppercase tracking-wider text-slate-200">Slot Jam Sibuk di Tanggal Ini</div>
+            <div class="text-[11px] text-slate-400">Kosongkan slot (0 slot) bila PIC tersedia penuh seharian pada rentang tanggal ini.</div>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            ${slots.length > 0 ? `
+              <button type="button" data-action="pic-override-clear-slots"
+                class="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-elevated border border-emerald-500/40 text-emerald-300 text-[11px] font-bold transition-colors">
+                Set Bebas Seharian
+              </button>
+            ` : ''}
+            <button type="button" data-action="pic-override-add-slot"
+              class="px-2.5 py-1 rounded-lg bg-elevated hover:bg-brand hover:text-slate-950 border border-line-strong text-brand-soft text-[11px] font-bold transition-colors">
+              + Tambah Slot Sibuk
+            </button>
+          </div>
+        </div>
+
+        ${slots.length === 0 ? `
+          <div class="p-3 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-xs text-emerald-300 font-semibold text-center">
+            Bebas Seharian (0 slot sibuk) — PIC akan berstatus Available Penuh di Cek Jadwal PIC pada rentang tanggal ini.
+          </div>
+        ` : `
+          <div class="space-y-2">
+            ${slots.map((slot, idx) => `
+              <div class="grid grid-cols-12 gap-2 items-center">
+                <div class="col-span-5 sm:col-span-3">
+                  <input type="time" value="${escapeHtml(slot.start)}" data-ov-slot-idx="${idx}" data-ov-slot-field="start"
+                    class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-line-strong focus:border-brand focus:outline-none text-xs font-mono text-white" />
+                </div>
+                <div class="col-span-1 text-center text-xs text-slate-500 font-bold">&ndash;</div>
+                <div class="col-span-5 sm:col-span-3">
+                  <input type="time" value="${escapeHtml(slot.end)}" data-ov-slot-idx="${idx}" data-ov-slot-field="end"
+                    class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-line-strong focus:border-brand focus:outline-none text-xs font-mono text-white" />
+                </div>
+                <div class="col-span-10 sm:col-span-4">
+                  <input type="text" value="${escapeHtml(slot.label || '')}" placeholder="Keterangan (mis: UAS)" data-ov-slot-idx="${idx}" data-ov-slot-field="label"
+                    class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-line focus:border-brand focus:outline-none text-xs text-white placeholder-slate-500" />
+                </div>
+                <div class="col-span-2 sm:col-span-1 flex justify-end">
+                  <button type="button" data-action="pic-override-remove-slot" data-idx="${idx}"
+                    class="p-1.5 rounded-lg bg-elevated hover:bg-red-950/80 hover:text-red-200 text-slate-400 border border-line transition-colors" title="Hapus Slot">
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                  </button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `}
+      </div>
+    </form>
+
+    <div class="px-6 py-4 border-t border-line bg-elevated/40 flex items-center justify-end gap-2.5 shrink-0">
+      <button type="button" data-close-modal="modal-pic-schedule-override" class="px-4 py-2 rounded-lg bg-elevated hover:bg-slate-700 text-sm font-semibold text-slate-200 transition-colors">
+        Batal
+      </button>
+      <button id="btn-save-pic-override" type="button" data-action="pic-override-save" class="px-5 py-2 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-sm font-extrabold transition-colors">
+        ${isEdit ? 'Simpan Perubahan' : 'Simpan Override'}
+      </button>
+    </div>
+  `;
+
+  document.getElementById('form-pic-schedule-override')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    savePicOverrideForm();
+  });
+  const startDateEl = document.getElementById('pic-override-start-date');
+  const endDateEl = document.getElementById('pic-override-end-date');
+  if (startDateEl && endDateEl) {
+    startDateEl.addEventListener('change', () => {
+      if (startDateEl.value && (!endDateEl.value || endDateEl.value < startDateEl.value)) {
+        endDateEl.value = startDateEl.value;
+      }
+      syncPicOverrideDraftFromDom();
+    });
+  }
+}
+
+async function savePicOverrideForm() {
+  const draft = state.picOverrideDraft;
+  if (!draft || !canEditPicScheduleById(draft.picId)) {
+    showToast('Anda tidak memiliki izin menyimpan override jadwal PIC ini.', 'warning');
+    return;
+  }
+  syncPicOverrideDraftFromDom();
+
+  const errEl = document.getElementById('pic-override-error');
+  const saveBtn = document.getElementById('btn-save-pic-override');
+  const showErr = (msg) => {
+    if (errEl) {
+      errEl.textContent = msg;
+      errEl.classList.remove('d-none');
+    }
+  };
+  if (errEl) errEl.classList.add('d-none');
+
+  const isoRe = /^\d{4}-\d{2}-\d{2}$/;
+  const startDate = String(draft.startDate || '').trim();
+  const endDate = String(draft.endDate || startDate).trim();
+  if (!isoRe.test(startDate) || !isoRe.test(endDate)) {
+    showErr('Format Tanggal Mulai dan Tanggal Selesai tidak valid.');
+    return;
+  }
+  if (endDate < startDate) {
+    showErr('Tanggal Selesai harus sama dengan atau setelah Tanggal Mulai.');
+    return;
+  }
+  if (countIsoDateSpanDays(startDate, endDate) > 366) {
+    showErr('Rentang tanggal override maksimal 366 hari.');
+    return;
+  }
+
+  const cleanSlots = [];
+  for (const slot of (draft.slots || [])) {
+    const sm = timeToMinutes(slot.start);
+    const em = timeToMinutes(slot.end);
+    if (sm === null || em === null || em <= sm) {
+      showErr(`Slot waktu tidak valid (${slot.start || '--:--'} – ${slot.end || '--:--'}). Pastikan Jam Selesai lebih besar dari Jam Mulai.`);
+      return;
+    }
+    cleanSlots.push({
+      start: minutesToHHMM(sm),
+      end: minutesToHHMM(em),
+      label: clampText(slot.label, 120)
+    });
+  }
+  cleanSlots.sort((a, b) => timeToMinutes(a.start) - timeToMinutes(b.start));
+
+  const picId = draft.picId;
+  const overrideId = draft.overrideId || push(ref(db, `picSchedules/${picId}/dateOverrides`)).key;
+  const payload = {
+    id: overrideId,
+    startDate,
+    endDate,
+    note: clampText(draft.note, 160),
+    updatedAt: Date.now(),
+    updatedBy: getActorLabel()
+  };
+  if (cleanSlots.length > 0) {
+    payload.slots = cleanSlots;
+  }
+
+  if (saveBtn) {
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Menyimpan...';
+  }
+  try {
+    await update(ref(db), {
+      [`picSchedules/${picId}/dateOverrides/${overrideId}`]: payload
+    });
+    if (state.picSchedules && typeof state.picSchedules === 'object') {
+      if (!state.picSchedules[picId] || typeof state.picSchedules[picId] !== 'object') {
+        state.picSchedules[picId] = {};
+      }
+      if (!state.picSchedules[picId].dateOverrides || typeof state.picSchedules[picId].dateOverrides !== 'object') {
+        state.picSchedules[picId].dateOverrides = {};
+      }
+      state.picSchedules[picId].dateOverrides[overrideId] = payload;
+    }
+    if (state.linkedPicId === picId) {
+      if (!state.memberSchedule || typeof state.memberSchedule !== 'object') state.memberSchedule = {};
+      if (!state.memberSchedule.dateOverrides || typeof state.memberSchedule.dateOverrides !== 'object') {
+        state.memberSchedule.dateOverrides = {};
+      }
+      state.memberSchedule.dateOverrides[overrideId] = payload;
+    }
+
+    const picName = state.pics?.[picId]?.name || picId;
+    logAccountActivity({
+      action: draft.overrideId ? 'pic_override_edit' : 'pic_override_add',
+      category: 'pic',
+      detail: `${draft.overrideId ? 'Memperbarui' : 'Menambah'} override jadwal ${picName} (${formatOverrideRangeLabel(startDate, endDate)})`,
+      target: picId
+    });
+    state.picOverrideDraft = null;
+    closeModal('modal-pic-schedule-override');
+    showToast(`Override jadwal (${formatOverrideRangeLabel(startDate, endDate)}) tersimpan & auto-sync ke Cek Jadwal PIC.`, 'success');
+    renderAll();
+  } catch (err) {
+    handleWriteError(err, 'Gagal menyimpan override jadwal PIC.');
+  } finally {
+    if (saveBtn) {
+      saveBtn.disabled = false;
+      saveBtn.textContent = draft.overrideId ? 'Simpan Perubahan' : 'Simpan Override';
+    }
+  }
+}
+
+function confirmDeletePicOverride(picId, overrideId) {
+  if (!canEditPicScheduleById(picId)) {
+    showToast('Anda tidak memiliki izin menghapus override jadwal PIC ini.', 'warning');
+    return;
+  }
+  if (!picId || !overrideId) return;
+  const sched = state.picSchedules?.[picId] || (state.linkedPicId === picId ? state.memberSchedule : {}) || {};
+  const targetOv = normalizeDateOverrides(sched.dateOverrides).find((ov) => ov.id === overrideId);
+  const label = targetOv ? formatOverrideRangeLabel(targetOv.startDate, targetOv.endDate) : overrideId;
+
+  openConfirm({
+    title: 'Hapus Override Jadwal?',
+    message: `Override untuk tanggal "${label}" akan dihapus. Tanggal tersebut akan kembali mengikuti Jadwal Default Mingguan.`,
+    okText: 'Ya, Hapus Override',
+    cancelText: 'Batal',
+    danger: true,
+    onConfirm: async () => {
+      try {
+        await update(ref(db), {
+          [`picSchedules/${picId}/dateOverrides/${overrideId}`]: null
+        });
+        if (state.picSchedules?.[picId]?.dateOverrides) {
+          delete state.picSchedules[picId].dateOverrides[overrideId];
+        }
+        if (state.linkedPicId === picId && state.memberSchedule?.dateOverrides) {
+          delete state.memberSchedule.dateOverrides[overrideId];
+        }
+        const picName = state.pics?.[picId]?.name || picId;
+        logAccountActivity({
+          action: 'pic_override_delete',
+          category: 'pic',
+          detail: `Menghapus override jadwal ${picName} (${label})`,
+          target: picId
+        });
+        showToast('Override jadwal dihapus. Tanggal terkait kembali mengikuti Jadwal Default.', 'success');
+        renderAll();
+      } catch (err) {
+        handleWriteError(err, 'Gagal menghapus override jadwal PIC.');
+      }
+    }
+  });
 }
 
 // ==================== UBAH PASSWORD (MEMBER / PIC / CA-BPH) ====================
@@ -2973,8 +3674,11 @@ async function submitChangePasswordForm(e) {
 export {
   PIC_DAYS,
   addMemberScheduleSlot,
+  addPicOverrideDraftSlot,
   cancelMemberProfileEdit,
+  clearPicOverrideDraftSlots,
   confirmDeletePic,
+  confirmDeletePicOverride,
   ensurePicListProfilesLoaded,
   fetchAllAccountEmailToUidMap,
   getDayMetaFromISO,
@@ -2985,8 +3689,10 @@ export {
   normalizePicPhoneForStorage,
   openChangePasswordModal,
   openPicFormModal,
+  openPicOverrideModal,
   removeMemberProfilePhoto,
   removeMemberScheduleSlot,
+  removePicOverrideDraftSlot,
   renderJadwalPicView,
   renderMemberPortalView,
   renderPicDataView,
@@ -2997,6 +3703,7 @@ export {
   resolveUidByStudentEmail,
   saveMemberSelfProfile,
   savePicForm,
+  savePicOverrideForm,
   startMemberProfileEdit,
   submitChangePasswordForm,
   subscribeAdminPics,

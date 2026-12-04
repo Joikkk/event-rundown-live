@@ -385,7 +385,119 @@ function logAccountActivity({ action, category = 'system', detail = '', target =
   }
 }
 
+// Multi-Gen helpers (shared across Account Management, Data PIC, & Cek Jadwal PIC)
+const GEN_PRESET_OPTIONS = ['Gen 12', 'Gen 13', 'Gen 14', 'Gen 15'];
+
+function normalizeGenTag(raw) {
+  const s = String(raw ?? '').trim().replace(/\s+/g, ' ');
+  if (!s) return '';
+  if (/^\d{1,2}$/.test(s)) {
+    return `Gen ${Number(s)}`;
+  }
+  const m = s.match(/^gen\s*[-_.]?\s*(\d{1,2})$/i);
+  if (m) {
+    return `Gen ${Number(m[1])}`;
+  }
+  return s.slice(0, 24);
+}
+
+function normalizeGensList(raw) {
+  if (!raw) return [];
+  let items = [];
+  if (Array.isArray(raw)) {
+    items = raw;
+  } else if (typeof raw === 'string') {
+    items = raw.split(/[,;|/+&]+/);
+  } else if (typeof raw === 'object') {
+    const entries = Object.entries(raw);
+    items = entries.map(([k, v]) => (v === true ? k : (typeof v === 'string' ? v : '')));
+  }
+
+  const dedup = new Map();
+  items.forEach((entry) => {
+    const tag = normalizeGenTag(entry);
+    if (!tag) return;
+    const key = tag.toLowerCase();
+    if (!dedup.has(key)) dedup.set(key, tag);
+  });
+
+  const parseGenNum = (tag) => {
+    const m = tag.match(/^gen\s+(\d+)$/i);
+    return m ? Number(m[1]) : null;
+  };
+
+  return Array.from(dedup.values())
+    .slice(0, 12)
+    .sort((a, b) => {
+      const na = parseGenNum(a);
+      const nb = parseGenNum(b);
+      if (na !== null && nb !== null) return na - nb;
+      if (na !== null) return -1;
+      if (nb !== null) return 1;
+      return a.localeCompare(b, 'id', { sensitivity: 'base' });
+    });
+}
+
+function getAvailableGenOptions(input = []) {
+  const merged = [...GEN_PRESET_OPTIONS];
+  if (Array.isArray(input)) {
+    input.forEach((item) => {
+      normalizeGensList(item).forEach((tag) => merged.push(tag));
+    });
+  } else if (input && typeof input === 'object') {
+    Object.values(input.pics || {}).forEach((p) => {
+      normalizeGensList(p?.gens).forEach((tag) => merged.push(tag));
+    });
+    Object.values(input.accounts || {}).forEach((a) => {
+      normalizeGensList(a?.gens).forEach((tag) => merged.push(tag));
+    });
+  }
+  return normalizeGensList(merged);
+}
+
+function getPrimaryGenSortValue(gens, mode = 'desc') {
+  const list = normalizeGensList(gens);
+  const nums = list
+    .map((tag) => {
+      const m = tag.match(/^gen\s+(\d+)$/i);
+      return m ? Number(m[1]) : null;
+    })
+    .filter((n) => n !== null);
+  if (nums.length === 0) return mode === 'desc' ? -1 : 999999;
+  return mode === 'desc' ? Math.max(...nums) : Math.min(...nums);
+}
+
+function renderGenBadgesHtml(gens, { compact = false, max = 0 } = {}) {
+  const list = normalizeGensList(gens);
+  if (list.length === 0) return '';
+  const limit = Number(max) > 0 ? Number(max) : 0;
+  const shown = limit > 0 ? list.slice(0, limit) : list;
+  const extraCount = limit > 0 && list.length > limit ? list.length - limit : 0;
+  const sizeCls = compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-0.5 text-[11px]';
+  const esc = (str) => String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+  const html = shown
+    .map((tag) => `<span class="inline-flex items-center ${sizeCls} rounded bg-sky-500/15 border border-sky-500/40 font-bold text-sky-300 whitespace-nowrap">${esc(tag)}</span>`)
+    .join('');
+  return extraCount > 0
+    ? `${html}<span class="inline-flex items-center ${sizeCls} rounded bg-elevated border border-line font-bold text-slate-300 whitespace-nowrap">+${extraCount}</span>`
+    : html;
+}
+
+// Strict permission guard: ONLY Master, Admin, and BPH with picAttendanceWrite (NEVER Ca-BPH / Member) may edit Fee & Lateness
+function canEditFeeAndLateness() {
+  if (!state.isAdmin || !state.user || state.accountStatus === 'deactive') return false;
+  if (isMasterUser()) return true;
+  if (isCaBphUser() || isMemberUser()) return false;
+  return hasPermission('picAttendanceWrite');
+}
+
 export {
+  GEN_PRESET_OPTIONS,
   PERMISSION_GROUPS,
   ALL_PERMISSION_KEYS,
   getFullPermissions,
@@ -398,6 +510,12 @@ export {
   normalizeAccountRole,
   resolveAccountRole,
   renderRoleBadgeHtml,
+  normalizeGenTag,
+  normalizeGensList,
+  getAvailableGenOptions,
+  getPrimaryGenSortValue,
+  renderGenBadgesHtml,
+  canEditFeeAndLateness,
   getLegacyFallbackPermissions,
   normalizePermissions,
   isMasterUser,
@@ -414,3 +532,4 @@ export {
   getPermissionLabel,
   logAccountActivity
 };
+
