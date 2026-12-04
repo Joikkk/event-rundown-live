@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f7f9fa">
-  <meta name="description" content="Campus Visit UMN mendampingi siswa mengenal kampus, program studi, dan kehidupan perkuliahan.">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; object-src 'none'; base-uri 'self'">
+  <meta name="theme-color" content="#f7f8f4">
+  <meta name="description" content="Kenali Campus Visit UMN, lihat cerita kunjungan sekolah, dan temukan akses ke Camvis Center.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://www.vianney.sch.id; object-src 'none'; base-uri 'self'">
   <link rel="icon" href="./assets/campus-visit-logo.webp">
   <link rel="stylesheet" href="./css/landing.css">
   <link rel="manifest" href="./manifest.json">
@@ -16,47 +16,112 @@
   <a class="skip" href="#konten">Lewati ke konten</a>
   <header class="site-header">
     <div class="container header-inner">
-      <a class="brand" href="#konten" aria-label="Beranda Campus Visit UMN">
-        <img src="./assets/campus-visit-logo.webp" alt="" width="48" height="48">
+      <a class="brand" href="#konten">
+        <img src="./assets/campus-visit-logo.webp" alt="" width="46" height="46">
         <span>Campus Visit <small>Universitas Multimedia Nusantara</small></span>
       </a>
       <nav aria-label="Navigasi utama">
-        <a class="info-link" href="#tentang">Tentang kami</a>
-        <a class="login-link" href="./workspace.html#workspace">Team Login <span aria-hidden="true">↗</span></a>
+        <a href="#tentang">Tentang kami</a>
+        <a href="#sekolah">Sekolah</a>
+        <a href="#dokumentasi">Dokumentasi</a>
+        <a class="center-link" href="#camvis-center">Camvis Center <span aria-hidden="true">↘</span></a>
       </nav>
     </div>
   </header>
 
-  <main id="konten" class="container">
-    <section class="hero" aria-labelledby="hero-title">
+  <main id="konten">
+    <section id="tentang" class="container hero" aria-labelledby="hero-title">
       <div class="hero-copy">
-        <h1 id="hero-title">Kenali kampus.<br>Temukan arahmu.</h1>
-        <p>Ikuti kunjungan sekolah ke Universitas Multimedia Nusantara. Kenali fasilitas kampus, dengarkan pengenalan program studi, dan ngobrol langsung dengan tim Campus Visit.</p>
+        <p class="eyebrow">Tentang Campus Visit UMN</p>
+        <h1 id="hero-title">Lebih dekat dengan kehidupan kampus.</h1>
+        <p class="hero-summary">Kami tim mahasiswa di bawah naungan Marketing UMN. Kami mendampingi siswa SMA dan SMK untuk menjelajahi kampus, mengenal pilihan program studi, dan mencoba langsung suasana perkuliahan.</p>
         <div class="actions">
-          <a class="button" href="#kunjungan">Informasi kunjungan</a>
-          <a class="text-link" href="./workspace.html#monitor">Live Monitor <span aria-hidden="true">↗</span></a>
+          <a class="button" href="#kunjungan">Jelajahi kunjungan <span aria-hidden="true">↓</span></a>
+          <a class="text-link" href="https://wa.me/6281917050075">Hubungi tim <span aria-hidden="true">↗</span></a>
         </div>
       </div>
       <figure class="generation">
-        <img src="./assets/campus-visit-gen14.webp" alt="Logo bertema pelayaran Campus Visit Generation 14" width="1024" height="1024">
+        <img src="./assets/campus-visit-gen14.webp" alt="Logo pelayaran Campus Visit Generation 14" width="1024" height="1024" fetchpriority="high">
         <figcaption><strong>Generation 14</strong><span lang="en">Sail together and make it memorable.</span></figcaption>
       </figure>
     </section>
 
-    <section id="tentang" class="section about" aria-labelledby="about-title">
-      <h2 id="about-title">Apa yang ada<br>di Campus Visit?</h2>
-      <div class="activities">
-        <div><h3>Tur kampus</h3><p>Lihat fasilitas belajar dan suasana kampus UMN.</p></div>
-        <div><h3>Pengenalan program studi</h3><p>Kenali pilihan studi dan tanyakan hal yang ingin kamu ketahui sebelum kuliah.</p></div>
-        <div><h3>Kegiatan interaktif</h3><p>Ikuti sesi dan aktivitas yang dipandu tim Campus Visit selama kunjungan.</p></div>
+    <section id="kunjungan" class="visits" aria-labelledby="visits-title">
+      <div class="container visit-inner">
+        <div>
+          <h2 id="visits-title">Kunjungan dalam angka</h2>
+          <p>Cuplikan kegiatan Gen 11 dari 100 hari praktik magang yang didokumentasikan dalam laporan UMN tahun 2024.</p>
+          <a class="text-link" href="https://kc.umn.ac.id/id/eprint/29087/">Lihat sumber data <span aria-hidden="true">↗</span></a>
+        </div>
+        <dl class="numbers">
+          <div><dt>72</dt><dd>Kegiatan Campus Visit</dd></div>
+          <div><dt>132</dt><dd>SMA dan SMK yang datang</dd></div>
+        </dl>
       </div>
     </section>
 
-    <section id="kunjungan" class="section contact" aria-labelledby="contact-title">
-      <div><h2 id="contact-title">Mau berkunjung bersama sekolah?</h2><p>Hubungi tim Campus Visit untuk menanyakan jadwal dan kegiatan yang tersedia.</p></div>
-      <div class="actions">
-        <a class="button" href="https://wa.me/6281917050075">Hubungi tim <span aria-hidden="true">↗</span></a>
-        <a class="text-link" href="https://www.instagram.com/campusvisitumn/">Instagram <span aria-hidden="true">↗</span></a>
+    <section id="sekolah" class="container section" aria-labelledby="schools-title">
+      <div class="section-heading">
+        <div>
+          <h2 id="schools-title">Sekolah yang pernah berkunjung</h2>
+          <p>Beberapa kunjungan ke UMN yang terdokumentasi. Geser untuk melihat sekolah lainnya.</p>
+        </div>
+        <div class="carousel-controls" hidden>
+          <button type="button" data-carousel-action="previous" aria-controls="school-list" aria-label="Sekolah sebelumnya">←</button>
+          <button type="button" data-carousel-action="toggle" aria-controls="school-list">Jeda</button>
+          <button type="button" data-carousel-action="next" aria-controls="school-list" aria-label="Sekolah berikutnya">→</button>
+        </div>
+      </div>
+      <ul class="school-list" id="school-list" tabindex="0" aria-label="Pilihan sekolah yang pernah mengunjungi UMN">
+        <li><a href="https://www.vianney.sch.id/berita/dari-workshop-sampai-berburu-ruby-satu-hari-penuh-cerita-di-umn/"><span>30 Juli 2025</span><strong>SMA Vianney</strong><small>Dokumentasi kunjungan <span aria-hidden="true">↗</span></small></a></li>
+        <li><a href="https://cintakasihtzuchi.sch.id/mengenal-dunia-perguruan-tinggi-lewat-kunjungan-siswa-smk-cinta-kasih-tzu-chi-kelas-xi-ke-universitas-multimedia-nusantara/"><span>17 April 2025</span><strong>SMK Cinta Kasih Tzu Chi</strong><small>Dokumentasi kunjungan <span aria-hidden="true">↗</span></small></a></li>
+        <li><a href="https://www.bruderanpwt.sch.id/news/sma-bruderan-purwokerto-gelar-campus-visit-ke-tangerang-kunjungi-tiga-universitas-ternama"><span>Desember 2024</span><strong>SMA Bruderan Purwokerto</strong><small>Dokumentasi kunjungan <span aria-hidden="true">↗</span></small></a></li>
+        <li><a href="https://www.kalderanews.com/2024/12/peserta-didik-sma-tarakanita-1-campus-tour-ke-umn-tangerang/"><span>11 Desember 2024</span><strong>SMA Tarakanita 1</strong><small>Dokumentasi kunjungan <span aria-hidden="true">↗</span></small></a></li>
+        <li><a href="https://kc.umn.ac.id/id/eprint/29087/"><span>Laporan UMN · 2024</span><strong>SMA Stella Maris</strong><small>Sumber kunjungan <span aria-hidden="true">↗</span></small></a></li>
+        <li><a href="https://kc.umn.ac.id/id/eprint/29087/"><span>Laporan UMN · 2024</span><strong>SMA Pahoa</strong><small>Sumber kunjungan <span aria-hidden="true">↗</span></small></a></li>
+      </ul>
+    </section>
+
+    <section id="dokumentasi" class="container section gallery-section" aria-labelledby="gallery-title">
+      <div class="section-heading">
+        <div>
+          <h2 id="gallery-title">Suasana saat berkunjung</h2>
+          <p>Dari tur fasilitas hingga mencoba kelas, ini beberapa momen yang dibagikan oleh peserta kunjungan.</p>
+        </div>
+      </div>
+      <div class="gallery">
+        <figure class="visit-photo">
+          <a href="https://www.vianney.sch.id/berita/dari-workshop-sampai-berburu-ruby-satu-hari-penuh-cerita-di-umn/">
+            <img src="https://www.vianney.sch.id/wp-content/uploads/2025/07/Salinan-dari-Desain-Tanpa-Judul-1.png" alt="Dokumentasi kegiatan kunjungan SMA Vianney ke UMN" width="1000" height="620" loading="lazy" decoding="async">
+          </a>
+          <figcaption><strong>Kunjungan SMA Vianney</strong><a href="https://www.vianney.sch.id/berita/dari-workshop-sampai-berburu-ruby-satu-hari-penuh-cerita-di-umn/">Foto dari Sekolah Vianney <span aria-hidden="true">↗</span></a></figcaption>
+        </figure>
+        <div class="gallery-aside">
+          <figure class="visit-photo second-photo">
+            <a href="https://www.vianney.sch.id/berita/dari-workshop-sampai-berburu-ruby-satu-hari-penuh-cerita-di-umn/">
+              <img src="https://www.vianney.sch.id/wp-content/uploads/2025/07/Salinan-dari-Desain-Tanpa-Judul-1-1.jpg" alt="Cuplikan lain dari cerita kunjungan SMA Vianney" width="720" height="480" loading="lazy" decoding="async">
+            </a>
+            <figcaption><a href="https://www.vianney.sch.id/berita/dari-workshop-sampai-berburu-ruby-satu-hari-penuh-cerita-di-umn/">Cerita kunjungan Vianney <span aria-hidden="true">↗</span></a></figcaption>
+          </figure>
+          <div class="team-stories">
+            <h3>Di balik kunjungan</h3>
+            <p>Kenali tim PIC dan ikuti cerita kegiatan terbaru di akun Campus Visit UMN.</p>
+            <a class="text-link" href="https://www.instagram.com/campusvisitumn/">@campusvisitumn <span aria-hidden="true">↗</span></a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="camvis-center" class="center-section" aria-labelledby="center-title">
+      <div class="container center-inner">
+        <div>
+          <h2 id="center-title">Camvis Center</h2>
+          <p>Ruang kerja untuk tim Campus Visit. Kelola rundown dan jadwal PIC, atau lihat status kegiatan di Live Monitor.</p>
+        </div>
+        <div class="actions">
+          <a class="button" href="./workspace.html#workspace">Team Login <span aria-hidden="true">↗</span></a>
+          <a class="text-link" href="./workspace.html#monitor">Live Monitor <span aria-hidden="true">↗</span></a>
+        </div>
       </div>
     </section>
   </main>

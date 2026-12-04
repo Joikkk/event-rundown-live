@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rundown-live-shell-v60-campus-visit-mobile';
+const CACHE_NAME = 'rundown-live-shell-v61-campus-visit-stories';
 const APP_SHELL = [
   './',
   './index.html',
