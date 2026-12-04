@@ -1,7 +1,13 @@
-const CACHE_NAME = 'rundown-live-shell-v58';
+const CACHE_NAME = 'rundown-live-shell-v59-campus-visit';
 const APP_SHELL = [
   './',
   './index.html',
+  './workspace.html',
+  './css/landing.css',
+  './css/workspace-brand.css',
+  './js/landing.js',
+  './assets/campus-visit-logo.webp',
+  './assets/campus-visit-gen14.webp',
   './css/tailwind.css',
   './css/app.css',
   './js/firebase.js',
@@ -88,7 +94,8 @@ self.addEventListener('fetch', (event) => {
         if (cached) return cached;
         // NEVER return index.html for .js/.css/image requests (avoids ES module MIME type errors)
         if (isNavigate) {
-          const fallbackHtml = await caches.match('./index.html');
+          const shell = url.pathname.endsWith('/workspace.html') ? './workspace.html' : './index.html';
+          const fallbackHtml = await caches.match(shell);
           if (fallbackHtml) return fallbackHtml;
         }
         return new Response('Offline', { status: 503, statusText: 'Service Unavailable' });

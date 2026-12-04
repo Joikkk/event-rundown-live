@@ -1,0 +1,55 @@
+.workspace-brand-mark {
+  flex: none;
+  object-fit: contain;
+  border-radius: 5px;
+  background: white;
+}
+
+.workspace-home-link { color: #c0d4e7; text-underline-offset: 3px; }
+.workspace-home-link:hover { text-decoration: underline; }
+
+body > header { background: #101e30; }
+.camvis-login-overlay { background: #101e30; }
+.camvis-login-back { background: #152841; color: #e3edf6; }
+.camvis-login-card {
+  border: 1px solid #324860;
+  border-radius: 12px;
+  background: #152841;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.camvis-login-card-wrap { max-width: 420px; }
+.camvis-login-field { border-color: #4e6782; border-radius: 8px; }
+.camvis-login-btn { background: #94cdea; color: #10233a; box-shadow: none; border-radius: 8px; }
+.camvis-login-btn:hover:not(:disabled) { background: #b3dcf0; box-shadow: none; }
+.camvis-login-footer { color: #a9bfd3; text-align: left; }
+.workspace-login-brand { margin-bottom: 23px; }
+.workspace-generation {
+  display: flex;
+  width: min(42%, 420px);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 20px;
+  padding: 30px;
+  background: #162c47;
+  border-top: 3px solid #d2a945;
+}
+.workspace-generation img { width: min(220px, 82%); height: auto; align-self: center; }
+.workspace-generation strong { color: #f4f8fd; font-size: 1.1rem; }
+.workspace-generation p { margin-top: 4px; color: #b9cfe1; font-size: .87rem; }
+#btn-brand-home:focus-visible, #modal-login :is(a, button):focus-visible {
+  outline: 2px solid #94cdea;
+  outline-offset: 3px;
+}
+
+@media (max-width: 767px) {
+  .workspace-generation { display: none; }
+  .camvis-login-shell { padding-top: 68px; }
+  .camvis-login-card-wrap { width: 100%; flex: none; }
+  .workspace-brand-mark { width: 34px; height: 34px; }
+  .workspace-login-brand .workspace-brand-mark { width: 44px; height: 44px; }
+  .workspace-brand-label { font-size: .9rem; }
+}
+@media (max-width: 380px) {
+  #header-clock-box { display: none; }
+}
