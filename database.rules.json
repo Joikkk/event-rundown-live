@@ -131,6 +131,7 @@
           "$overrideId": {
             ".validate": "newData.hasChildren(['startDate', 'endDate'])",
             "id": { ".validate": "newData.isString() && newData.val().length <= 128" },
+            "mode": { ".validate": "newData.isString() && (newData.val() === 'uniform' || newData.val() === 'per-day')" },
             "startDate": { ".validate": "newData.isString() && newData.val().matches(/^\\d{4}-\\d{2}-\\d{2}$/)" },
             "endDate": { ".validate": "newData.isString() && newData.val().matches(/^\\d{4}-\\d{2}-\\d{2}$/)" },
             "note": { ".validate": "newData.isString() && newData.val().length <= 160" },
@@ -140,6 +141,17 @@
                 "start": { ".validate": "newData.isString() && newData.val().matches(/^([01]\\d|2[0-3]):[0-5]\\d$/)" },
                 "end": { ".validate": "newData.isString() && newData.val().matches(/^([01]\\d|2[0-3]):[0-5]\\d$/)" },
                 "label": { ".validate": "newData.isString() && newData.val().length <= 120" }
+              }
+            },
+            "dailySlots": {
+              "$dateKey": {
+                ".validate": "$dateKey.matches(/^\\d{4}-\\d{2}-\\d{2}$/)",
+                "$slotIdx": {
+                  ".validate": "newData.hasChildren(['start', 'end'])",
+                  "start": { ".validate": "newData.isString() && newData.val().matches(/^([01]\\d|2[0-3]):[0-5]\\d$/)" },
+                  "end": { ".validate": "newData.isString() && newData.val().matches(/^([01]\\d|2[0-3]):[0-5]\\d$/)" },
+                  "label": { ".validate": "newData.isString() && newData.val().length <= 120" }
+                }
               }
             },
             "updatedAt": { ".validate": "newData.isNumber()" },

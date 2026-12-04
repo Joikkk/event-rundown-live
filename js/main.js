@@ -129,6 +129,7 @@ import {
   clearPicOverrideDraftSlots,
   confirmDeletePic,
   confirmDeletePicOverride,
+  copyDefaultToPicOverrideDaily,
   getDayMetaFromISO,
   loadPicPhotoOnDemand,
   loadPicProfileOnDemand,
@@ -148,6 +149,7 @@ import {
   saveMemberSelfProfile,
   savePicForm,
   savePicOverrideForm,
+  setPicOverrideMode,
   startMemberProfileEdit,
   submitChangePasswordForm,
   subscribeAdminPics,
@@ -3129,14 +3131,20 @@ document.addEventListener('click', (e) => {
     case 'pic-override-delete':
       confirmDeletePicOverride(actionEl.dataset.picId || picId, actionEl.dataset.overrideId);
       break;
+    case 'pic-override-set-mode':
+      setPicOverrideMode(actionEl.dataset.mode);
+      break;
+    case 'pic-override-copy-default':
+      copyDefaultToPicOverrideDaily();
+      break;
     case 'pic-override-add-slot':
-      addPicOverrideDraftSlot();
+      addPicOverrideDraftSlot(actionEl.dataset.dateKey || '');
       break;
     case 'pic-override-remove-slot':
-      removePicOverrideDraftSlot(Number(actionEl.dataset.idx));
+      removePicOverrideDraftSlot(Number(actionEl.dataset.idx), actionEl.dataset.dateKey || '');
       break;
     case 'pic-override-clear-slots':
-      clearPicOverrideDraftSlots();
+      clearPicOverrideDraftSlots(actionEl.dataset.dateKey || '');
       break;
     case 'pic-override-save':
       savePicOverrideForm();
