@@ -60,9 +60,9 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
 
-  // Never intercept external/cross-origin requests or serverless /api/ endpoints
-  // so real-time live rundown sync and AI Proxy requests remain live.
-  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
+  // Never intercept external/cross-origin requests (Firebase RTDB, Auth, Gemini API, CDNs)
+  // so real-time live rundown sync is 100% untouched.
+  if (url.origin !== self.location.origin) return;
 
   const isNavigate = req.mode === 'navigate' || (req.headers.get('accept') || '').includes('text/html');
 

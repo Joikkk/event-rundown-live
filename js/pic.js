@@ -1,4 +1,5 @@
 import {
+  MASTER_UID,
   auth,
   db,
   get,
@@ -23,7 +24,6 @@ import {
   hasPermission,
   isBphUser,
   isCaBphUser,
-  isMasterUid,
   isMasterUser,
   isMemberUser,
   logAccountActivity,
@@ -1955,7 +1955,7 @@ async function resolveUidByStudentEmail(rawStudentEmail) {
     try {
       const idxSnap = await get(ref(db, `accountEmailIndex/${idxKey}`));
       const indexedUid = String(idxSnap.val() || '').trim();
-      if (indexedUid && !isMasterUid(indexedUid)) return indexedUid;
+      if (indexedUid && indexedUid !== MASTER_UID) return indexedUid;
     } catch (_) {}
   }
 
@@ -1966,7 +1966,7 @@ async function resolveUidByStudentEmail(rawStudentEmail) {
         ? (state.managedAccounts || {})
         : ((await get(ref(db, 'userAccounts'))).val() || {});
       for (const [uid, acc] of Object.entries(accountsObj)) {
-        if (uid && !isMasterUid(uid) && acc && normalizeEmail(acc.email) === norm) {
+        if (uid && uid !== MASTER_UID && acc && normalizeEmail(acc.email) === norm) {
           return uid;
         }
       }
@@ -1983,7 +1983,7 @@ async function fetchAllAccountEmailToUidMap() {
     const rawIdx = idxSnap.val() || {};
     Object.entries(rawIdx).forEach(([encodedKey, uid]) => {
       const cleanUid = typeof uid === 'string' ? uid.trim() : '';
-      if (encodedKey && cleanUid && !isMasterUid(cleanUid)) {
+      if (encodedKey && cleanUid && cleanUid !== MASTER_UID) {
         emailToUid.set(`key:${encodedKey}`, cleanUid);
       }
     });
@@ -1995,7 +1995,7 @@ async function fetchAllAccountEmailToUidMap() {
       const accSnap = await get(ref(db, 'userAccounts'));
       const rawAcc = accSnap.val() || {};
       Object.entries(rawAcc).forEach(([uid, acc]) => {
-        if (!uid || isMasterUid(uid) || !acc || typeof acc !== 'object') return;
+        if (!uid || uid === MASTER_UID || !acc || typeof acc !== 'object') return;
         const norm = normalizeEmail(acc.email);
         if (norm) {
           emailToUid.set(`email:${norm}`, uid);
@@ -2010,10 +2010,10 @@ async function fetchAllAccountEmailToUidMap() {
     const norm = normalizeEmail(rawStudentEmail);
     if (!norm) return '';
     const direct = emailToUid.get(`email:${norm}`);
-    if (direct && !isMasterUid(direct)) return direct;
+    if (direct && direct !== MASTER_UID) return direct;
     const k = encodeEmailIndexKey(norm);
     const viaKey = k ? (emailToUid.get(`key:${k}`) || '') : '';
-    return viaKey && !isMasterUid(viaKey) ? viaKey : '';
+    return viaKey !== MASTER_UID ? viaKey : '';
   };
 }
 
@@ -2125,7 +2125,7 @@ async function savePicForm() {
     if (finalGens.length > 0) {
       picPayload.gens = finalGens;
     }
-    if (effectiveLinkedUid && !isMasterUid(effectiveLinkedUid)) {
+    if (effectiveLinkedUid && effectiveLinkedUid !== MASTER_UID) {
       picPayload.linkedUid = effectiveLinkedUid;
     }
 
@@ -2148,16 +2148,16 @@ async function savePicForm() {
     // 2. Non-blocking secondary write: sync userAccounts/{uid}/linkedPicId & gens
     let accountLinked = false;
     const targetSyncUid = (resolvedUid || effectiveLinkedUid || '').trim();
-    if (targetSyncUid && !isMasterUid(targetSyncUid)) {
+    if (targetSyncUid && targetSyncUid !== MASTER_UID) {
       try {
         const linkUpdates = {};
-        if (resolvedUid && !isMasterUid(resolvedUid)) {
+        if (resolvedUid && resolvedUid !== MASTER_UID) {
           linkUpdates[`userAccounts/${resolvedUid}/linkedPicId`] = picId;
         }
         if (isMasterUser()) {
           linkUpdates[`userAccounts/${targetSyncUid}/gens`] = finalGens.length > 0 ? finalGens : null;
         }
-        if (prevLinkedUid && resolvedUid && prevLinkedUid !== resolvedUid && !isMasterUid(prevLinkedUid)) {
+        if (prevLinkedUid && resolvedUid && prevLinkedUid !== resolvedUid && prevLinkedUid !== MASTER_UID) {
           linkUpdates[`userAccounts/${prevLinkedUid}/linkedPicId`] = null;
         }
         if (Object.keys(linkUpdates).length > 0) {
@@ -2215,7 +2215,7 @@ function confirmDeletePic(picId) {
         if (hasPermission('picSchedulesWrite')) delUpdates[`picSchedules/${picId}`] = null;
         if (hasPermission('picProfilesWrite')) delUpdates[`picProfiles/${picId}`] = null;
         await update(ref(db), delUpdates);
-        if (pic.linkedUid && !isMasterUid(pic.linkedUid)) {
+        if (pic.linkedUid && pic.linkedUid !== MASTER_UID) {
           try {
             await update(ref(db), { [`userAccounts/${pic.linkedUid}/linkedPicId`]: null });
           } catch (_) {}

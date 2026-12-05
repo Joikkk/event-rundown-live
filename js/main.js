@@ -1,12 +1,12 @@
 import {
+  LEGACY_ADMIN_UIDS,
+  MASTER_UID,
   auth,
   db,
   get,
-  limitToLast,
   onAuthStateChanged,
   onValue,
   push,
-  query,
   ref,
   sendPasswordResetEmail,
   set,
@@ -36,13 +36,14 @@ import {
 import {
   canAccessSelfPortal,
   getActorLabel,
+  getDefaultLegacyLabel,
   getDefaultPermissionsForRole,
   getFullPermissions,
+  getLegacyFallbackPermissions,
   hasAnyPermission,
   hasPermission,
   isBphUser,
   isCaBphUser,
-  isMasterUid,
   isMasterUser,
   isMemberUser,
   logAccountActivity,
@@ -484,7 +485,6 @@ function resetSessionState({
   unsubscribeMemberPortalFallback();
 
   state.user = null;
-  state.masterUid = null;
   state.isAdmin = false;
   state.isMaster = false;
   state.isMember = false;
@@ -493,10 +493,7 @@ function resetSessionState({
   state.accountLabel = '';
   state.linkedPicId = null;
   state.permissions = {};
-  state.aiProxyConfigured = false;
-  state.aiProxyProviders = { google: false, helipod: false };
-  state.aiProxyChecked = false;
-  state.aiProxyError = '';
+  state.geminiApiKey = '';
   if (authResolved !== null) {
     state.authResolved = authResolved;
   }
@@ -515,7 +512,7 @@ async function forceLogoutDeactivatedAccount(userObj) {
       category: 'auth',
       detail: 'Sesi dihentikan paksa secara real-time karena akun diubah menjadi Deactive oleh Master',
       userOverride: userObj,
-      labelOverride: state.accountLabel || 'Admin'
+      labelOverride: state.accountLabel || getDefaultLegacyLabel(userObj?.uid)
     });
   } catch (_) {}
 
@@ -603,9 +600,21 @@ function syncPermissionScopedSubscriptions() {
     unsubscribeKey('picSchedulesUnsub');
     unsubscribeKey('eventGroupsUnsub');
     unsubscribeKey('allPicAttendanceUnsub');
+    state.geminiApiKey = '';
     return;
   }
   const uid = state.user?.uid;
+  if (hasPermission('adminSecretsRead')) {
+    if (!state.geminiApiKey) {
+      loadMod('ai').then((m) => {
+        if (state.isAdmin && state.user?.uid === uid && hasPermission('adminSecretsRead')) {
+          m.loadAdminGeminiApiKey();
+        }
+      });
+    }
+  } else {
+    state.geminiApiKey = '';
+  }
   if (hasAnyPermission(['picsRead', 'picSchedulesRead', 'picAttendanceRead', 'roomsWrite'])) {
     loadMod('pic').then((m) => {
       if (state.isAdmin && state.user?.uid === uid && hasAnyPermission(['picsRead', 'picSchedulesRead', 'picAttendanceRead', 'roomsWrite'])) {
@@ -661,55 +670,20 @@ onAuthStateChanged(auth, async (user) => {
 
   if (user) {
     const storedTs = getStoredAdminActivity();
-    const withTimeout = (promise, ms) => new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('RTDB_TIMEOUT')), ms);
-      promise.then(
-        (val) => { clearTimeout(timer); resolve(val); },
-        (err) => { clearTimeout(timer); reject(err); }
-      );
-    });
 
-    const [accRes, permRes, tokenRes] = await Promise.allSettled([
-      withTimeout(get(ref(db, `userAccounts/${user.uid}`)), 6000),
-      withTimeout(get(ref(db, `userPermissions/${user.uid}`)), 6000),
-      typeof user.getIdTokenResult === 'function'
-        ? user.getIdTokenResult().catch(() => null)
-        : Promise.resolve(null)
-    ]);
-    if (seq !== authEventSeq) return;
-
-    const accTimedOut = accRes.status === 'rejected' && accRes.reason?.message === 'RTDB_TIMEOUT';
-    const accVal = accRes.status === 'fulfilled' ? accRes.value.val() : null;
-    const permVal = permRes.status === 'fulfilled' ? permRes.value.val() : null;
-    const tokenClaims = tokenRes.status === 'fulfilled' ? (tokenRes.value?.claims || {}) : {};
-    const accRoleLower = String(accVal?.role || '').trim().toLowerCase();
-
-    let isMasterAccount =
-      (accRoleLower === 'master' && accVal?.status !== 'deactive') ||
-      Boolean(tokenClaims?.master === true || String(tokenClaims?.role || '').toLowerCase() === 'master');
-
-    if (!isMasterAccount && (!accVal || accVal.status !== 'deactive')) {
-      try {
-        await withTimeout(get(query(ref(db, 'accountLogs'), limitToLast(1))), 3500);
-        isMasterAccount = true;
-      } catch (_) {}
-    }
-    if (seq !== authEventSeq) return;
-
-    // ---- MODE MASTER (Dynamic DB / Claims Role Verification, 6-hour idle timeout) ----
-    if (isMasterAccount) {
+    // ---- MODE MASTER (Full Unrestricted Control, 6-hour idle timeout) ----
+    if (user.uid === MASTER_UID) {
       if (storedTs && Date.now() - storedTs >= ADMIN_IDLE_TIMEOUT_MS) {
         await expireStartupSession('6 jam');
         return;
       }
       state.user = user;
-      state.masterUid = user.uid;
       state.isMaster = true;
       state.isAdmin = true;
       state.isMember = false;
       state.accountRole = 'master';
       state.accountStatus = 'active';
-      state.accountLabel = sanitizePublicLabel(accVal?.label, 'Master');
+      state.accountLabel = 'Master';
       state.linkedPicId = null;
       state.permissions = getFullPermissions();
       state.authResolved = true;
@@ -742,10 +716,26 @@ onAuthStateChanged(auth, async (user) => {
       return;
     }
 
-    state.masterUid = null;
-
     // ---- REGULAR ADMIN / BPH / CA-BPH / MEMBER (PIC) ACCOUNT ----
-    const isKnownAccount = Boolean(accVal && typeof accVal === 'object');
+    const withTimeout = (promise, ms) => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('RTDB_TIMEOUT')), ms);
+      promise.then(
+        (val) => { clearTimeout(timer); resolve(val); },
+        (err) => { clearTimeout(timer); reject(err); }
+      );
+    });
+
+    const [accRes, permRes] = await Promise.allSettled([
+      withTimeout(get(ref(db, `userAccounts/${user.uid}`)), 6000),
+      withTimeout(get(ref(db, `userPermissions/${user.uid}`)), 6000)
+    ]);
+    if (seq !== authEventSeq) return;
+
+    const accTimedOut = accRes.status === 'rejected' && accRes.reason?.message === 'RTDB_TIMEOUT';
+    const accVal = accRes.status === 'fulfilled' ? accRes.value.val() : null;
+    const permVal = permRes.status === 'fulfilled' ? permRes.value.val() : null;
+    const isLegacy = LEGACY_ADMIN_UIDS.includes(user.uid);
+    const isKnownAccount = Boolean(accVal && typeof accVal === 'object') || isLegacy;
 
     if (!isKnownAccount) {
       resetSessionState({ accountStatus: 'guest', authResolved: true, clearActivity: false, stopIdle: true });
@@ -778,7 +768,7 @@ onAuthStateChanged(auth, async (user) => {
 
     // Block login immediately if account is Deactive
     if (accVal && accVal.status === 'deactive') {
-      const blockedLabel = sanitizePublicLabel(accVal.label, accVal.role || 'Admin');
+      const blockedLabel = sanitizePublicLabel(accVal.label, getDefaultLegacyLabel(user.uid));
       try {
         await logAccountActivity({
           action: 'login_blocked',
@@ -822,6 +812,7 @@ onAuthStateChanged(auth, async (user) => {
       callIfLoaded('history', 'unsubscribeAdminHistory');
       callIfLoaded('pic', 'unsubscribeAdminPics');
       callIfLoaded('attendance', 'unsubscribeAttendanceData');
+      state.geminiApiKey = '';
       state.user = user;
       state.isMaster = false;
       state.isAdmin = false;
@@ -908,18 +899,20 @@ onAuthStateChanged(auth, async (user) => {
     // ---- ADMIN / BPH / CA-BPH ACCOUNT (DYNAMIC RBAC, 6 JAM IDLE TIMEOUT) ----
     const isCaBphAccount = resolvedRole === 'Ca-BPH';
     const isBphAccount = resolvedRole === 'BPH';
-    const roleLabelFallback = isCaBphAccount ? 'Ca-BPH' : (isBphAccount ? 'BPH' : 'Admin');
     state.user = user;
     state.isMaster = false;
     state.isAdmin = true;
     state.isMember = false;
     state.accountRole = isCaBphAccount ? 'ca-bph' : (isBphAccount ? 'bph' : 'admin');
     state.accountStatus = 'active';
-    state.accountLabel = sanitizePublicLabel(accVal?.label, roleLabelFallback);
+    state.accountLabel = sanitizePublicLabel(
+      accVal?.label,
+      isCaBphAccount ? 'Ca-BPH' : (isBphAccount ? 'BPH' : getDefaultLegacyLabel(user.uid))
+    );
     state.linkedPicId = String(accVal?.linkedPicId || '').trim() || null;
     state.permissions = permVal
       ? normalizePermissions(permVal, user.uid)
-      : getDefaultPermissionsForRole(resolvedRole);
+      : (isCaBphAccount ? getDefaultPermissionsForRole('Ca-BPH') : getLegacyFallbackPermissions(user.uid));
     state.authResolved = true;
 
     if (!storedTs) {
@@ -987,7 +980,7 @@ onAuthStateChanged(auth, async (user) => {
           scheduleRender();
         }
         if (liveAcc && typeof liveAcc.label === 'string') {
-          const fallbackLbl = nextRoleKey === 'ca-bph' ? 'Ca-BPH' : (nextRoleKey === 'bph' ? 'BPH' : 'Admin');
+          const fallbackLbl = nextRoleKey === 'ca-bph' ? 'Ca-BPH' : (nextRoleKey === 'bph' ? 'BPH' : getDefaultLegacyLabel(user.uid));
           const nextLabel = sanitizePublicLabel(liveAcc.label, fallbackLbl);
           if (nextLabel !== state.accountLabel) {
             state.accountLabel = nextLabel;
@@ -1004,10 +997,9 @@ onAuthStateChanged(auth, async (user) => {
       (snap) => {
         if (!state.user || state.user.uid !== user.uid) return;
         const livePerms = snap.val();
-        const fallbackRole = state.accountRole === 'ca-bph' ? 'Ca-BPH' : (state.accountRole === 'bph' ? 'BPH' : 'Admin');
         state.permissions = livePerms
           ? normalizePermissions(livePerms, user.uid)
-          : getDefaultPermissionsForRole(fallbackRole);
+          : (state.accountRole === 'ca-bph' ? getDefaultPermissionsForRole('Ca-BPH') : getLegacyFallbackPermissions(user.uid));
         syncPermissionScopedSubscriptions();
         scheduleAutoStartCheck();
         scheduleRender();
@@ -1448,7 +1440,7 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
       return;
     }
     if (route === 'account-detail') {
-      if (!req.accountUid || isMasterUid(req.accountUid)) {
+      if (!req.accountUid || req.accountUid === MASTER_UID) {
         state.view = 'accounts';
         state.selectedAccountUid = null;
         replaceUrlToHash('#accounts');
@@ -1645,7 +1637,7 @@ function navigateTo(view, idParam = null) {
     return;
   }
 
-  if (view === 'account-detail' && (!idParam || isMasterUid(idParam))) {
+  if (view === 'account-detail' && (!idParam || idParam === MASTER_UID)) {
     showToast('Akun Master tidak dapat diubah melalui UI.', 'warning');
     view = 'accounts';
     idParam = null;
@@ -2795,6 +2787,9 @@ document.addEventListener('click', (e) => {
       if (isMasterUser()) {
         loadMod('accounts').then((m) => m.confirmToggleAccountStatus(actionEl.dataset.uid, actionEl.dataset.nextStatus));
       }
+      break;
+    case 'sync-legacy-accounts':
+      if (isMasterUser()) loadMod('accounts').then((m) => m.syncLegacyAccountsToDb());
       break;
     case 'account-logs-filter':
       if (isMasterUser()) {

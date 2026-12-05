@@ -6,7 +6,6 @@ const state = {
   user: null,
   isAdmin: false,
   isMaster: false,
-  masterUid: null,
   isMember: false,
   accountRole: 'guest', // 'guest' | 'master' | 'admin' | 'koor' | 'member'
   accountStatus: 'guest', // 'guest' | 'active' | 'deactive'
@@ -113,10 +112,7 @@ const state = {
   roomAssignDraft: [], // [{ picId, name, assigneeRole: 'PIC'|'Koor', jobdesk: '', fee: 0 }]
   roomAssignSearch: '',
   roomAssignPickerOpen: false,
-  aiProxyConfigured: false,
-  aiProxyProviders: { google: false, helipod: false },
-  aiProxyChecked: false,
-  aiProxyError: '',
+  geminiApiKey: '', // loaded from /adminSecrets/geminiApiKey for Admin only
   importTarget: 'room', // 'draft' | 'room'
   importPendingFile: null, // { file, kind: 'image'|'pdf'|'spreadsheet', previewUrl }
   importItems: [], // editable parsed rows inside modal-import

@@ -1,4 +1,6 @@
 import {
+  LEGACY_KNOWN_ACCOUNTS,
+  MASTER_UID,
   createUserWithEmailAndPassword,
   db,
   deleteApp,
@@ -23,14 +25,12 @@ import {
   PERMISSION_GROUPS,
   encodeEmailIndexKey,
   getAvailableGenOptions,
-  getBendaharaPresetPermissions,
   getCaBphDefaultPermissions,
   getDefaultPermissionsForNewAccount,
   getDefaultPermissionsForRole,
   getMemberDefaultPermissions,
   getPermissionLabel,
   getPrimaryGenSortValue,
-  isMasterUid,
   isMasterUser,
   logAccountActivity,
   normalizeAccountRole,
@@ -156,7 +156,7 @@ function unmountAccountsView() {
 function getManagedAccountList() {
   const raw = state.managedAccounts || {};
   return Object.entries(raw)
-    .filter(([uid, acc]) => uid && !isMasterUid(uid) && acc && typeof acc === 'object')
+    .filter(([uid, acc]) => uid && uid !== MASTER_UID && acc && typeof acc === 'object')
     .map(([uid, acc]) => {
       const linkedPicId = String(acc.linkedPicId || '').trim();
       const picGens = linkedPicId && state.pics?.[linkedPicId]?.gens
@@ -184,6 +184,11 @@ function getManagedAccountList() {
       if (ra !== rb) return ra - rb;
       return (a.label || a.email || a.uid).localeCompare(b.label || b.email || b.uid);
     });
+}
+
+function getUnsyncedLegacyAccounts() {
+  const existing = state.managedAccounts || {};
+  return LEGACY_KNOWN_ACCOUNTS.filter((item) => item.uid !== MASTER_UID && !existing[item.uid]);
 }
 
 function renderRoleBadge(role) {
@@ -263,6 +268,23 @@ function renderAccountsView() {
   const cabphCount = allAccounts.filter((a) => a.role === 'Ca-BPH').length;
   const bphCount = allAccounts.filter((a) => a.role === 'BPH').length;
   const adminCount = allAccounts.filter((a) => a.role === 'Admin').length;
+  const unsyncedLegacy = state.managedAccountsLoaded ? getUnsyncedLegacyAccounts() : [];
+
+  const legacyBannerHtml = unsyncedLegacy.length > 0
+    ? `
+      <div class="rounded-2xl bg-amber-500/10 border border-amber-400/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="min-w-0">
+          <div class="text-xs font-extrabold uppercase tracking-wider text-amber-300">Deteksi Akun Eksisting Belum Terdaftar di Database</div>
+          <p class="text-xs sm:text-sm text-slate-300 mt-1">
+            Ditemukan <strong>${unsyncedLegacy.length} akun lama</strong> (${unsyncedLegacy.map((a) => escapeHtml(a.email)).join(', ')}) yang belum masuk daftar manajemen. Sinkronkan agar label &amp; izinnya bisa diatur dari sini.
+          </p>
+        </div>
+        <button type="button" data-action="sync-legacy-accounts" class="shrink-0 px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-extrabold transition-colors">
+          Sinkronkan Akun Lama
+        </button>
+      </div>
+    `
+    : '';
 
   const listHtml = !state.managedAccountsLoaded
     ? `
@@ -458,6 +480,8 @@ function renderAccountsView() {
         </p>
       </div>
 
+      ${legacyBannerHtml}
+
       ${listHtml}
     </div>
   `;
@@ -497,7 +521,7 @@ function renderAccountDetailView() {
   const uid = state.selectedAccountUid;
   if (!viewEl || !isMasterUser() || state.view !== 'account-detail') return;
 
-  if (!uid || isMasterUid(uid)) {
+  if (!uid || uid === MASTER_UID) {
     showToast('Akun Master tidak dapat diubah melalui UI.', 'warning');
     navigateTo('accounts');
     return;
@@ -940,13 +964,9 @@ function openAddAccountModal() {
                   class="px-2.5 py-1 rounded-md bg-elevated hover:bg-slate-700 border border-line text-[11px] font-semibold text-slate-200">
                   Default Ca-BPH
                 </button>
-                <button type="button" data-action="add-account-preset" data-preset="bendahara"
-                  class="px-2.5 py-1 rounded-md bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/40 text-[11px] font-semibold text-indigo-200">
-                  Preset Bendahara
-                </button>
                 <button type="button" data-action="add-account-preset" data-preset="standard"
                   class="px-2.5 py-1 rounded-md bg-elevated hover:bg-slate-700 border border-line text-[11px] font-semibold text-slate-200">
-                  Operasional (BPH/Admin)
+                  Penuh (BPH/Admin)
                 </button>
                 <button type="button" data-action="add-account-preset" data-preset="readonly"
                   class="px-2.5 py-1 rounded-md bg-elevated hover:bg-slate-700 border border-line text-[11px] font-semibold text-slate-200">
@@ -954,7 +974,6 @@ function openAddAccountModal() {
                 </button>
               </div>
             </div>
-            <p class="text-[11px] text-slate-400">Prinsip Least Privilege: akses <strong>Profil PIC Sensitif</strong> (HP/Rekening) &amp; <strong>Pengaturan AI Proxy</strong> nonaktif secara default — aktifkan manual atau pakai Preset Bendahara.</p>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               ${permCheckboxesHtml}
             </div>
@@ -991,8 +1010,8 @@ function openAddAccountModal() {
         });
         if (permsTitle) {
           permsTitle.textContent = selectedRole === 'Ca-BPH'
-            ? 'Hak Akses Awal — Ca-BPH (Portal Pribadi + Kelola Rundown & Assign PIC + Lihat Jadwal & List PIC)'
-            : `Hak Akses Awal — ${selectedRole} (Least Privilege Operasional, Profil Sensitif OFF by default)`;
+            ? 'Hak Akses Awal — Ca-BPH (Portal Pribadi + Kelola Rundown & Assign PIC + Lihat Jadwal & List PIC + API AI)'
+            : `Hak Akses Awal — ${selectedRole} (Akses Penuh Operasional, dapat dikustomisasi)`;
         }
       }
     };
@@ -1007,20 +1026,16 @@ function openAddAccountModal() {
 }
 
 function applyAddAccountPreset(preset) {
-  const presetMap = preset === 'cabph'
-    ? getCaBphDefaultPermissions()
-    : (preset === 'bendahara'
-      ? getBendaharaPresetPermissions()
-      : (preset === 'standard' ? getDefaultPermissionsForRole('Admin') : null));
+  const cabphDefaults = getCaBphDefaultPermissions();
   const checkboxes = document.querySelectorAll('[data-add-perm-key]');
   checkboxes.forEach((cb) => {
     const key = cb.dataset.addPermKey;
-    if (presetMap) {
-      cb.checked = Boolean(presetMap[key]);
+    if (preset === 'cabph') {
+      cb.checked = Boolean(cabphDefaults[key]);
     } else if (preset === 'readonly') {
-      cb.checked = key.endsWith('Read') && key !== 'adminSecretsRead' && key !== 'picProfilesRead';
+      cb.checked = key.endsWith('Read') && key !== 'adminSecretsRead';
     } else {
-      cb.checked = false;
+      cb.checked = true;
     }
   });
 }
@@ -1786,7 +1801,7 @@ async function syncPicAccountsByStudentEmail() {
 
     const actorUid = state.user?.uid || 'master';
     Object.entries(accountsObj).forEach(([uid, acc]) => {
-      if (!uid || isMasterUid(uid) || !acc || typeof acc !== 'object') return;
+      if (!uid || uid === MASTER_UID || !acc || typeof acc !== 'object') return;
       const normEmail = normalizeEmail(acc.email);
       const emailIdxKey = encodeEmailIndexKey(normEmail);
       if (emailIdxKey) {
@@ -1877,7 +1892,7 @@ function toggleBulkAccountDefaultGen(genTag) {
 // ==================== 5. ACCOUNT DETAIL MUTATIONS (MASTER ONLY) ====================
 async function toggleAccountPermissionSwitch(uid, permKey) {
   if (!isMasterUser()) return;
-  if (!uid || isMasterUid(uid)) return;
+  if (!uid || uid === MASTER_UID) return;
   if (!ALL_PERMISSION_KEYS.includes(permKey)) return;
 
   const acc = state.managedAccounts?.[uid];
@@ -1912,7 +1927,7 @@ async function toggleAccountPermissionSwitch(uid, permKey) {
 
 async function saveAccountLabel(uid) {
   if (!isMasterUser()) return;
-  if (!uid || isMasterUid(uid)) return;
+  if (!uid || uid === MASTER_UID) return;
   const acc = state.managedAccounts?.[uid];
   if (!acc) return;
 
@@ -1966,7 +1981,7 @@ async function saveAccountLabel(uid) {
 
 function confirmToggleAccountStatus(uid, nextStatus) {
   if (!isMasterUser()) return;
-  if (!uid || isMasterUid(uid)) return;
+  if (!uid || uid === MASTER_UID) return;
   const acc = state.managedAccounts?.[uid];
   if (!acc) return;
 
@@ -2007,6 +2022,55 @@ function confirmToggleAccountStatus(uid, nextStatus) {
   });
 }
 
+async function syncLegacyAccountsToDb() {
+  if (!isMasterUser()) return;
+  const missing = getUnsyncedLegacyAccounts();
+  if (missing.length === 0) {
+    showToast('Semua akun lama sudah tersinkronisasi.', 'info');
+    return;
+  }
+
+  const nowTs = serverNow();
+  const updates = {};
+  missing.forEach((item) => {
+    updates[`userAccounts/${item.uid}`] = {
+      email: item.email,
+      label: item.defaultLabel,
+      role: 'Admin',
+      status: 'active',
+      createdAt: nowTs,
+      updatedAt: nowTs,
+      createdBy: MASTER_UID,
+      updatedBy: MASTER_UID
+    };
+    const emailIdxKey = encodeEmailIndexKey(item.email);
+    if (emailIdxKey) {
+      updates[`accountEmailIndex/${emailIdxKey}`] = item.uid;
+    }
+    const perms = {};
+    ALL_PERMISSION_KEYS.forEach((k) => {
+      if (k === 'adminSecretsRead' || k === 'adminSecretsWrite') {
+        perms[k] = Boolean(item.hasSecrets);
+      } else {
+        perms[k] = true;
+      }
+    });
+    updates[`userPermissions/${item.uid}`] = perms;
+  });
+
+  try {
+    await update(ref(db), updates);
+    logAccountActivity({
+      action: 'account_sync_legacy',
+      category: 'account',
+      detail: `Sinkronisasi ${missing.length} akun eksisting ke database (${missing.map((m) => m.email).join(', ')})`
+    });
+    showToast(`${missing.length} akun lama berhasil disinkronkan ke database.`, 'success');
+  } catch (err) {
+    handleWriteError(err, 'Gagal menyinkronkan akun lama.');
+  }
+}
+
 export {
   applyAddAccountPreset,
   closeAddAccountModal,
@@ -2022,6 +2086,7 @@ export {
   renderBulkAccountsModal,
   runBulkCreateAccounts,
   saveAccountLabel,
+  syncLegacyAccountsToDb,
   syncPicAccountsByStudentEmail,
   toggleAccountPermissionSwitch,
   toggleBulkAccountDefaultGen,

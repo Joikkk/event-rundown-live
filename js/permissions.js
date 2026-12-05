@@ -1,4 +1,8 @@
 import {
+  LEGACY_ADMIN_UIDS,
+  LEGACY_KNOWN_ACCOUNTS,
+  MASTER_UID,
+  PRIMARY_LEGACY_ADMIN_UID,
   db,
   push,
   ref,
@@ -46,19 +50,19 @@ const PERMISSION_GROUPS = [
   },
   {
     node: 'adminSecrets',
-    title: 'Pengaturan AI Proxy',
-    description: 'Kontrol akses panel konfigurasi AI Proxy (API Key disimpan aman di server Vercel, bukan di database/browser).',
+    title: 'Admin Secrets (API Key AI)',
+    description: 'Kontrol akses rahasia server seperti Gemini API Key untuk fitur scan AI.',
     accent: 'amber',
     items: [
       {
         key: 'adminSecretsRead',
-        label: 'Akses / Cek Status AI Proxy',
-        hint: 'Melihat status ketersediaan layanan scan AI pada server proxy.'
+        label: 'Akses / Gunakan Admin Secrets',
+        hint: 'Membaca Gemini API Key dari server untuk menjalankan fitur scan foto/PDF AI.'
       },
       {
         key: 'adminSecretsWrite',
-        label: 'Kelola Pengaturan AI Proxy',
-        hint: 'Membuka panel pengaturan URL AI Proxy kustom pada Import Rundown.'
+        label: 'Kelola / Ubah Admin Secrets',
+        hint: 'Menyimpan, mengganti, atau menghapus Gemini API Key di server (/adminSecrets).'
       }
     ]
   },
@@ -138,33 +142,6 @@ const PERMISSION_GROUPS = [
 
 const ALL_PERMISSION_KEYS = PERMISSION_GROUPS.flatMap((g) => g.items.map((it) => it.key));
 
-// Least Privilege default permission sets (picProfilesRead/Write & adminSecretsWrite OFF by default for Admin/BPH)
-const ROLE_DEFAULT_PERM_SETS = {
-  Member: ['roomsRead'],
-  'Ca-BPH': ['roomsRead', 'roomsWrite', 'picsRead', 'picSchedulesRead'],
-  BPH: [
-    'roomsRead', 'roomsWrite',
-    'historyRead', 'historyWrite',
-    'picsRead', 'picsWrite',
-    'picSchedulesRead', 'picSchedulesWrite',
-    'picAttendanceRead', 'picAttendanceWrite'
-  ],
-  Admin: [
-    'roomsRead', 'roomsWrite',
-    'historyRead', 'historyWrite',
-    'picsRead', 'picsWrite',
-    'picSchedulesRead', 'picSchedulesWrite',
-    'picAttendanceRead', 'picAttendanceWrite'
-  ],
-  Bendahara: [
-    'roomsRead',
-    'picsRead',
-    'picSchedulesRead',
-    'picProfilesRead',
-    'picAttendanceRead', 'picAttendanceWrite'
-  ]
-};
-
 function buildPerms(allowedKeys = []) {
   const allowed = allowedKeys instanceof Set ? allowedKeys : new Set(allowedKeys);
   const perms = {};
@@ -179,7 +156,7 @@ function getFullPermissions() {
 }
 
 function getMemberDefaultPermissions() {
-  return buildPerms(ROLE_DEFAULT_PERM_SETS.Member);
+  return buildPerms(['roomsRead']);
 }
 
 function getDefaultPermissionsForNewAccount() {
@@ -187,16 +164,15 @@ function getDefaultPermissionsForNewAccount() {
 }
 
 function getCaBphDefaultPermissions() {
-  return buildPerms(ROLE_DEFAULT_PERM_SETS['Ca-BPH']);
-}
-
-function getBendaharaPresetPermissions() {
-  return buildPerms(ROLE_DEFAULT_PERM_SETS.Bendahara);
+  return buildPerms(['roomsRead', 'roomsWrite', 'picsRead', 'picSchedulesRead', 'adminSecretsRead']);
 }
 
 function getDefaultPermissionsForRole(role) {
   const normalized = normalizeAccountRole(role, 'Member');
-  return buildPerms(ROLE_DEFAULT_PERM_SETS[normalized] || ROLE_DEFAULT_PERM_SETS.Admin);
+  if (normalized === 'Member') return getMemberDefaultPermissions();
+  if (normalized === 'Ca-BPH') return getCaBphDefaultPermissions();
+  // BPH (ex-Koor) & Admin get full operational access by default (customizable via Master switches)
+  return getFullPermissions();
 }
 
 function normalizeEmail(raw) {
@@ -242,17 +218,9 @@ function normalizeAccountRole(rawRole, fallbackLabel = '') {
   return 'Admin';
 }
 
-function isMasterUid(uid) {
-  if (!uid) return false;
-  if (state.masterUid && uid === state.masterUid) return true;
-  const acc = state.managedAccounts?.[uid];
-  return Boolean(acc && String(acc.role || '').trim().toLowerCase() === 'master');
-}
-
 function resolveAccountRole(accObj, uid = '') {
-  if (isMasterUid(uid)) return 'Master';
+  if (uid === MASTER_UID) return 'Master';
   if (accObj && typeof accObj === 'object') {
-    if (String(accObj.role || '').trim().toLowerCase() === 'master') return 'Master';
     if (accObj.role) return normalizeAccountRole(accObj.role, accObj.label);
     const lbl = String(accObj.label || '').trim().toLowerCase();
     if (ROLE_ALIAS_MAP[lbl]) return ROLE_ALIAS_MAP[lbl];
@@ -274,10 +242,23 @@ function renderRoleBadgeHtml(role, { compact = false } = {}) {
   return `<span class="inline-flex items-center ${sizeCls} rounded-full font-bold uppercase tracking-wider ${style.badge}"><span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>${style.text}</span>`;
 }
 
-function normalizePermissions(raw, uid = null) {
-  if (isMasterUid(uid)) return getFullPermissions();
+function getLegacyFallbackPermissions(uid) {
+  if (uid === MASTER_UID) return getFullPermissions();
+  const isPrimary = uid === PRIMARY_LEGACY_ADMIN_UID;
+  const perms = {};
+  ALL_PERMISSION_KEYS.forEach((k) => {
+    if (k === 'adminSecretsRead' || k === 'adminSecretsWrite') {
+      perms[k] = isPrimary;
+    } else {
+      perms[k] = LEGACY_ADMIN_UIDS.includes(uid);
+    }
+  });
+  return perms;
+}
+
+function normalizePermissions(raw, fallbackUid = null) {
   if (!raw || typeof raw !== 'object') {
-    return getDefaultPermissionsForNewAccount();
+    return fallbackUid ? getLegacyFallbackPermissions(fallbackUid) : getDefaultPermissionsForNewAccount();
   }
   const normalized = {};
   ALL_PERMISSION_KEYS.forEach((k) => {
@@ -287,12 +268,7 @@ function normalizePermissions(raw, uid = null) {
 }
 
 function isMasterUser() {
-  return Boolean(
-    state.isMaster &&
-    state.user &&
-    state.accountStatus !== 'deactive' &&
-    (state.masterUid === state.user.uid || state.accountRole === 'master')
-  );
+  return Boolean(state.isMaster && state.user && state.user.uid === MASTER_UID);
 }
 
 function isBphUser() {
@@ -354,15 +330,22 @@ function sanitizePublicLabel(raw, fallback = 'Admin') {
   return cleaned;
 }
 
+function getDefaultLegacyLabel(uid) {
+  const known = LEGACY_KNOWN_ACCOUNTS.find((a) => a.uid === uid);
+  return known ? known.defaultLabel : 'Admin';
+}
+
 // Non-sensitive actor label written to public /rooms (createdBy / updatedBy)
 function getActorLabel() {
   if (!state.user) return 'Admin';
-  if (isMasterUser()) return 'Master';
+  if (state.user.uid === MASTER_UID) return 'Master';
   const fallback = state.isMember
     ? 'Member'
     : (state.accountRole === 'ca-bph'
       ? 'Ca-BPH'
-      : ((state.accountRole === 'bph' || state.accountRole === 'koor') ? 'BPH' : 'Admin'));
+      : ((state.accountRole === 'bph' || state.accountRole === 'koor')
+        ? 'BPH'
+        : getDefaultLegacyLabel(state.user.uid)));
   if (state.accountLabel) {
     return sanitizePublicLabel(state.accountLabel, fallback);
   }
@@ -389,7 +372,7 @@ function logAccountActivity({ action, category = 'system', detail = '', target =
 
   const actorLabel = labelOverride
     ? sanitizePublicLabel(labelOverride, 'Admin')
-    : (isMasterUid(activeUser.uid) ? 'Master' : getActorLabel());
+    : (activeUser.uid === MASTER_UID ? 'Master' : getActorLabel());
 
   const payload = {
     ts: nowTs,
@@ -514,7 +497,6 @@ export {
   getDefaultPermissionsForRole,
   getMemberDefaultPermissions,
   getCaBphDefaultPermissions,
-  getBendaharaPresetPermissions,
   normalizeEmail,
   encodeEmailIndexKey,
   normalizeAccountRole,
@@ -526,8 +508,8 @@ export {
   getPrimaryGenSortValue,
   renderGenBadgesHtml,
   canEditFeeAndLateness,
+  getLegacyFallbackPermissions,
   normalizePermissions,
-  isMasterUid,
   isMasterUser,
   isBphUser,
   isKoorUser,
@@ -537,6 +519,7 @@ export {
   hasPermission,
   hasAnyPermission,
   sanitizePublicLabel,
+  getDefaultLegacyLabel,
   getActorLabel,
   getPermissionLabel,
   logAccountActivity
