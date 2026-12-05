@@ -207,7 +207,7 @@ onValue(
     state.loaded = true;
     hideGlobalAlert();
     scheduleAutoStartCheck();
-    checkAndPerformAutoCheckIn();
+    callIfLoaded('attendance', 'checkAndPerformAutoCheckIn');
     scheduleRender();
   },
   (error) => {
