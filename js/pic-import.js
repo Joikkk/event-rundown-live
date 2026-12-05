@@ -38,9 +38,14 @@ import {
   getSafePhotoDataUrl,
   handleWriteError,
   openModal,
+  parseDelimitedMatrix,
   requirePermission,
   showToast
 } from './utils.js';
+import {
+  bindDropzone,
+  icon
+} from './ui-kit.js';
 
 // ---------- 7D-5. IMPORT BULK PIC (.xlsx / .csv / Copy-Paste Google Sheets) ----------
 function parsePicBulkSlotsCell(rawCell, dayLabel) {
@@ -254,43 +259,7 @@ function parsePicBulkMatrix(matrix) {
 }
 
 function parsePicBulkTsvText(rawText) {
-  // Parse Google Sheets / Excel TSV clipboard text cleanly, preserving quoted multiline cells
-  const rows = [];
-  let curRow = [];
-  let curCell = '';
-  let inQuotes = false;
-  const str = String(rawText || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-
-  for (let i = 0; i < str.length; i += 1) {
-    const ch = str[i];
-    if (inQuotes) {
-      if (ch === '"' && str[i + 1] === '"') {
-        curCell += '"';
-        i += 1;
-      } else if (ch === '"') {
-        inQuotes = false;
-      } else {
-        curCell += ch;
-      }
-    } else if (ch === '"' && curCell === '') {
-      inQuotes = true;
-    } else if (ch === '\t') {
-      curRow.push(curCell);
-      curCell = '';
-    } else if (ch === '\n') {
-      curRow.push(curCell);
-      rows.push(curRow);
-      curRow = [];
-      curCell = '';
-    } else {
-      curCell += ch;
-    }
-  }
-  if (curCell !== '' || curRow.length > 0) {
-    curRow.push(curCell);
-    rows.push(curRow);
-  }
-  return rows;
+  return parseDelimitedMatrix(rawText, '\t');
 }
 
 async function handlePicBulkFile(file) {
@@ -491,7 +460,7 @@ function renderPicBulkModal() {
                       </td>
                       <td class="px-3 py-2.5 align-top whitespace-nowrap">
                         ${r.gen
-                          ? `${renderGenBadgesHtml([r.gen], 'compact')}${isDup && state.picBulkDuplicateMode !== 'skip'
+                          ? `${renderGenBadgesHtml([r.gen], { compact: true })}${isDup && state.picBulkDuplicateMode !== 'skip'
                               ? (r.existingGens.includes(r.gen)
                                   ? '<div class="text-[10px] text-slate-400 mt-0.5">Sudah ada</div>'
                                   : r.existingGens.length > 0
@@ -499,7 +468,7 @@ function renderPicBulkModal() {
                                     : '<div class="text-[10px] text-emerald-300 mt-0.5">Ditambahkan</div>')
                               : ''}`
                           : (isDup && r.existingGens.length > 0
-                              ? `${renderGenBadgesHtml(r.existingGens, 'compact')}<div class="text-[10px] text-slate-400 mt-0.5">Dipertahankan</div>`
+                              ? `${renderGenBadgesHtml(r.existingGens, { compact: true })}<div class="text-[10px] text-slate-400 mt-0.5">Dipertahankan</div>`
                               : '<span class="text-slate-500">-</span>')
                         }
                       </td>
@@ -520,7 +489,7 @@ function renderPicBulkModal() {
                       </td>
                       <td class="px-2 py-2.5 align-top text-right">
                         <button type="button" data-action="pic-bulk-remove-row" data-bulk-idx="${idx}" class="p-1 rounded-lg bg-elevated hover:bg-red-900 hover:text-red-200 text-slate-400 border border-line transition-colors" title="Hapus baris ini dari import">
-                          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                          ${icon('close', 'w-3.5 h-3.5', { strokeWidth: '2.2' })}
                         </button>
                       </td>
                     </tr>
@@ -556,27 +525,9 @@ function renderPicBulkModal() {
   // Bind dropzone & file picker listeners
   const dz = document.getElementById('pic-bulk-dropzone');
   const fileInput = document.getElementById('pic-bulk-file-input');
-  if (dz && fileInput) {
-    dz.addEventListener('click', () => fileInput.click());
-    dz.addEventListener('dragover', (e) => {
-      e.preventDefault();
-      dz.classList.add('bg-brand/10', 'border-brand');
-    });
-    dz.addEventListener('dragleave', () => {
-      dz.classList.remove('bg-brand/10');
-    });
-    dz.addEventListener('drop', (e) => {
-      e.preventDefault();
-      dz.classList.remove('bg-brand/10');
-      const f = e.dataTransfer?.files?.[0];
-      if (f) handlePicBulkFile(f);
-    });
-    fileInput.addEventListener('change', (e) => {
-      const f = e.target.files?.[0];
-      e.target.value = '';
-      if (f) handlePicBulkFile(f);
-    });
-  }
+  bindDropzone(dz, fileInput, handlePicBulkFile, {
+    dragClasses: ['bg-brand/10', 'border-brand']
+  });
 
   const dupSelect = document.getElementById('pic-bulk-dup-mode');
   if (dupSelect) {
@@ -787,8 +738,28 @@ async function savePicBulkImport() {
   }
 }
 
+function handlePicBulkPaste(e) {
+  const activeTag = document.activeElement?.tagName;
+  if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return false;
+  const text = e.clipboardData?.getData('text/plain') || '';
+  if (!text.trim()) return false;
+  e.preventDefault();
+  const matrix = parsePicBulkTsvText(text);
+  const rows = parsePicBulkMatrix(matrix);
+  if (rows.length > 0) {
+    state.picBulkRows = rows;
+    state.picBulkSourceName = 'Copy-Paste Clipboard (Google Sheets / Excel)';
+    renderPicBulkModal();
+    showToast(`${rows.length} baris PIC terbaca dari hasil copy-paste!`, 'success');
+  } else {
+    showToast('Data yang di-paste belum terbaca sebagai baris PIC. Pastikan menyalin baris dari template Google Sheets.', 'error');
+  }
+  return true;
+}
+
 export {
   closePicBulkModal,
+  handlePicBulkPaste,
   openPicBulkModal,
   parsePicBulkMatrix,
   parsePicBulkTsvText,

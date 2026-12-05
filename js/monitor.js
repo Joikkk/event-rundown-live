@@ -1,8 +1,4 @@
 import {
-  filterRoomsForCurrentUser,
-  syncEventGroupCompletionOnRoomArchive
-} from './attendance.js';
-import {
   db,
   push,
   ref,
@@ -20,6 +16,7 @@ import {
   hasPermission,
   isBphUser,
   isCaBphUser,
+  isMemberUser,
   logAccountActivity
 } from './permissions.js';
 import {
@@ -33,6 +30,7 @@ import {
   calculateDelayMinutes,
   computeRoomStats,
   escapeHtml,
+  filterRoomsForCurrentUser,
   formatCountdown,
   formatDateReadable,
   formatDelayDuration,
@@ -703,6 +701,57 @@ function renderMobileBottomNav() {
     <nav aria-label="Navigasi Bawah" class="fixed bottom-0 inset-x-0 z-40 bg-[#0B0F15]/95 backdrop-blur-lg border-t border-line shadow-[0_-8px_24px_rgba(0,0,0,0.45)]" style="padding-bottom: env(safe-area-inset-bottom, 0px);">
       <div class="max-w-lg mx-auto h-16 px-1" style="display:grid;grid-template-columns:repeat(${tabSpecs.length},minmax(0,1fr));">
         ${tabsHtml}
+      </div>
+    </nav>
+  `;
+}
+
+function renderMemberMobileBottomNav() {
+  const root = document.getElementById('mobile-bottom-nav-root');
+  const toastContainer = document.getElementById('toast-container');
+  if (!root || !isMemberUser() || !isMobileOrStandalone()) return;
+
+  document.body.classList.add('pb-24');
+  if (toastContainer) {
+    toastContainer.classList.remove('bottom-5');
+    toastContainer.classList.add('bottom-24');
+  }
+
+  const isMonitorActive = state.view === 'monitor' || state.view === 'room';
+  const isProfileActive = state.view === 'my-profile';
+  const isAttendanceActive = state.view === 'my-attendance';
+
+  root.innerHTML = `
+    <nav aria-label="Navigasi Bawah Member" class="fixed bottom-0 inset-x-0 z-40 bg-[#0B0F15]/95 backdrop-blur-lg border-t border-line shadow-[0_-8px_24px_rgba(0,0,0,0.45)]" style="padding-bottom: env(safe-area-inset-bottom, 0px);">
+      <div class="max-w-lg mx-auto grid grid-cols-3 h-16 px-2">
+        <button type="button" data-action="bottom-nav-monitor" class="relative flex flex-col items-center justify-center gap-1 transition-colors ${isMonitorActive ? 'text-white' : 'text-slate-400 hover:text-slate-200'}">
+          ${isMonitorActive ? '<span class="absolute top-0 left-1/2 -translate-x-1/2 w-10 h-[2.5px] rounded-b-full bg-slate-300"></span>' : ''}
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="3" width="20" height="14" rx="2"></rect>
+            <line x1="8" y1="21" x2="16" y2="21"></line>
+            <line x1="12" y1="17" x2="12" y2="21"></line>
+          </svg>
+          <span class="text-[11px] font-bold tracking-tight">Monitor</span>
+        </button>
+
+        <button type="button" data-action="member-open-profile" class="relative flex flex-col items-center justify-center gap-1 transition-colors ${isProfileActive ? 'text-white' : 'text-slate-400 hover:text-slate-200'}">
+          ${isProfileActive ? '<span class="absolute top-0 left-1/2 -translate-x-1/2 w-10 h-[2.5px] rounded-b-full bg-slate-300"></span>' : ''}
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+            <circle cx="12" cy="7" r="4"></circle>
+          </svg>
+          <span class="text-[11px] font-bold tracking-tight">Profil Saya</span>
+        </button>
+
+        <button type="button" data-action="member-open-attendance" class="relative flex flex-col items-center justify-center gap-1 transition-colors ${isAttendanceActive ? 'text-white' : 'text-slate-400 hover:text-slate-200'}">
+          ${isAttendanceActive ? '<span class="absolute top-0 left-1/2 -translate-x-1/2 w-10 h-[2.5px] rounded-b-full bg-slate-300"></span>' : ''}
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
+            <rect x="9" y="3" width="6" height="4" rx="1"></rect>
+            <polyline points="9 14 11 16 15 12"></polyline>
+          </svg>
+          <span class="text-[11px] font-bold tracking-tight">Absensi &amp; Fee</span>
+        </button>
       </div>
     </nav>
   `;
@@ -1658,6 +1707,7 @@ function confirmFinishRoom(roomId) {
               throw moveErr;
             }
           }
+          const { syncEventGroupCompletionOnRoomArchive } = await import('./attendance.js');
           await syncEventGroupCompletionOnRoomArchive({ ...archivedRoom, id: roomId });
         }
 
@@ -1727,47 +1777,6 @@ function confirmResetRoom(roomId) {
         }
       } catch (err) {
         handleWriteError(err, 'Gagal mereset show.');
-      }
-    }
-  });
-}
-
-
-// Delete active room / event with confirmation (Admin Only, blocked while LIVE/running)
-function confirmDeleteRoom(roomId) {
-  if (!requirePermission('roomsWrite', 'Akun Anda tidak memiliki izin untuk mengelola Rooms.')) return;
-  const room = state.rooms[roomId];
-  if (!room) return;
-  if (room.showState === 'live') {
-    showToast('Event sedang berjalan (LIVE) dan tidak dapat dihapus. Reset atau selesaikan show terlebih dahulu.', 'error');
-    return;
-  }
-  openConfirm({
-    title: 'Hapus Event / Ruangan?',
-    message: `Apakah kamu yakin akan menghapus event "${room.name}" ini? Seluruh daftar sesi rundown di dalam ruangan ini akan ikut terhapus permanen.`,
-    okText: 'Ya, Hapus',
-    cancelText: 'Tidak',
-    danger: true,
-    onConfirm: async () => {
-      const latestRoom = state.rooms[roomId];
-      if (latestRoom && latestRoom.showState === 'live') {
-        showToast('Event sedang berjalan (LIVE) dan tidak dapat dihapus.', 'error');
-        return;
-      }
-      try {
-        await remove(ref(db, `rooms/${roomId}`));
-        logAccountActivity({
-          action: 'room_delete',
-          category: 'rundown',
-          detail: `Menghapus ruangan "${room.name}"`,
-          target: roomId
-        });
-        if (state.selectedRoomId === roomId) {
-          navigateTo('monitor');
-        }
-        showToast(`Event "${room.name}" berhasil dihapus.`, 'info');
-      } catch (err) {
-        handleWriteError(err, 'Gagal menghapus event.');
       }
     }
   });
@@ -1888,13 +1897,13 @@ function confirmDeleteItem(roomId, itemId) {
 export {
   closeMobileMenuSheet,
   confirmDeleteItem,
-  confirmDeleteRoom,
   confirmFinishRoom,
   confirmResetRoom,
   jumpToCue,
   moveItem,
   openMobileMenuSheet,
   renderMasterMonitor,
+  renderMemberMobileBottomNav,
   renderMobileBottomNav,
   renderWorkspaceView,
   scheduleAutoStartCheck,

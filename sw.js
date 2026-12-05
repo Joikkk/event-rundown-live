@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rundown-live-shell-v60';
+const CACHE_NAME = 'rundown-live-shell-v61';
 const APP_SHELL = [
   './',
   './index.html',
@@ -8,15 +8,9 @@ const APP_SHELL = [
   './js/state.js',
   './js/permissions.js',
   './js/utils.js',
-  './js/accounts.js',
-  './js/attendance.js',
-  './js/history.js',
-  './js/cropper.js',
-  './js/pic-import.js',
-  './js/pic.js',
+  './js/ui-kit.js',
   './js/monitor.js',
   './js/room-detail.js',
-  './js/ai.js',
   './js/main.js',
   './manifest.json',
   './icon-192.png',
@@ -66,13 +60,13 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
 
-  // Never intercept external/cross-origin requests (Firebase RTDB, Auth, Gemini API, CDNs)
-  // so real-time live rundown sync is 100% untouched.
-  if (url.origin !== self.location.origin) return;
+  // Never intercept external/cross-origin requests or serverless /api/ endpoints
+  // so real-time live rundown sync and AI Proxy requests remain live.
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
 
   const isNavigate = req.mode === 'navigate' || (req.headers.get('accept') || '').includes('text/html');
 
-  // Network-first with revalidation (cache: 'no-cache') & 5s timeout so HTML + all 13 ES modules
+  // Network-first with revalidation (cache: 'no-cache') & 5s timeout so HTML + all ES modules
   // stay in sync after deploys and stalled mobile networks fall back cleanly to cache.
   event.respondWith(
     fetchWithTimeout(req, NETWORK_TIMEOUT_MS)

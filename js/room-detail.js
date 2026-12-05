@@ -1,10 +1,4 @@
 import {
-  cleanupEventGroupAndAttendanceAfterRoomDelete,
-  ensureAttendanceSubscribed,
-  filterRoomsForCurrentUser,
-  initRoomEventGroupAndAssign
-} from './attendance.js';
-import {
   db,
   ref,
   remove
@@ -25,6 +19,7 @@ import {
   computeRoomStats,
   escapeHtml,
   evaluateSessionDualStatus,
+  filterRoomsForCurrentUser,
   formatDateReadable,
   formatHHMM,
   getEffectiveRoomSnapshot,
@@ -671,8 +666,9 @@ function updateDraftRundownVisibility() {
   }
 }
 
-function openRoomModal(roomId = null, presetEventGroupId = '') {
+async function openRoomModal(roomId = null, presetEventGroupId = '') {
   if (!requirePermission('roomsWrite', 'Akun Anda tidak memiliki izin untuk mengelola Rooms.')) return;
+  const { ensureAttendanceSubscribed, initRoomEventGroupAndAssign } = await import('./attendance.js');
   ensureAttendanceSubscribed();
   const isEdit = Boolean(roomId && state.rooms[roomId]);
   document.getElementById('modal-room-title').textContent = isEdit
@@ -847,6 +843,7 @@ function confirmDeleteRoom(roomId) {
       const roomSnapshot = latestRoom ? { ...latestRoom, id: roomId } : { ...room, id: roomId };
       try {
         await remove(ref(db, `rooms/${roomId}`));
+        const { cleanupEventGroupAndAttendanceAfterRoomDelete } = await import('./attendance.js');
         const cleanup = await cleanupEventGroupAndAttendanceAfterRoomDelete(roomId, roomSnapshot, 'rooms');
         logAccountActivity({
           action: 'room_delete',

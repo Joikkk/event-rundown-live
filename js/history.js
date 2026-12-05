@@ -1,8 +1,4 @@
 import {
-  cleanupEventGroupAndAttendanceAfterRoomDelete,
-  reactivateEventGroupOnRoomRestore
-} from './attendance.js';
-import {
   db,
   limitToLast,
   onValue,
@@ -38,17 +34,13 @@ import {
   renderDualStatusBadges,
   renderFixedTimeBadge,
   requirePermission,
-  showToast
+  showToast,
+  unsubscribeKey
 } from './utils.js';
 
 // Admin-Only Lazy Paginated History Subscription (/history) — NEVER subscribed for Guests or until History is opened
 function unsubscribeAdminHistory() {
-  if (typeof state.historyUnsub === 'function') {
-    try {
-      state.historyUnsub();
-    } catch (_) {}
-    state.historyUnsub = null;
-  }
+  unsubscribeKey('historyUnsub');
   state.historyRooms = {};
   state.hasSeparateHistoryAccess = false;
   state.historySubscribed = false;
@@ -58,12 +50,7 @@ function unsubscribeAdminHistory() {
 }
 
 function subscribeAdminHistory(limitCount = state.historyLimit || 50) {
-  if (typeof state.historyUnsub === 'function') {
-    try {
-      state.historyUnsub();
-    } catch (_) {}
-    state.historyUnsub = null;
-  }
+  unsubscribeKey('historyUnsub');
   if (!hasPermission('historyRead')) return;
   state.historyLimit = limitCount;
   state.historySubscribed = true;
@@ -388,6 +375,7 @@ async function restoreHistoryRoom(roomId) {
         [`rooms/${roomId}/completedAt`]: null
       });
     }
+    const { reactivateEventGroupOnRoomRestore } = await import('./attendance.js');
     await reactivateEventGroupOnRoomRestore(roomId, histRoom);
     logAccountActivity({
       action: 'history_restore',
@@ -419,6 +407,7 @@ function confirmPurgeHistoryRoom(roomId) {
         const targetPath = room._historySource === 'history' ? `history/${roomId}` : `rooms/${roomId}`;
         const roomSnapshot = { ...room, id: roomId };
         await remove(ref(db, targetPath));
+        const { cleanupEventGroupAndAttendanceAfterRoomDelete } = await import('./attendance.js');
         const cleanup = await cleanupEventGroupAndAttendanceAfterRoomDelete(roomId, roomSnapshot, 'history');
         logAccountActivity({
           action: 'history_delete',

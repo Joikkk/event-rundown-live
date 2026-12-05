@@ -25,27 +25,27 @@ import {
   state
 } from './state.js';
 import {
+  icon
+} from './ui-kit.js';
+import {
   clampText,
   closeModal,
   escapeHtml,
   formatDateReadable,
   formatDateTimeReadable,
   formatHHMM,
+  formatRupiah,
   getSortedItems,
   handleWriteError,
   openModal,
   requirePermission,
   serverNow,
   showToast,
-  todayISO
+  todayISO,
+  unsubscribeKey
 } from './utils.js';
 
 // ==================== 1. FORMATTERS & HELPERS ====================
-function formatRupiah(amount) {
-  const num = Number(amount || 0);
-  if (!Number.isFinite(num)) return 'Rp 0';
-  return `Rp ${Math.max(0, Math.round(num)).toLocaleString('id-ID')}`;
-}
 
 function sanitizeFeeAmount(raw) {
   const cleaned = String(raw ?? '').replace(/[^\d]/g, '');
@@ -236,27 +236,26 @@ function renderStatusBadge(st) {
   return `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider ${st.badgeClass}"${st.inlineStyle ? ` style="${st.inlineStyle}"` : ''}><span class="w-1.5 h-1.5 rounded-full ${st.dotClass}"></span>${escapeHtml(st.label)}</span>`;
 }
 
-// ==================== 2. MONITOR VISIBILITY FILTER FOR MEMBER ====================
-function isPicAssignedToRoom(room, picId) {
-  if (!room || !picId) return false;
-  if (room.assignedPicIds && room.assignedPicIds[picId] === true) return true;
-  if (room.eventGroupId && state.memberAttendance && state.memberAttendance[room.eventGroupId]) {
-    return true;
-  }
-  return false;
+// ==================== 2. SHARED BANNER & SUBSCRIPTIONS (ADMIN / KOOR) ====================
+function renderLateDeductionBanner(totalDeduction, totalMinutes, description) {
+  if (!totalDeduction || totalDeduction <= 0) return '';
+  return `
+    <div class="bg-amber-500/10 border border-amber-500/40 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="space-y-0.5">
+        <div class="text-xs font-bold text-amber-200">
+          Selisih Dana Potongan Keterlambatan: <span class="font-mono text-sm font-extrabold text-amber-300">${escapeHtml(formatRupiah(totalDeduction))}</span>
+          <span class="text-amber-200 font-normal">(${totalMinutes} menit total)</span>
+        </div>
+        <p class="text-[11px] text-slate-300">${description}</p>
+      </div>
+      <button type="button" data-action="absensi-add-to-kas" data-amount="${totalDeduction}"
+        class="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-elevated border border-amber-400/50 text-amber-200 text-xs font-extrabold whitespace-nowrap transition-colors shrink-0">
+        Tambahkan ke Uang Kas
+      </button>
+    </div>
+  `;
 }
 
-function filterRoomsForCurrentUser(rooms = []) {
-  if (!Array.isArray(rooms)) return [];
-  if (isMemberUser()) {
-    const picId = state.linkedPicId;
-    if (!picId) return [];
-    return rooms.filter((r) => isPicAssignedToRoom(r, picId));
-  }
-  return rooms;
-}
-
-// ==================== 3. SUBSCRIPTIONS (ADMIN / KOOR) ====================
 function ensureAttendanceSubscribed() {
   if (!state.isAdmin) return;
   const canRead = hasPermission('picAttendanceRead') || hasPermission('roomsWrite');
@@ -295,14 +294,8 @@ function ensureAttendanceSubscribed() {
 }
 
 function unsubscribeAttendanceData() {
-  if (typeof state.eventGroupsUnsub === 'function') {
-    state.eventGroupsUnsub();
-    state.eventGroupsUnsub = null;
-  }
-  if (typeof state.allPicAttendanceUnsub === 'function') {
-    state.allPicAttendanceUnsub();
-    state.allPicAttendanceUnsub = null;
-  }
+  unsubscribeKey('eventGroupsUnsub');
+  unsubscribeKey('allPicAttendanceUnsub');
   state.eventGroups = {};
   state.allPicAttendance = {};
   state.attendanceLoaded = false;
@@ -2122,23 +2115,11 @@ function renderAllEventsBudgetTabHtml(canWrite) {
       </div>
     </div>
 
-    ${grandLateDeduction > 0 ? `
-      <div class="bg-amber-500/10 border border-amber-500/40 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div class="space-y-0.5">
-          <div class="text-xs font-bold text-amber-200">
-            Selisih Dana Potongan Keterlambatan: <span class="font-mono text-sm font-extrabold text-amber-300">${escapeHtml(formatRupiah(grandLateDeduction))}</span>
-            <span class="text-amber-200 font-normal">(${grandLateMinutes} menit total)</span>
-          </div>
-          <p class="text-[11px] text-slate-300">
-            Nominal transfer event ke BPH tetap dihitung dari gross sebelum potongan keterlambatan; selisih ini merupakan sisa dari potongan fee PIC.
-          </p>
-        </div>
-        <button type="button" data-action="absensi-add-to-kas" data-amount="${grandLateDeduction}"
-          class="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-elevated border border-amber-400/50 text-amber-200 text-xs font-extrabold whitespace-nowrap transition-colors shrink-0">
-          Tambahkan ke Uang Kas
-        </button>
-      </div>
-    ` : ''}
+    ${renderLateDeductionBanner(
+      grandLateDeduction,
+      grandLateMinutes,
+      'Nominal transfer event ke BPH tetap dihitung dari gross sebelum potongan keterlambatan; selisih ini merupakan sisa dari potongan fee PIC.'
+    )}
 
     <!-- Search & Filter -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -2487,23 +2468,11 @@ function renderPicFeeTabHtml(canWrite) {
       </div>
     </div>
 
-    ${totalLateDeductionAll > 0 ? `
-      <div class="bg-amber-500/10 border border-amber-500/40 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div class="space-y-0.5">
-          <div class="text-xs font-bold text-amber-200">
-            Selisih Dana Potongan Keterlambatan: <span class="font-mono text-sm font-extrabold text-amber-300">${escapeHtml(formatRupiah(totalLateDeductionAll))}</span>
-            <span class="text-amber-200 font-normal">(${totalLateMinutesAll} menit total)</span>
-          </div>
-          <p class="text-[11px] text-slate-300">
-            Seluruh fee di tab ini sudah dipotong keterlambatan (-Rp 1.000/menit); selisihnya dapat dialokasikan ke kas.
-          </p>
-        </div>
-        <button type="button" data-action="absensi-add-to-kas" data-amount="${totalLateDeductionAll}"
-          class="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-elevated border border-amber-400/50 text-amber-200 text-xs font-extrabold whitespace-nowrap transition-colors shrink-0">
-          Tambahkan ke Uang Kas
-        </button>
-      </div>
-    ` : ''}
+    ${renderLateDeductionBanner(
+      totalLateDeductionAll,
+      totalLateMinutesAll,
+      'Seluruh fee di tab ini sudah dipotong keterlambatan (-Rp 1.000/menit); selisihnya dapat dialokasikan ke kas.'
+    )}
 
     <!-- Search & Filter -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -2951,12 +2920,9 @@ export {
   checkAndPerformAutoCheckIn,
   cleanupEventGroupAndAttendanceAfterRoomDelete,
   ensureAttendanceSubscribed,
-  filterRoomsForCurrentUser,
-  formatRupiah,
   getEarliestItemStartTime,
   handleAttendanceAction,
   initRoomEventGroupAndAssign,
-  isPicAssignedToRoom,
   loadAssignmentsForEventGroup,
   reactivateEventGroupOnRoomRestore,
   renderAbsensiView,

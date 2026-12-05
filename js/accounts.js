@@ -1,6 +1,4 @@
 import {
-  LEGACY_KNOWN_ACCOUNTS,
-  MASTER_UID,
   createUserWithEmailAndPassword,
   db,
   deleteApp,
@@ -25,14 +23,14 @@ import {
   PERMISSION_GROUPS,
   encodeEmailIndexKey,
   getAvailableGenOptions,
+  getBendaharaPresetPermissions,
   getCaBphDefaultPermissions,
-  getDefaultLegacyLabel,
   getDefaultPermissionsForNewAccount,
   getDefaultPermissionsForRole,
-  getLegacyFallbackPermissions,
   getMemberDefaultPermissions,
   getPermissionLabel,
   getPrimaryGenSortValue,
+  isMasterUid,
   isMasterUser,
   logAccountActivity,
   normalizeAccountRole,
@@ -49,9 +47,16 @@ import {
   formatDateTimeReadable,
   handleWriteError,
   openConfirm,
+  parseDelimitedMatrix,
   serverNow,
-  showToast
+  showToast,
+  unsubscribeKey
 } from './utils.js';
+import {
+  bindDropzone,
+  icon,
+  renderGenCheckboxGroup
+} from './ui-kit.js';
 import {
   navigateTo,
   scheduleRender
@@ -59,14 +64,8 @@ import {
 
 // ==================== MASTER-ONLY SUBSCRIPTIONS ====================
 function unsubscribeMasterAccounts() {
-  if (typeof state.managedAccountsUnsub === 'function') {
-    try { state.managedAccountsUnsub(); } catch (_) {}
-    state.managedAccountsUnsub = null;
-  }
-  if (typeof state.managedPermissionsUnsub === 'function') {
-    try { state.managedPermissionsUnsub(); } catch (_) {}
-    state.managedPermissionsUnsub = null;
-  }
+  unsubscribeKey('managedAccountsUnsub');
+  unsubscribeKey('managedPermissionsUnsub');
   state.managedAccounts = {};
   state.managedPermissions = {};
   state.managedAccountsLoaded = false;
@@ -106,10 +105,7 @@ function ensureMasterAccountsSubscribed() {
 }
 
 function unsubscribeMasterAccountLogs() {
-  if (typeof state.accountLogsUnsub === 'function') {
-    try { state.accountLogsUnsub(); } catch (_) {}
-    state.accountLogsUnsub = null;
-  }
+  unsubscribeKey('accountLogsUnsub');
   state.accountLogs = [];
   state.accountLogsLoading = false;
 }
@@ -160,18 +156,19 @@ function unmountAccountsView() {
 function getManagedAccountList() {
   const raw = state.managedAccounts || {};
   return Object.entries(raw)
-    .filter(([uid, acc]) => uid && uid !== MASTER_UID && acc && typeof acc === 'object')
+    .filter(([uid, acc]) => uid && !isMasterUid(uid) && acc && typeof acc === 'object')
     .map(([uid, acc]) => {
       const linkedPicId = String(acc.linkedPicId || '').trim();
       const picGens = linkedPicId && state.pics?.[linkedPicId]?.gens
         ? normalizeGensList(state.pics[linkedPicId].gens)
         : [];
       const gens = normalizeGensList([...normalizeGensList(acc.gens), ...picGens]);
+      const role = resolveAccountRole(acc, uid);
       return {
         uid,
         email: String(acc.email || '').trim(),
-        label: sanitizePublicLabel(acc.label, getDefaultLegacyLabel(uid)),
-        role: resolveAccountRole(acc, uid),
+        label: sanitizePublicLabel(acc.label, role === 'Master' ? 'Master' : role),
+        role,
         linkedPicId,
         gens,
         status: acc.status === 'deactive' ? 'deactive' : 'active',
@@ -187,11 +184,6 @@ function getManagedAccountList() {
       if (ra !== rb) return ra - rb;
       return (a.label || a.email || a.uid).localeCompare(b.label || b.email || b.uid);
     });
-}
-
-function getUnsyncedLegacyAccounts() {
-  const existing = state.managedAccounts || {};
-  return LEGACY_KNOWN_ACCOUNTS.filter((item) => item.uid !== MASTER_UID && !existing[item.uid]);
 }
 
 function renderRoleBadge(role) {
@@ -271,23 +263,6 @@ function renderAccountsView() {
   const cabphCount = allAccounts.filter((a) => a.role === 'Ca-BPH').length;
   const bphCount = allAccounts.filter((a) => a.role === 'BPH').length;
   const adminCount = allAccounts.filter((a) => a.role === 'Admin').length;
-  const unsyncedLegacy = state.managedAccountsLoaded ? getUnsyncedLegacyAccounts() : [];
-
-  const legacyBannerHtml = unsyncedLegacy.length > 0
-    ? `
-      <div class="rounded-2xl bg-amber-500/10 border border-amber-400/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div class="min-w-0">
-          <div class="text-xs font-extrabold uppercase tracking-wider text-amber-300">Deteksi Akun Eksisting Belum Terdaftar di Database</div>
-          <p class="text-xs sm:text-sm text-slate-300 mt-1">
-            Ditemukan <strong>${unsyncedLegacy.length} akun lama</strong> (${unsyncedLegacy.map((a) => escapeHtml(a.email)).join(', ')}) yang belum masuk daftar manajemen. Sinkronkan agar label &amp; izinnya bisa diatur dari sini.
-          </p>
-        </div>
-        <button type="button" data-action="sync-legacy-accounts" class="shrink-0 px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-extrabold transition-colors">
-          Sinkronkan Akun Lama
-        </button>
-      </div>
-    `
-    : '';
 
   const listHtml = !state.managedAccountsLoaded
     ? `
@@ -433,8 +408,6 @@ function renderAccountsView() {
         </div>
       </div>
 
-      ${legacyBannerHtml}
-
       <!-- Search, Role, Gen & Sort Filters -->
       <div class="space-y-2.5">
         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -524,7 +497,7 @@ function renderAccountDetailView() {
   const uid = state.selectedAccountUid;
   if (!viewEl || !isMasterUser() || state.view !== 'account-detail') return;
 
-  if (!uid || uid === MASTER_UID) {
+  if (!uid || isMasterUid(uid)) {
     showToast('Akun Master tidak dapat diubah melalui UI.', 'warning');
     navigateTo('accounts');
     return;
@@ -557,7 +530,7 @@ function renderAccountDetailView() {
 
   const isActive = acc.status !== 'deactive';
   const currentRole = resolveAccountRole(acc, uid);
-  const currentLabel = sanitizePublicLabel(acc.label, getDefaultLegacyLabel(uid));
+  const currentLabel = sanitizePublicLabel(acc.label, currentRole === 'Master' ? 'Master' : currentRole);
   const linkedPicId = String(acc.linkedPicId || '').trim();
   const linkedPicObj = linkedPicId ? state.pics?.[linkedPicId] : null;
   const currentGens = normalizeGensList([
@@ -698,20 +671,7 @@ function renderAccountDetailView() {
               <span class="text-[11px] text-slate-400">Otomatis tersinkron ke profil Data PIC yang tertaut.</span>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-              ${genChoices.map((g) => {
-                const checked = currentGens.includes(g);
-                return `
-                  <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
-                    checked
-                      ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
-                      : 'bg-canvas border-line text-slate-300 hover:border-line-strong'
-                  }">
-                    <input type="checkbox" data-account-gen-cb value="${escapeHtml(g)}" ${checked ? 'checked' : ''}
-                      class="w-3.5 h-3.5 rounded border-line-strong bg-surface accent-brand" />
-                    <span>${escapeHtml(g)}</span>
-                  </label>
-                `;
-              }).join('')}
+              ${renderGenCheckboxGroup(genChoices, currentGens, 'data-account-gen-cb')}
             </div>
             <div>
               <input id="input-account-gens-extra" type="text" maxlength="80"
@@ -959,12 +919,7 @@ function openAddAccountModal() {
               <span class="text-[11px] text-slate-400">Otomatis digabungkan ke Data PIC jika Email Student cocok</span>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-              ${getAvailableGenOptions({ pics: state.pics, accounts: state.managedAccounts }).map((g) => `
-                <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-surface border border-line hover:border-line-strong text-xs font-semibold text-slate-300 cursor-pointer">
-                  <input type="checkbox" data-add-account-gen-cb value="${escapeHtml(g)}" class="w-3.5 h-3.5 rounded border-line-strong bg-canvas accent-amber-400" />
-                  <span>${escapeHtml(g)}</span>
-                </label>
-              `).join('')}
+              ${renderGenCheckboxGroup(getAvailableGenOptions({ pics: state.pics, accounts: state.managedAccounts }), [], 'data-add-account-gen-cb', 'amber')}
             </div>
             <input id="add-account-gens-extra" type="text" maxlength="80"
               placeholder="Tambah Gen lain (opsional, pisah koma mis: Gen 11, Gen 16)"
@@ -980,14 +935,18 @@ function openAddAccountModal() {
           <div id="add-account-perms-section" class="d-none space-y-2.5">
             <div class="flex items-center justify-between gap-2 flex-wrap">
               <div id="add-account-perms-title" class="text-xs font-bold uppercase tracking-wider text-slate-300">Hak Akses Awal (Ca-BPH / BPH / Admin)</div>
-              <div class="flex items-center gap-1.5">
+              <div class="flex items-center flex-wrap gap-1.5">
                 <button type="button" data-action="add-account-preset" data-preset="cabph"
                   class="px-2.5 py-1 rounded-md bg-elevated hover:bg-slate-700 border border-line text-[11px] font-semibold text-slate-200">
                   Default Ca-BPH
                 </button>
+                <button type="button" data-action="add-account-preset" data-preset="bendahara"
+                  class="px-2.5 py-1 rounded-md bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/40 text-[11px] font-semibold text-indigo-200">
+                  Preset Bendahara
+                </button>
                 <button type="button" data-action="add-account-preset" data-preset="standard"
                   class="px-2.5 py-1 rounded-md bg-elevated hover:bg-slate-700 border border-line text-[11px] font-semibold text-slate-200">
-                  Penuh (BPH/Admin)
+                  Operasional (BPH/Admin)
                 </button>
                 <button type="button" data-action="add-account-preset" data-preset="readonly"
                   class="px-2.5 py-1 rounded-md bg-elevated hover:bg-slate-700 border border-line text-[11px] font-semibold text-slate-200">
@@ -995,6 +954,7 @@ function openAddAccountModal() {
                 </button>
               </div>
             </div>
+            <p class="text-[11px] text-slate-400">Prinsip Least Privilege: akses <strong>Profil PIC Sensitif</strong> (HP/Rekening) &amp; <strong>Pengaturan AI Proxy</strong> nonaktif secara default — aktifkan manual atau pakai Preset Bendahara.</p>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               ${permCheckboxesHtml}
             </div>
@@ -1031,8 +991,8 @@ function openAddAccountModal() {
         });
         if (permsTitle) {
           permsTitle.textContent = selectedRole === 'Ca-BPH'
-            ? 'Hak Akses Awal — Ca-BPH (Portal Pribadi + Kelola Rundown & Assign PIC + Lihat Jadwal & List PIC + API AI)'
-            : `Hak Akses Awal — ${selectedRole} (Akses Penuh Operasional, dapat dikustomisasi)`;
+            ? 'Hak Akses Awal — Ca-BPH (Portal Pribadi + Kelola Rundown & Assign PIC + Lihat Jadwal & List PIC)'
+            : `Hak Akses Awal — ${selectedRole} (Least Privilege Operasional, Profil Sensitif OFF by default)`;
         }
       }
     };
@@ -1047,16 +1007,20 @@ function openAddAccountModal() {
 }
 
 function applyAddAccountPreset(preset) {
-  const cabphDefaults = getCaBphDefaultPermissions();
+  const presetMap = preset === 'cabph'
+    ? getCaBphDefaultPermissions()
+    : (preset === 'bendahara'
+      ? getBendaharaPresetPermissions()
+      : (preset === 'standard' ? getDefaultPermissionsForRole('Admin') : null));
   const checkboxes = document.querySelectorAll('[data-add-perm-key]');
   checkboxes.forEach((cb) => {
     const key = cb.dataset.addPermKey;
-    if (preset === 'cabph') {
-      cb.checked = Boolean(cabphDefaults[key]);
+    if (presetMap) {
+      cb.checked = Boolean(presetMap[key]);
     } else if (preset === 'readonly') {
-      cb.checked = key.endsWith('Read') && key !== 'adminSecretsRead';
+      cb.checked = key.endsWith('Read') && key !== 'adminSecretsRead' && key !== 'picProfilesRead';
     } else {
-      cb.checked = true;
+      cb.checked = false;
     }
   });
 }
@@ -1153,6 +1117,7 @@ async function submitAddAccountForm(e) {
 
     const mergedGens = normalizeGensList([...inputGens, ...matchedPicGens]);
     const nowTs = serverNow();
+    const actorUid = state.user?.uid || 'master';
     const accountPayload = {
       email,
       label,
@@ -1160,8 +1125,8 @@ async function submitAddAccountForm(e) {
       status: 'active',
       createdAt: nowTs,
       updatedAt: nowTs,
-      createdBy: MASTER_UID,
-      updatedBy: MASTER_UID
+      createdBy: actorUid,
+      updatedBy: actorUid
     };
     if (mergedGens.length > 0) {
       accountPayload.gens = mergedGens;
@@ -1232,45 +1197,6 @@ async function submitAddAccountForm(e) {
 // ==================== 4B. MODAL: BULK CREATE AKUN (SHEETS TSV / CSV, SECONDARY APP) ====================
 let bulkPicEmailMapCache = new Map();
 let bulkPicNamesCache = {};
-
-function parseDelimitedMatrix(rawText, delimiter = '\t') {
-  const rows = [];
-  let curRow = [];
-  let curCell = '';
-  let inQuotes = false;
-  const str = String(rawText || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-
-  for (let i = 0; i < str.length; i += 1) {
-    const ch = str[i];
-    if (inQuotes) {
-      if (ch === '"' && str[i + 1] === '"') {
-        curCell += '"';
-        i += 1;
-      } else if (ch === '"') {
-        inQuotes = false;
-      } else {
-        curCell += ch;
-      }
-    } else if (ch === '"' && curCell === '') {
-      inQuotes = true;
-    } else if (ch === delimiter) {
-      curRow.push(curCell);
-      curCell = '';
-    } else if (ch === '\n') {
-      curRow.push(curCell);
-      rows.push(curRow);
-      curRow = [];
-      curCell = '';
-    } else {
-      curCell += ch;
-    }
-  }
-  if (curCell !== '' || curRow.length > 0) {
-    curRow.push(curCell);
-    rows.push(curRow);
-  }
-  return rows;
-}
 
 function parseBulkAccountsText(rawText) {
   const trimmed = String(rawText || '').trim();
@@ -1675,22 +1601,7 @@ function renderBulkAccountsModal() {
       showToast(`Gagal membaca file: ${err?.message || err}`, 'error');
     }
   };
-  if (dz && fileInput) {
-    dz.addEventListener('click', () => fileInput.click());
-    dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('bg-brand/10'); });
-    dz.addEventListener('dragleave', () => dz.classList.remove('bg-brand/10'));
-    dz.addEventListener('drop', (e) => {
-      e.preventDefault();
-      dz.classList.remove('bg-brand/10');
-      const f = e.dataTransfer?.files?.[0];
-      if (f) handleFile(f);
-    });
-    fileInput.addEventListener('change', (e) => {
-      const f = e.target.files?.[0];
-      e.target.value = '';
-      if (f) handleFile(f);
-    });
-  }
+  bindDropzone(dz, fileInput, handleFile);
 }
 
 async function runBulkCreateAccounts() {
@@ -1741,6 +1652,7 @@ async function runBulkCreateAccounts() {
         const matchedPicId = emailToPicId.get(row.email) || '';
         const matchedPicName = matchedPicId ? String(picsObj[matchedPicId]?.name || '') : '';
         const nowTs = serverNow();
+        const actorUid = state.user?.uid || 'master';
         const rowGens = row.gens?.length ? row.gens : normalizeGensList(state.bulkAccountDefaultGens || []);
         const mergedGens = normalizeGensList([
           ...rowGens,
@@ -1754,8 +1666,8 @@ async function runBulkCreateAccounts() {
           status: row.status,
           createdAt: nowTs,
           updatedAt: nowTs,
-          createdBy: MASTER_UID,
-          updatedBy: MASTER_UID
+          createdBy: actorUid,
+          updatedBy: actorUid
         };
         if (mergedGens.length > 0) {
           accountPayload.gens = mergedGens;
@@ -1872,8 +1784,9 @@ async function syncPicAccountsByStudentEmail() {
     let unmatchedMembers = 0;
     const activeLinkedPicIds = new Set();
 
+    const actorUid = state.user?.uid || 'master';
     Object.entries(accountsObj).forEach(([uid, acc]) => {
-      if (!uid || uid === MASTER_UID || !acc || typeof acc !== 'object') return;
+      if (!uid || isMasterUid(uid) || !acc || typeof acc !== 'object') return;
       const normEmail = normalizeEmail(acc.email);
       const emailIdxKey = encodeEmailIndexKey(normEmail);
       if (emailIdxKey) {
@@ -1898,7 +1811,7 @@ async function syncPicAccountsByStudentEmail() {
         ]);
         updates[`userAccounts/${uid}/linkedPicId`] = matchedPicId;
         updates[`userAccounts/${uid}/updatedAt`] = nowTs;
-        updates[`userAccounts/${uid}/updatedBy`] = MASTER_UID;
+        updates[`userAccounts/${uid}/updatedBy`] = actorUid;
         updates[`pics/${matchedPicId}/linkedUid`] = uid;
         updates[`pics/${matchedPicId}/accountRole`] = accRole === 'Master' ? 'Admin' : accRole;
         if (mergedGens.length > 0) {
@@ -1964,7 +1877,7 @@ function toggleBulkAccountDefaultGen(genTag) {
 // ==================== 5. ACCOUNT DETAIL MUTATIONS (MASTER ONLY) ====================
 async function toggleAccountPermissionSwitch(uid, permKey) {
   if (!isMasterUser()) return;
-  if (!uid || uid === MASTER_UID) return;
+  if (!uid || isMasterUid(uid)) return;
   if (!ALL_PERMISSION_KEYS.includes(permKey)) return;
 
   const acc = state.managedAccounts?.[uid];
@@ -1981,7 +1894,7 @@ async function toggleAccountPermissionSwitch(uid, permKey) {
     await update(ref(db), {
       [`userPermissions/${uid}`]: updatedPerms,
       [`userAccounts/${uid}/updatedAt`]: serverNow(),
-      [`userAccounts/${uid}/updatedBy`]: MASTER_UID
+      [`userAccounts/${uid}/updatedBy`]: state.user?.uid || 'master'
     });
 
     logAccountActivity({
@@ -1999,7 +1912,7 @@ async function toggleAccountPermissionSwitch(uid, permKey) {
 
 async function saveAccountLabel(uid) {
   if (!isMasterUser()) return;
-  if (!uid || uid === MASTER_UID) return;
+  if (!uid || isMasterUid(uid)) return;
   const acc = state.managedAccounts?.[uid];
   if (!acc) return;
 
@@ -2012,7 +1925,7 @@ async function saveAccountLabel(uid) {
   }
 
   const checkedGens = Array.from(document.querySelectorAll('[data-account-gen-cb]:checked'))
-    .map((el) => el.dataset.accountGenCb);
+    .map((el) => el.value);
   const extraGenInput = document.getElementById('input-account-gens-extra');
   const nextGens = normalizeGensList([...checkedGens, ...(extraGenInput?.value ? [extraGenInput.value] : [])]);
 
@@ -2025,7 +1938,7 @@ async function saveAccountLabel(uid) {
     [`userAccounts/${uid}/role`]: nextRole,
     [`userAccounts/${uid}/gens`]: nextGens.length > 0 ? nextGens : null,
     [`userAccounts/${uid}/updatedAt`]: serverNow(),
-    [`userAccounts/${uid}/updatedBy`]: MASTER_UID
+    [`userAccounts/${uid}/updatedBy`]: state.user?.uid || 'master'
   };
   if (linkedPicId && state.pics?.[linkedPicId]) {
     updates[`pics/${linkedPicId}/accountRole`] = nextRole;
@@ -2053,7 +1966,7 @@ async function saveAccountLabel(uid) {
 
 function confirmToggleAccountStatus(uid, nextStatus) {
   if (!isMasterUser()) return;
-  if (!uid || uid === MASTER_UID) return;
+  if (!uid || isMasterUid(uid)) return;
   const acc = state.managedAccounts?.[uid];
   if (!acc) return;
 
@@ -2071,7 +1984,7 @@ function confirmToggleAccountStatus(uid, nextStatus) {
         await update(ref(db), {
           [`userAccounts/${uid}/status`]: isDeactivating ? 'deactive' : 'active',
           [`userAccounts/${uid}/updatedAt`]: serverNow(),
-          [`userAccounts/${uid}/updatedBy`]: MASTER_UID
+          [`userAccounts/${uid}/updatedBy`]: state.user?.uid || 'master'
         });
 
         logAccountActivity({
@@ -2094,50 +2007,6 @@ function confirmToggleAccountStatus(uid, nextStatus) {
   });
 }
 
-async function syncLegacyAccountsToDb() {
-  if (!isMasterUser()) return;
-  const missing = getUnsyncedLegacyAccounts();
-  if (missing.length === 0) {
-    showToast('Semua akun lama sudah tersinkronisasi.', 'info');
-    return;
-  }
-
-  const nowTs = serverNow();
-  const updates = {};
-  missing.forEach((item) => {
-    updates[`userAccounts/${item.uid}`] = {
-      email: item.email,
-      label: item.defaultLabel,
-      role: 'Admin',
-      status: 'active',
-      createdAt: nowTs,
-      updatedAt: nowTs,
-      createdBy: MASTER_UID,
-      updatedBy: MASTER_UID
-    };
-    const emailIdxKey = encodeEmailIndexKey(item.email);
-    if (emailIdxKey) {
-      updates[`accountEmailIndex/${emailIdxKey}`] = item.uid;
-    }
-    if (!state.managedPermissions?.[item.uid]) {
-      updates[`userPermissions/${item.uid}`] = getLegacyFallbackPermissions(item.uid);
-    }
-  });
-
-  try {
-    await update(ref(db), updates);
-    logAccountActivity({
-      action: 'account_sync',
-      category: 'account',
-      detail: `Master menyinkronkan ${missing.length} akun eksisting ke database Account Management`,
-      target: 'legacy_sync'
-    });
-    showToast(`${missing.length} akun eksisting berhasil disinkronkan.`, 'success');
-  } catch (err) {
-    handleWriteError(err, 'Gagal menyinkronkan akun lama ke database.');
-  }
-}
-
 export {
   applyAddAccountPreset,
   closeAddAccountModal,
@@ -2153,7 +2022,6 @@ export {
   renderBulkAccountsModal,
   runBulkCreateAccounts,
   saveAccountLabel,
-  syncLegacyAccountsToDb,
   syncPicAccountsByStudentEmail,
   toggleAccountPermissionSwitch,
   toggleBulkAccountDefaultGen,
