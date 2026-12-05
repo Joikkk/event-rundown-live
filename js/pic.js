@@ -45,6 +45,7 @@ import {
 } from './ui-kit.js';
 import {
   clampText,
+  closeModal,
   escapeHtml,
   formatDateReadable,
   formatDateTimeReadable,
@@ -53,6 +54,7 @@ import {
   handleWriteError,
   minutesToHHMM,
   openConfirm,
+  openModal,
   pad2,
   requirePermission,
   sanitizePhotoDataUrlForWrite,
