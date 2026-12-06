@@ -1,16 +1,4 @@
 import {
-  EmailAuthProvider,
-  reauthenticateWithCredential,
-  updatePassword
-} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import {
-  checkAndPerformAutoCheckIn,
-  renderMemberAttendanceSection
-} from './attendance.js';
-import {
-  openPicCropModal
-} from './cropper.js';
-import {
   MASTER_UID,
   auth,
   db,
@@ -48,32 +36,38 @@ import {
   state
 } from './state.js';
 import {
+  icon,
+  renderDaySummaryPills,
+  renderGenCheckboxGroup,
+  renderProfileInfoColumns,
+  renderWeeklyScheduleEditorDays,
+  validateAndCleanWeeklySchedule
+} from './ui-kit.js';
+import {
   clampText,
   closeModal,
   escapeHtml,
   formatDateReadable,
   formatDateTimeReadable,
+  formatDurationId,
   getSafePhotoDataUrl,
   handleWriteError,
+  minutesToHHMM,
   openConfirm,
   openModal,
   pad2,
   requirePermission,
   sanitizePhotoDataUrlForWrite,
   showToast,
-  todayISO
+  timeToMinutes,
+  todayISO,
+  unsubscribeKey
 } from './utils.js';
 
 // Admin-Only PIC Subscriptions (/pics + /picSchedules ONLY — /picProfiles loaded lazily on Daftar/Detail PIC, never on #jadwal)
 function unsubscribeAdminPics() {
-  if (typeof state.picsUnsub === 'function') {
-    try { state.picsUnsub(); } catch (_) {}
-    state.picsUnsub = null;
-  }
-  if (typeof state.picSchedulesUnsub === 'function') {
-    try { state.picSchedulesUnsub(); } catch (_) {}
-    state.picSchedulesUnsub = null;
-  }
+  unsubscribeKey('picsUnsub');
+  unsubscribeKey('picSchedulesUnsub');
   state.pics = {};
   state.picSchedules = {};
   state.picProfilesCache = {};
@@ -107,7 +101,9 @@ function subscribeAdminPics() {
           );
           if (matchedEntry) {
             state.linkedPicId = matchedEntry[0];
-            subscribeMemberPicData(matchedEntry[0]);
+            import('./member-portal.js')
+              .then((m) => m.subscribeMemberPicData(matchedEntry[0]))
+              .catch(() => {});
           }
         }
         scheduleRender();
@@ -322,30 +318,6 @@ const ID_MONTHS = [
 ];
 
 const ID_WEEKDAYS = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
-
-function timeToMinutes(hhmm) {
-  if (!hhmm || typeof hhmm !== 'string') return null;
-  const m = hhmm.trim().match(/^(\d{1,2}):(\d{2})$/);
-  if (!m) return null;
-  const h = Number(m[1]);
-  const min = Number(m[2]);
-  if (h < 0 || h > 23 || min < 0 || min > 59) return null;
-  return h * 60 + min;
-}
-
-function minutesToHHMM(totalMin) {
-  const clamped = Math.max(0, Math.min(23 * 60 + 59, Math.round(totalMin)));
-  return `${pad2(Math.floor(clamped / 60))}:${pad2(clamped % 60)}`;
-}
-
-function formatDurationId(totalMin) {
-  const m = Math.max(0, Math.round(totalMin));
-  const h = Math.floor(m / 60);
-  const rem = m % 60;
-  if (h > 0 && rem > 0) return `${h} jam ${rem} mnt`;
-  if (h > 0) return `${h} jam`;
-  return `${rem} mnt`;
-}
 
 function getDayMetaFromISO(isoStr) {
   const safeIso = /^\d{4}-\d{2}-\d{2}$/.test(isoStr || '') ? isoStr : todayISO();
@@ -1164,11 +1136,11 @@ function ensurePicDataViewMounted() {
             <!-- Sort Dropdown -->
             <div class="relative">
               <select id="pic-data-sort" class="appearance-none pl-4 pr-9 py-2.5 rounded-xl bg-surface border border-line hover:border-line-strong focus:border-brand focus:outline-none text-xs sm:text-sm font-semibold text-slate-200 cursor-pointer">
+                <option value="gen-desc" ${state.picSort === 'gen-desc' ? 'selected' : ''}>Urutkan: Gen Terbaru</option>
+                <option value="gen-asc" ${state.picSort === 'gen-asc' ? 'selected' : ''}>Urutkan: Gen Terlama</option>
                 <option value="az" ${state.picSort === 'az' ? 'selected' : ''}>Urutkan: A – Z</option>
                 <option value="za" ${state.picSort === 'za' ? 'selected' : ''}>Urutkan: Z – A</option>
                 <option value="newest" ${state.picSort === 'newest' ? 'selected' : ''}>Urutkan: Terbaru</option>
-                <option value="gen-desc" ${state.picSort === 'gen-desc' ? 'selected' : ''}>Urutkan: Gen Terbaru</option>
-                <option value="gen-asc" ${state.picSort === 'gen-asc' ? 'selected' : ''}>Urutkan: Gen Terlama</option>
               </select>
               <svg class="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
             </div>
@@ -1581,26 +1553,27 @@ function renderPicDetailView() {
   const personalEmailDisplay = profile.personalEmail ? profile.personalEmail : '-';
   const studentEmailDisplay = profile.studentEmail ? profile.studentEmail : '-';
 
-  const daySummaryPills = PIC_DAYS.map((d) => {
-    const slots = normalizeDaySlots(schedule[d.key]);
-    return `
-      <div class="p-3 rounded-xl bg-canvas border border-line">
-        <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">${d.label}</div>
-        <div class="mt-1.5 space-y-1">
-          ${slots.length > 0
-            ? slots.map((s) => `<div class="text-xs font-mono text-orange-300 font-semibold">${escapeHtml(s.start)} – ${escapeHtml(s.end)}${s.label ? ` <span class="font-sans text-slate-400">(${escapeHtml(s.label)})</span>` : ''}</div>`).join('')
-            : `<div class="text-xs text-emerald-400/90 font-medium">Kosong / Available</div>`
-          }
-        </div>
-      </div>
-    `;
-  }).join('');
+  const daySummaryPills = renderDaySummaryPills(PIC_DAYS, schedule, normalizeDaySlots, 'admin');
+  const safePhoto = getSafePhotoDataUrl(profile.photoDataUrl);
+  const profileColsHtml = renderProfileInfoColumns({
+    pic,
+    profile,
+    majorMeta,
+    majorDisplay,
+    phoneDisplay,
+    personalEmailDisplay,
+    studentEmailDisplay,
+    bankLabel,
+    bankAccDisplay,
+    canViewSensitive: canViewSensitiveProfile,
+    theme: 'brand'
+  });
 
   container.innerHTML = `
     <!-- Back Bar -->
     <div>
       <button type="button" data-action="nav-pic-data" class="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-400 hover:text-white transition-colors">
-        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+        ${icon('back', 'w-4 h-4', { strokeWidth: '2.2' })}
         <span>Kembali ke Daftar PIC</span>
       </button>
     </div>
@@ -1608,12 +1581,7 @@ function renderPicDetailView() {
     <!-- Dashboard Title -->
     <div class="flex items-center gap-3.5">
       <div class="w-12 h-12 rounded-2xl bg-brand/12 border border-brand/30 text-brand flex items-center justify-center shrink-0">
-        <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-          <circle cx="9" cy="7" r="4"></circle>
-          <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-          <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-        </svg>
+        ${icon('users', 'w-6 h-6', { strokeWidth: '1.9' })}
       </div>
       <div>
         <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">PIC Dashboard</h1>
@@ -1628,92 +1596,30 @@ function renderPicDetailView() {
       <div class="flex flex-col sm:flex-row sm:items-center gap-5 sm:gap-7 min-w-0 flex-1">
         <!-- Avatar Circle -->
         <div class="w-20 h-20 rounded-full bg-brand/10 border-2 border-brand flex items-center justify-center text-brand-soft shrink-0 overflow-hidden shadow-[0_0_24px_rgba(2,195,249,0.16)]">
-          ${getSafePhotoDataUrl(profile.photoDataUrl)
-            ? `<img src="${escapeHtml(getSafePhotoDataUrl(profile.photoDataUrl))}" alt="Foto ${escapeHtml(pic.name)}" class="w-full h-full object-cover" loading="lazy" decoding="async" />`
-            : `<svg class="w-11 h-11" viewBox="0 0 24 24" fill="currentColor">
-                 <circle cx="12" cy="8" r="4.2"></circle>
-                 <path d="M4.5 20.5c0-3.9 3.4-6.5 7.5-6.5s7.5 2.6 7.5 6.5" opacity="0.9"></path>
-               </svg>`
+          ${safePhoto
+            ? `<img src="${escapeHtml(safePhoto)}" alt="Foto ${escapeHtml(pic.name)}" class="w-full h-full object-cover" loading="lazy" decoding="async" />`
+            : icon('avatar', 'w-11 h-11')
           }
         </div>
-
-        <!-- Info Columns -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5 sm:gap-6 sm:border-l sm:border-line sm:pl-7 flex-1 min-w-0">
-          <div class="space-y-3 min-w-0">
-            <div>
-              <div class="text-xs font-medium text-slate-400">Nama</div>
-              <div class="flex items-center gap-2 flex-wrap mt-0.5">
-                <div class="text-base sm:text-lg font-extrabold text-white break-words">${escapeHtml(pic.name)}</div>
-                ${pic.accountRole ? renderRoleBadgeHtml(pic.accountRole, { compact: true }) : ''}
-              </div>
-              ${normalizeGensList(pic.gens).length > 0 ? `<div class="mt-1.5 flex flex-wrap gap-1">${renderGenBadgesHtml(normalizeGensList(pic.gens))}</div>` : ''}
-            </div>
-            <div>
-              <div class="text-xs font-medium text-slate-400">Jurusan</div>
-              <div class="text-xs sm:text-sm font-semibold ${majorMeta ? 'text-brand-soft' : 'text-slate-500'} mt-0.5 break-words">${escapeHtml(majorDisplay)}</div>
-            </div>
-            ${canViewSensitiveProfile ? `
-              <div>
-                <div class="text-xs font-medium text-slate-400">Nomor HP / WhatsApp</div>
-                <div class="text-sm font-bold text-slate-100 font-mono mt-0.5">${escapeHtml(phoneDisplay)}</div>
-              </div>
-            ` : ''}
-          </div>
-
-          ${canViewSensitiveProfile ? `
-            <div class="space-y-3 sm:border-l sm:border-line sm:pl-6 min-w-0">
-              <div>
-                <div class="text-xs font-medium text-slate-400">Email Pribadi</div>
-                <div class="text-xs sm:text-sm font-semibold ${profile.personalEmail ? 'text-slate-100' : 'text-slate-500'} mt-0.5 break-all">${escapeHtml(personalEmailDisplay)}</div>
-              </div>
-              <div>
-                <div class="text-xs font-medium text-slate-400">Email Student</div>
-                <div class="text-xs sm:text-sm font-semibold ${profile.studentEmail ? 'text-slate-100' : 'text-slate-500'} mt-0.5 break-all">${escapeHtml(studentEmailDisplay)}</div>
-              </div>
-            </div>
-
-            <div class="space-y-3 xl:border-l xl:border-line xl:pl-6 min-w-0">
-              <div>
-                <div class="text-xs font-medium text-slate-400">${escapeHtml(bankLabel)}</div>
-                <div class="text-sm sm:text-base font-bold text-white font-mono mt-0.5">${escapeHtml(bankAccDisplay)}</div>
-              </div>
-              ${profile.notes ? `
-                <div>
-                  <div class="text-xs font-medium text-slate-400">Catatan</div>
-                  <div class="text-xs text-slate-300 mt-0.5 leading-relaxed">${escapeHtml(profile.notes)}</div>
-                </div>
-              ` : ''}
-            </div>
-          ` : ''}
-        </div>
+        ${profileColsHtml}
       </div>
 
       ${canWritePic ? `
         <!-- Actions -->
         <div class="flex flex-wrap items-center gap-2.5 shrink-0">
           <button type="button" data-action="open-edit-pic" data-pic-id="${escapeHtml(picId)}" class="px-5 py-2.5 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-sm font-extrabold transition-colors flex items-center gap-2 shadow-sm">
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
-              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
-            </svg>
+            ${icon('edit', 'w-4 h-4', { strokeWidth: '2.2' })}
             <span>Edit Data</span>
           </button>
           <button type="button" data-action="delete-pic" data-pic-id="${escapeHtml(picId)}" class="px-4 py-2.5 rounded-xl bg-elevated hover:bg-red-950/80 hover:border-red-700 hover:text-red-200 border border-line-strong text-sm font-semibold text-slate-300 transition-colors flex items-center gap-1.5">
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polyline points="3 6 5 6 21 6"></polyline>
-              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
-              <path d="M10 11v6M14 11v6"></path>
-            </svg>
+            ${icon('trash', 'w-4 h-4')}
             <span>Hapus</span>
           </button>
         </div>
       ` : (isSelfPic && canAccessSelfPortal() ? `
         <div class="flex flex-wrap items-center gap-2.5 shrink-0">
           <button type="button" data-action="member-open-profile" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-extrabold transition-colors flex items-center gap-2 shadow-sm">
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
-              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
-            </svg>
+            ${icon('edit', 'w-4 h-4', { strokeWidth: '2.2' })}
             <span>Edit Profil Saya</span>
           </button>
         </div>
@@ -1725,12 +1631,7 @@ function renderPicDetailView() {
       <div class="bg-surface border border-line rounded-2xl p-5 sm:p-6 space-y-5">
         <div class="flex items-center gap-3">
           <div class="w-10 h-10 rounded-xl bg-brand/12 border border-brand/30 text-brand flex items-center justify-center shrink-0">
-            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-              <line x1="16" y1="2" x2="16" y2="6"></line>
-              <line x1="8" y1="2" x2="8" y2="6"></line>
-              <line x1="3" y1="10" x2="21" y2="10"></line>
-            </svg>
+            ${icon('calendar', 'w-5 h-5')}
           </div>
           <div>
             <h2 class="text-lg font-extrabold text-white">Jadwal Default Mingguan PIC</h2>
@@ -1856,47 +1757,7 @@ function renderPicFormModal() {
     `<option value="${escapeHtml(m.code)}" ${draft.major === m.code ? 'selected' : ''}>${escapeHtml(m.name)} (${escapeHtml(m.code)})</option>`
   ).join('');
 
-  const daysEditorHtml = PIC_DAYS.map((d) => {
-    const slots = draft.schedule[d.key] || [];
-    return `
-      <div class="p-3.5 rounded-xl bg-canvas border border-line space-y-2.5">
-        <div class="flex items-center justify-between gap-2">
-          <div class="flex items-center gap-2">
-            <span class="text-xs font-extrabold uppercase tracking-wider text-white">${d.label}</span>
-            <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-elevated text-slate-400">${slots.length} slot</span>
-          </div>
-          <button type="button" data-action="pic-add-slot" data-day="${d.key}" class="px-2.5 py-1 rounded-lg bg-elevated hover:bg-brand hover:text-slate-950 border border-line-strong text-[11px] font-bold text-brand-soft transition-colors">
-            + Tambah Slot
-          </button>
-        </div>
-
-        ${slots.length === 0
-          ? `<div class="text-[11px] text-slate-500 italic">Kosong (tidak ada jadwal sibuk di hari ${d.label}).</div>`
-          : `<div class="space-y-2">
-              ${slots.map((slot, idx) => `
-                <div class="grid grid-cols-12 gap-2 items-center">
-                  <div class="col-span-5 sm:col-span-3">
-                    <input type="time" value="${escapeHtml(slot.start)}" data-pic-slot-day="${d.key}" data-pic-slot-idx="${idx}" data-pic-slot-field="start" class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-line-strong focus:border-brand focus:outline-none text-xs font-mono text-white" />
-                  </div>
-                  <div class="col-span-1 text-center text-xs text-slate-500 font-bold">&ndash;</div>
-                  <div class="col-span-5 sm:col-span-3">
-                    <input type="time" value="${escapeHtml(slot.end)}" data-pic-slot-day="${d.key}" data-pic-slot-idx="${idx}" data-pic-slot-field="end" class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-line-strong focus:border-brand focus:outline-none text-xs font-mono text-white" />
-                  </div>
-                  <div class="col-span-10 sm:col-span-4">
-                    <input type="text" value="${escapeHtml(slot.label || '')}" placeholder="Keterangan (opsional, misal: Kuliah)" data-pic-slot-day="${d.key}" data-pic-slot-idx="${idx}" data-pic-slot-field="label" class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-line focus:border-brand focus:outline-none text-xs text-white placeholder-slate-500" />
-                  </div>
-                  <div class="col-span-2 sm:col-span-1 flex justify-end">
-                    <button type="button" data-action="pic-remove-slot" data-day="${d.key}" data-idx="${idx}" class="p-1.5 rounded-lg bg-elevated hover:bg-red-900 hover:text-red-200 text-slate-400 border border-line transition-colors" title="Hapus Slot">
-                      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-                    </button>
-                  </div>
-                </div>
-              `).join('')}
-            </div>`
-        }
-      </div>
-    `;
-  }).join('');
+  const daysEditorHtml = renderWeeklyScheduleEditorDays(PIC_DAYS, draft.schedule);
 
   mount.innerHTML = `
     <div class="px-6 py-4 border-b border-line flex items-center justify-between shrink-0">
@@ -1995,20 +1856,7 @@ function renderPicFormModal() {
               <span class="text-[11px] text-slate-400">Otomatis tersinkron ke akun tertaut</span>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-              ${normalizeGensList([...getAvailableGenOptions({ pics: state.pics, accounts: state.managedAccounts }), ...(draft.gens || [])]).map((g) => {
-                const checked = (draft.gens || []).includes(g);
-                return `
-                  <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
-                    checked
-                      ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
-                      : 'bg-surface border-line text-slate-300 hover:border-line-strong'
-                  }">
-                    <input type="checkbox" data-pic-form-gen-cb value="${escapeHtml(g)}" ${checked ? 'checked' : ''}
-                      class="w-3.5 h-3.5 rounded border-line-strong bg-surface accent-brand" />
-                    <span>${escapeHtml(g)}</span>
-                  </label>
-                `;
-              }).join('')}
+              ${renderGenCheckboxGroup(normalizeGensList([...getAvailableGenOptions({ pics: state.pics, accounts: state.managedAccounts }), ...(draft.gens || [])]), draft.gens || [], 'data-pic-form-gen-cb')}
             </div>
             <input id="pic-form-gens-extra" type="text" maxlength="80" value="${escapeHtml(draft.gensExtra || '')}"
               placeholder="Tambah Gen lain (opsional, pisah koma mis: Gen 11, Gen 16)"
@@ -2084,7 +1932,7 @@ function renderPicFormModal() {
     });
   }
 
-  // Bind photo file upload listener cleanly -> opens interactive 1:1 circular crop editor
+  // Bind photo file upload listener cleanly -> lazy-loads 1:1 circular crop editor
   const photoInput = document.getElementById('pic-form-photo-input');
   if (photoInput) {
     photoInput.addEventListener('change', async (e) => {
@@ -2092,6 +1940,7 @@ function renderPicFormModal() {
       e.target.value = '';
       if (!file || !state.picEditDraft) return;
       syncPicDraftFromDom();
+      const { openPicCropModal } = await import('./cropper.js');
       await openPicCropModal(file);
     });
   }
@@ -2218,30 +2067,15 @@ async function savePicForm() {
     return;
   }
 
-  // Validate & clean weekly slots
-  const cleanSchedule = {};
-  for (const d of PIC_DAYS) {
-    const rawList = draft.schedule[d.key] || [];
-    const dayClean = [];
-    for (const slot of rawList) {
-      const sm = timeToMinutes(slot.start);
-      const em = timeToMinutes(slot.end);
-      if (sm === null || em === null || em <= sm) {
-        if (errBox) {
-          errBox.textContent = `Slot jadwal hari ${d.label} tidak valid (${slot.start || '--:--'} – ${slot.end || '--:--'}). Pastikan Jam Selesai lebih besar dari Jam Mulai.`;
-          errBox.classList.remove('d-none');
-        }
-        return;
-      }
-      dayClean.push({
-        start: minutesToHHMM(sm),
-        end: minutesToHHMM(em),
-        label: clampText(slot.label, 120)
-      });
+  const validatedSched = validateAndCleanWeeklySchedule(PIC_DAYS, draft.schedule);
+  if (!validatedSched.ok) {
+    if (errBox) {
+      errBox.textContent = validatedSched.error;
+      errBox.classList.remove('d-none');
     }
-    dayClean.sort((a, b) => timeToMinutes(a.start) - timeToMinutes(b.start));
-    cleanSchedule[d.key] = dayClean;
+    return;
   }
+  const cleanSchedule = validatedSched.schedule;
 
   const finalGens = normalizeGensList([...(draft.gens || []), draft.gensExtra || '']);
   const isEdit = Boolean(draft.id);
@@ -2404,749 +2238,6 @@ function confirmDeletePic(picId) {
   });
 }
 
-// ==================== 7E. PORTAL KHUSUS MEMBER (PIC): PROFIL, JADWAL & ABSENSI SAYA ====================
-function unsubscribeMemberPicData() {
-  if (Array.isArray(state.memberPicUnsubs)) {
-    state.memberPicUnsubs.forEach((fn) => {
-      if (typeof fn === 'function') {
-        try { fn(); } catch (_) {}
-      }
-    });
-  }
-  state.memberPicUnsubs = [];
-  state.memberPic = null;
-  state.memberProfile = null;
-  state.memberSchedule = null;
-  state.memberAttendance = {};
-  state.memberPicLoading = false;
-  state.memberProfileEditMode = false;
-  state.memberProfileDraft = null;
-}
-
-function subscribeMemberPicData(picId) {
-  unsubscribeMemberPicData();
-  if (!canAccessSelfPortal() || !picId) return;
-
-  state.memberPicLoading = true;
-  const unsubs = [];
-
-  unsubs.push(onValue(
-    ref(db, `pics/${picId}`),
-    (snap) => {
-      state.memberPic = snap.val() || null;
-      state.memberPicLoading = false;
-      scheduleRender();
-    },
-    () => {
-      state.memberPic = null;
-      state.memberPicLoading = false;
-      scheduleRender();
-    }
-  ));
-
-  unsubs.push(onValue(
-    ref(db, `picProfiles/${picId}`),
-    (snap) => {
-      state.memberProfile = snap.val() || {};
-      scheduleRender();
-    },
-    () => {
-      state.memberProfile = {};
-      scheduleRender();
-    }
-  ));
-
-  unsubs.push(onValue(
-    ref(db, `picSchedules/${picId}`),
-    (snap) => {
-      state.memberSchedule = snap.val() || {};
-      scheduleRender();
-    },
-    () => {
-      state.memberSchedule = {};
-      scheduleRender();
-    }
-  ));
-
-  unsubs.push(onValue(
-    ref(db, `picAttendance/${picId}`),
-    (snap) => {
-      state.memberAttendance = snap.val() || {};
-      checkAndPerformAutoCheckIn();
-      scheduleRender();
-    },
-    () => {
-      state.memberAttendance = {};
-      scheduleRender();
-    }
-  ));
-
-  state.memberPicUnsubs = unsubs;
-}
-
-function formatRupiah(amount) {
-  const num = Number(amount || 0);
-  if (Number.isNaN(num)) return 'Rp 0';
-  return `Rp ${new Intl.NumberFormat('id-ID').format(Math.round(num))}`;
-}
-
-function compressMemberPhotoSquare(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('Format gambar tidak didukung.'));
-      img.onload = () => {
-        const size = 280;
-        const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext('2d');
-        const minSide = Math.min(img.width, img.height);
-        const sx = Math.floor((img.width - minSide) / 2);
-        const sy = Math.floor((img.height - minSide) / 2);
-        ctx.fillStyle = '#0F141B';
-        ctx.fillRect(0, 0, size, size);
-        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
-
-        let quality = 0.82;
-        let dataUrl = canvas.toDataURL('image/jpeg', quality);
-        while (dataUrl.length > 56000 && quality > 0.35) {
-          quality -= 0.1;
-          dataUrl = canvas.toDataURL('image/jpeg', quality);
-        }
-        if (dataUrl.length > 59000) {
-          reject(new Error('Ukuran foto terlalu besar. Coba gambar dengan resolusi lebih kecil.'));
-          return;
-        }
-        resolve(dataUrl);
-      };
-      img.src = reader.result;
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
-function startMemberProfileEdit() {
-  const pic = state.memberPic || (state.linkedPicId ? state.pics?.[state.linkedPicId] : null);
-  if (!canAccessSelfPortal() || !state.linkedPicId || !pic) return;
-  const prof = state.memberProfile || {};
-  const rawSched = state.memberSchedule || {};
-  const schedDraft = {};
-  PIC_DAYS.forEach((d) => {
-    schedDraft[d.key] = normalizeDaySlots(rawSched[d.key]).map((s) => ({ ...s }));
-  });
-
-  state.memberProfileDraft = {
-    major: resolvePicMajorCode(prof.major || pic.major || ''),
-    phone: normalizePicPhoneForStorage(prof.phone || ''),
-    personalEmail: String(prof.personalEmail || ''),
-    studentEmail: String(prof.studentEmail || state.user?.email || ''),
-    bankName: String(prof.bankName || 'BCA'),
-    bankAccount: String(prof.bankAccount || ''),
-    notes: String(prof.notes || ''),
-    photoDataUrl: String(prof.photoDataUrl || ''),
-    schedule: schedDraft
-  };
-  state.memberProfileEditMode = true;
-  renderMemberPortalView();
-}
-
-function cancelMemberProfileEdit() {
-  state.memberProfileEditMode = false;
-  state.memberProfileDraft = null;
-  renderMemberPortalView();
-}
-
-function syncMemberDraftFromDom() {
-  const draft = state.memberProfileDraft;
-  if (!draft) return;
-  const majorEl = document.getElementById('member-form-major');
-  const phoneEl = document.getElementById('member-form-phone');
-  const personalEmailEl = document.getElementById('member-form-email-personal');
-  const bankEl = document.getElementById('member-form-bank');
-  const accEl = document.getElementById('member-form-account');
-  const notesEl = document.getElementById('member-form-notes');
-
-  if (majorEl) draft.major = resolvePicMajorCode(majorEl.value);
-  if (phoneEl) draft.phone = sanitizePicPhoneDigits(phoneEl.value);
-  if (personalEmailEl) draft.personalEmail = personalEmailEl.value;
-  if (bankEl) draft.bankName = bankEl.value;
-  if (accEl) draft.bankAccount = accEl.value;
-  if (notesEl) draft.notes = notesEl.value;
-
-  document.querySelectorAll('[data-member-slot-day]').forEach((input) => {
-    const dayKey = input.dataset.memberSlotDay;
-    const idx = Number(input.dataset.memberSlotIdx);
-    const field = input.dataset.memberSlotField;
-    if (draft.schedule[dayKey] && draft.schedule[dayKey][idx] && field) {
-      draft.schedule[dayKey][idx][field] = input.value;
-    }
-  });
-}
-
-function addMemberScheduleSlot(dayKey) {
-  if (!state.memberProfileDraft || !state.memberProfileDraft.schedule[dayKey]) return;
-  syncMemberDraftFromDom();
-  const existing = state.memberProfileDraft.schedule[dayKey];
-  let nextStart = '08:00';
-  let nextEnd = '11:00';
-  if (existing.length > 0) {
-    const lastEndMin = timeToMinutes(existing[existing.length - 1].end);
-    if (lastEndMin !== null && lastEndMin <= 20 * 60) {
-      nextStart = minutesToHHMM(Math.min(21 * 60, lastEndMin + 60));
-      nextEnd = minutesToHHMM(Math.min(23 * 60, lastEndMin + 180));
-    } else {
-      nextStart = '14:00';
-      nextEnd = '16:00';
-    }
-  }
-  existing.push({ start: nextStart, end: nextEnd, label: '' });
-  renderMemberPortalView();
-}
-
-function removeMemberScheduleSlot(dayKey, idx) {
-  if (!state.memberProfileDraft || !state.memberProfileDraft.schedule[dayKey]) return;
-  syncMemberDraftFromDom();
-  if (!Number.isNaN(idx)) {
-    state.memberProfileDraft.schedule[dayKey].splice(idx, 1);
-    renderMemberPortalView();
-  }
-}
-
-function removeMemberProfilePhoto() {
-  if (!state.memberProfileDraft) return;
-  syncMemberDraftFromDom();
-  state.memberProfileDraft.photoDataUrl = '';
-  renderMemberPortalView();
-}
-
-async function saveMemberSelfProfile() {
-  if (!canAccessSelfPortal() || !state.linkedPicId || !state.memberProfileDraft) return;
-  syncMemberDraftFromDom();
-
-  const picId = state.linkedPicId;
-  const draft = state.memberProfileDraft;
-  const errBox = document.getElementById('member-form-error');
-  const saveBtn = document.getElementById('btn-save-member-profile');
-  if (errBox) errBox.classList.add('d-none');
-
-  const showErr = (msg) => {
-    if (errBox) {
-      errBox.textContent = msg;
-      errBox.classList.remove('d-none');
-    }
-  };
-
-  const personalEmail = clampText(draft.personalEmail, 120);
-  const basicEmailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  if (personalEmail && !basicEmailRe.test(personalEmail)) {
-    showErr('Format Email Pribadi tidak valid. Kosongkan jika tidak ingin diisi.');
-    return;
-  }
-
-  const normalizedPhone = normalizePicPhoneForStorage(draft.phone).replace(/\D+/g, '').slice(0, 20);
-  const majorCode = resolvePicMajorCode(draft.major);
-  const safePhotoForWrite = sanitizePhotoDataUrlForWrite(draft.photoDataUrl);
-  if (safePhotoForWrite === null) {
-    showErr('Format atau ukuran foto profil tidak valid (maks. 60 KB JPEG).');
-    return;
-  }
-
-  const cleanSchedule = {};
-  for (const d of PIC_DAYS) {
-    const rawList = draft.schedule[d.key] || [];
-    const dayClean = [];
-    for (const slot of rawList) {
-      const sm = timeToMinutes(slot.start);
-      const em = timeToMinutes(slot.end);
-      if (sm === null || em === null || em <= sm) {
-        showErr(`Slot jadwal hari ${d.label} tidak valid (${slot.start || '--:--'} – ${slot.end || '--:--'}). Pastikan Jam Selesai lebih besar dari Jam Mulai.`);
-        return;
-      }
-      dayClean.push({
-        start: minutesToHHMM(sm),
-        end: minutesToHHMM(em),
-        label: clampText(slot.label, 120)
-      });
-    }
-    dayClean.sort((a, b) => timeToMinutes(a.start) - timeToMinutes(b.start));
-    cleanSchedule[d.key] = dayClean;
-  }
-
-  // Keep studentEmail locked to existing linked value so Member never breaks their own account link
-  const lockedStudentEmail = clampText(state.memberProfile?.studentEmail || state.user?.email || '', 120);
-  const nowTs = Date.now();
-  const profilePayload = {
-    major: majorCode,
-    phone: normalizedPhone,
-    personalEmail,
-    studentEmail: lockedStudentEmail,
-    bankName: clampText(draft.bankName, 60) || 'BCA',
-    bankAccount: clampText(draft.bankAccount, 60),
-    notes: clampText(draft.notes, 500),
-    photoDataUrl: safePhotoForWrite,
-    updatedAt: nowTs
-  };
-
-  if (saveBtn) {
-    saveBtn.disabled = true;
-    saveBtn.textContent = 'Menyimpan...';
-  }
-
-  const existingOverrides = serializeDateOverridesMap(
-    state.memberSchedule?.dateOverrides || state.picSchedules?.[picId]?.dateOverrides
-  );
-  if (Object.keys(existingOverrides).length > 0) {
-    cleanSchedule.dateOverrides = existingOverrides;
-  }
-
-  try {
-    // Self-portal writes ONLY to own /picProfiles/{linkedPicId} and /picSchedules/{linkedPicId}
-    await update(ref(db), {
-      [`picProfiles/${picId}`]: profilePayload,
-      [`picSchedules/${picId}`]: cleanSchedule
-    });
-    state.picProfilesCache[picId] = { ...profilePayload };
-    state.memberSchedule = { ...cleanSchedule };
-    if (state.picSchedules && typeof state.picSchedules === 'object') {
-      state.picSchedules[picId] = { ...cleanSchedule };
-    }
-    logAccountActivity({
-      action: 'member_profile_edit',
-      category: 'pic',
-      detail: `${getActorLabel()} memperbarui profil & jadwal pribadinya (${state.memberPic?.name || state.pics?.[picId]?.name || picId})`,
-      target: picId
-    });
-    state.memberProfileEditMode = false;
-    state.memberProfileDraft = null;
-    showToast('Profil & jadwal Anda berhasil diperbarui.', 'success');
-    renderMemberPortalView();
-  } catch (err) {
-    handleWriteError(err, 'Gagal menyimpan profil Anda. Pastikan akun tertaut dan Rules database sudah diperbarui.');
-  } finally {
-    if (saveBtn) {
-      saveBtn.disabled = false;
-      saveBtn.textContent = 'Simpan Perubahan';
-    }
-  }
-}
-
-function renderMemberPortalView() {
-  const container = document.getElementById('view-member-portal');
-  if (!container) return;
-
-  if (!canAccessSelfPortal() || (state.view !== 'my-profile' && state.view !== 'my-attendance')) {
-    unmountProtectedView('view-member-portal');
-    return;
-  }
-
-  container.classList.remove('d-none');
-  container.dataset.mounted = '1';
-
-  const isAttendanceTab = state.view === 'my-attendance';
-  const picId = state.linkedPicId;
-  const isBph = isBphUser();
-  const isCaBph = isCaBphUser();
-  const canOpenRecap = hasPermission('picAttendanceRead');
-
-  const roleBadgeCls = isBph ? 'role-badge-bph' : (isCaBph ? 'role-badge-cabph' : 'role-badge-member');
-  const roleDotCls = isBph ? 'role-dot-bph' : (isCaBph ? 'role-dot-cabph' : 'role-dot-member');
-  const roleBadgeText = isBph ? 'BPH' : (isCaBph ? 'Ca-BPH' : 'Member');
-
-  const subTabsHtml = `
-    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-      <div>
-        <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full ${roleBadgeCls} text-[11px] font-bold uppercase tracking-wider mb-1.5">
-          <span class="w-1.5 h-1.5 rounded-full ${roleDotCls}"></span>
-          ${roleBadgeText}
-        </div>
-        <div class="flex items-center gap-2.5 flex-wrap">
-          <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-            ${isAttendanceTab ? 'Absensi &amp; Fee Saya' : 'Profil &amp; Jadwal Saya'}
-          </h1>
-          ${isAttendanceTab ? '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-orange-500/15 border border-orange-500/35 text-[10px] font-bold uppercase tracking-wider text-orange-300">Dalam Pengembangan</span>' : ''}
-        </div>
-      </div>
-      ${isAttendanceTab && canOpenRecap ? `
-        <button type="button" data-action="workspace-open-absensi"
-          class="self-start sm:self-auto px-4 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs sm:text-sm font-bold transition-colors flex items-center gap-2">
-          <span>Buka Recap Absen (Approval &amp; Paid)</span>
-        </button>
-      ` : ''}
-    </div>
-  `;
-
-  if (!picId) {
-    container.innerHTML = `
-      ${subTabsHtml}
-      <div class="bg-surface border border-amber-500/40 rounded-2xl p-8 sm:p-10 text-center space-y-3">
-        <div class="w-12 h-12 mx-auto rounded-2xl bg-amber-500/15 border border-amber-400/40 text-amber-300 flex items-center justify-center">
-          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="10"></circle>
-            <line x1="12" y1="8" x2="12" y2="12"></line>
-            <line x1="12" y1="16" x2="12.01" y2="16"></line>
-          </svg>
-        </div>
-        <h2 class="text-lg font-bold text-white">Akun Belum Tertaut ke Data PIC</h2>
-        <p class="text-sm text-slate-400 max-w-lg mx-auto leading-relaxed">
-          Email akun Anda (<span class="font-mono text-slate-200">${escapeHtml(state.user?.email || '-')}</span>) belum terhubung dengan profil PIC di database. Hubungi Admin / Master untuk memastikan Email Student Anda sudah diisi di Data PIC lalu klik <strong>Sync / Migrasi Data PIC</strong>.
-        </p>
-        ${!isAttendanceTab ? `
-          <div class="pt-2">
-            <button type="button" data-action="member-open-change-password" class="px-4 py-2.5 rounded-xl bg-elevated hover:bg-slate-700 border border-line-strong text-xs sm:text-sm font-bold text-slate-100 transition-colors inline-flex items-center gap-2">
-              <svg class="w-4 h-4 text-brand-soft" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-              </svg>
-              <span>Ubah Password</span>
-            </button>
-          </div>
-        ` : ''}
-      </div>
-    `;
-    return;
-  }
-
-  const pic = state.memberPic || (picId ? state.pics?.[picId] : null);
-
-  if (state.memberPicLoading && !pic) {
-    container.innerHTML = `
-      ${subTabsHtml}
-      <div class="bg-surface border border-line rounded-2xl p-10 text-center text-sm text-slate-400">
-        Memuat data pribadi Anda...
-      </div>
-    `;
-    return;
-  }
-
-  if (!pic) {
-    container.innerHTML = `
-      ${subTabsHtml}
-      <div class="bg-surface border border-red-700/60 rounded-2xl p-8 text-center space-y-2">
-        <h2 class="text-base font-bold text-white">Data PIC Tidak Dapat Diakses</h2>
-        <p class="text-xs sm:text-sm text-slate-400 max-w-md mx-auto">
-          Data PIC tertaut (<span class="font-mono">${escapeHtml(picId)}</span>) tidak ditemukan atau tautan perlu disinkronkan ulang oleh Master Admin.
-        </p>
-      </div>
-    `;
-    return;
-  }
-
-  // ---- TAB 2: ABSENSI & FEE SAYA (5-STATUS READ-ONLY VIEW) ----
-  if (isAttendanceTab) {
-    renderMemberAttendanceSection(container, pic, subTabsHtml);
-    return;
-  }
-
-  // ---- TAB 1: PROFIL & JADWAL SAYA (VIEW OR INLINE EDIT) ----
-  const profile = state.memberProfile || {};
-  const schedule = state.memberSchedule || {};
-
-  if (state.memberProfileEditMode && state.memberProfileDraft) {
-    const draft = state.memberProfileDraft;
-    const majorOptionsHtml = PIC_MAJORS.map((m) =>
-      `<option value="${escapeHtml(m.code)}" ${draft.major === m.code ? 'selected' : ''}>${escapeHtml(m.name)} (${escapeHtml(m.code)})</option>`
-    ).join('');
-
-    const daysEditorHtml = PIC_DAYS.map((d) => {
-      const slots = draft.schedule[d.key] || [];
-      return `
-        <div class="p-3.5 rounded-xl bg-canvas border border-line space-y-2.5">
-          <div class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
-              <span class="text-xs font-extrabold uppercase tracking-wider text-white">${d.label}</span>
-              <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-elevated text-slate-400">${slots.length} slot</span>
-            </div>
-            <button type="button" data-action="member-add-slot" data-day="${d.key}" class="px-2.5 py-1 rounded-lg bg-elevated hover:bg-emerald-500 hover:text-slate-950 border border-line-strong text-[11px] font-bold text-emerald-300 transition-colors">
-              + Tambah Slot
-            </button>
-          </div>
-          ${slots.length === 0
-            ? `<div class="text-[11px] text-slate-500 italic">Kosong (tidak ada jadwal sibuk di hari ${d.label}).</div>`
-            : `<div class="space-y-2">
-                ${slots.map((slot, idx) => `
-                  <div class="grid grid-cols-12 gap-2 items-center">
-                    <div class="col-span-5 sm:col-span-3">
-                      <input type="time" value="${escapeHtml(slot.start)}" data-member-slot-day="${d.key}" data-member-slot-idx="${idx}" data-member-slot-field="start" class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-line-strong focus:border-emerald-400 focus:outline-none text-xs font-mono text-white" />
-                    </div>
-                    <div class="col-span-1 text-center text-xs text-slate-500 font-bold">&ndash;</div>
-                    <div class="col-span-5 sm:col-span-3">
-                      <input type="time" value="${escapeHtml(slot.end)}" data-member-slot-day="${d.key}" data-member-slot-idx="${idx}" data-member-slot-field="end" class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-line-strong focus:border-emerald-400 focus:outline-none text-xs font-mono text-white" />
-                    </div>
-                    <div class="col-span-10 sm:col-span-4">
-                      <input type="text" value="${escapeHtml(slot.label || '')}" placeholder="Keterangan (misal: Kuliah)" data-member-slot-day="${d.key}" data-member-slot-idx="${idx}" data-member-slot-field="label" class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-line focus:border-emerald-400 focus:outline-none text-xs text-white placeholder-slate-500" />
-                    </div>
-                    <div class="col-span-2 sm:col-span-1 flex justify-end">
-                      <button type="button" data-action="member-remove-slot" data-day="${d.key}" data-idx="${idx}" class="p-1.5 rounded-lg bg-elevated hover:bg-red-900 hover:text-red-200 text-slate-400 border border-line transition-colors" title="Hapus Slot">
-                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-                      </button>
-                    </div>
-                  </div>
-                `).join('')}
-              </div>`
-          }
-        </div>
-      `;
-    }).join('');
-
-    container.innerHTML = `
-      ${subTabsHtml}
-
-      <div class="bg-surface border border-emerald-500/40 rounded-2xl overflow-hidden">
-        <div class="px-5 sm:px-6 py-4 border-b border-line flex items-center justify-between gap-3">
-          <div>
-            <h2 class="text-base font-extrabold text-white">Edit Profil &amp; Jadwal Saya</h2>
-            <p class="text-xs text-slate-400 mt-0.5">Perubahan hanya berlaku pada data pribadi Anda sendiri dan tersinkronisasi real-time.</p>
-          </div>
-          <button type="button" data-action="member-cancel-edit" class="px-3 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line text-xs font-semibold text-slate-300">
-            Batal
-          </button>
-        </div>
-
-        <div class="p-5 sm:p-6 space-y-6">
-          <div id="member-form-error" class="d-none p-3 rounded-lg bg-red-950/80 border border-red-700 text-xs font-medium text-red-200"></div>
-
-          <!-- Profile Photo -->
-          <div class="flex items-center gap-4 p-3.5 rounded-xl bg-canvas border border-line">
-            <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-emerald-500/15 border-2 border-emerald-500/60 flex items-center justify-center text-emerald-300 overflow-hidden shrink-0">
-              ${getSafePhotoDataUrl(draft.photoDataUrl)
-                ? `<img src="${escapeHtml(getSafePhotoDataUrl(draft.photoDataUrl))}" alt="Preview Foto" class="w-full h-full object-cover" />`
-                : `<svg class="w-9 h-9" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4.2"></circle><path d="M4.5 20.5c0-3.9 3.4-6.5 7.5-6.5s7.5 2.6 7.5 6.5" opacity="0.9"></path></svg>`
-              }
-            </div>
-            <div class="space-y-1.5">
-              <div class="text-sm font-bold text-white">Foto Profil</div>
-              <div class="flex flex-wrap items-center gap-2">
-                <label class="px-3 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-xs font-semibold text-emerald-300 cursor-pointer transition-colors">
-                  <span>${draft.photoDataUrl ? 'Ganti Foto' : 'Upload Foto'}</span>
-                  <input id="member-photo-input" type="file" accept="image/*" class="hidden" />
-                </label>
-                ${draft.photoDataUrl ? `
-                  <button type="button" data-action="member-remove-photo" class="px-3 py-1.5 rounded-lg bg-elevated hover:bg-red-950/80 hover:border-red-700 hover:text-red-200 border border-line text-xs font-semibold text-slate-400 transition-colors">
-                    Hapus Foto
-                  </button>
-                ` : ''}
-              </div>
-              <p class="text-[11px] text-slate-500">Foto otomatis dipotong 1:1 dan dikompresi aman (&lt; 60 KB).</p>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Nama Lengkap (Dikelola Admin)</label>
-              <input type="text" readonly value="${escapeHtml(pic.name)}" class="w-full px-3.5 py-2.5 rounded-lg bg-elevated/60 border border-line text-sm text-slate-400 cursor-not-allowed" />
-            </div>
-            <div>
-              <label for="member-form-major" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">Jurusan</label>
-              <select id="member-form-major" class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line-strong focus:border-emerald-400 focus:outline-none text-sm text-white">
-                <option value="">— Pilih Jurusan —</option>
-                ${majorOptionsHtml}
-              </select>
-            </div>
-            <div>
-              <label for="member-form-phone" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">Nomor HP / WhatsApp</label>
-              <input id="member-form-phone" type="tel" inputmode="numeric" value="${escapeHtml(sanitizePicPhoneDigits(draft.phone))}" placeholder="081234567890" class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line-strong focus:border-emerald-400 focus:outline-none text-sm font-mono text-white" />
-            </div>
-            <div>
-              <label for="member-form-email-personal" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">Email Pribadi</label>
-              <input id="member-form-email-personal" type="email" value="${escapeHtml(draft.personalEmail)}" placeholder="nama@gmail.com" class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line-strong focus:border-emerald-400 focus:outline-none text-sm text-white" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Email Student (Tautan Akun)</label>
-              <input type="email" readonly value="${escapeHtml(draft.studentEmail)}" class="w-full px-3.5 py-2.5 rounded-lg bg-elevated/60 border border-line text-sm text-slate-400 cursor-not-allowed" />
-            </div>
-            <div>
-              <label for="member-form-bank" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">Nama Bank</label>
-              <input id="member-form-bank" type="text" value="${escapeHtml(draft.bankName)}" placeholder="BCA" class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line-strong focus:border-emerald-400 focus:outline-none text-sm text-white" />
-            </div>
-            <div>
-              <label for="member-form-account" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">Nomor Rekening</label>
-              <input id="member-form-account" type="text" value="${escapeHtml(draft.bankAccount)}" placeholder="1234567890" class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line-strong focus:border-emerald-400 focus:outline-none text-sm font-mono text-white" />
-            </div>
-            <div>
-              <label for="member-form-notes" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">Catatan</label>
-              <input id="member-form-notes" type="text" value="${escapeHtml(draft.notes)}" placeholder="Catatan tambahan (opsional)" class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line-strong focus:border-emerald-400 focus:outline-none text-sm text-white" />
-            </div>
-          </div>
-
-          <div class="space-y-3 pt-2 border-t border-line">
-            <div>
-              <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-300">Jadwal Sibuk / Kuliah Mingguan (Senin – Sabtu)</h3>
-              <p class="text-xs text-slate-400 mt-0.5">Isi jam sibuk / jadwal kuliah Anda agar tim dapat menjadwalkan tugas dengan tepat.</p>
-            </div>
-            <div class="space-y-2.5">${daysEditorHtml}</div>
-          </div>
-
-          <div class="pt-3 border-t border-line flex items-center justify-end gap-2.5">
-            <button type="button" data-action="member-cancel-edit" class="px-4 py-2.5 rounded-xl bg-elevated hover:bg-slate-700 border border-line text-sm font-semibold text-slate-200">
-              Batal
-            </button>
-            <button id="btn-save-member-profile" type="button" data-action="member-save-profile" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-extrabold transition-colors">
-              Simpan Perubahan
-            </button>
-          </div>
-        </div>
-      </div>
-    `;
-
-    const photoInput = document.getElementById('member-photo-input');
-    if (photoInput) {
-      photoInput.addEventListener('change', async (e) => {
-        const file = e.target.files?.[0];
-        e.target.value = '';
-        if (!file || !state.memberProfileDraft) return;
-        syncMemberDraftFromDom();
-        try {
-          const dataUrl = await compressMemberPhotoSquare(file);
-          state.memberProfileDraft.photoDataUrl = dataUrl;
-          renderMemberPortalView();
-          showToast('Foto profil siap disimpan.', 'success');
-        } catch (err) {
-          showToast(err?.message || 'Gagal memproses foto profil.', 'error');
-        }
-      });
-    }
-    return;
-  }
-
-  // ---- READ VIEW FOR MEMBER PROFILE & SCHEDULE ----
-  const safePhoto = getSafePhotoDataUrl(profile.photoDataUrl);
-  const majorMeta = getPicMajorMeta(profile.major || pic.major || '');
-  const majorDisplay = majorMeta ? `${majorMeta.name} (${majorMeta.code})` : 'Belum diisi';
-  const phoneDisplay = profile.phone ? normalizePicPhoneForStorage(profile.phone) : 'Belum diisi';
-  const personalEmailDisplay = profile.personalEmail || 'Belum diisi';
-  const studentEmailDisplay = profile.studentEmail || state.user?.email || 'Belum diisi';
-  const bankLabel = profile.bankName ? `Rekening ${profile.bankName}` : 'Rekening Bank';
-  const bankAccDisplay = profile.bankAccount || 'Belum diisi';
-
-  const daySummaryPills = PIC_DAYS.map((d) => {
-    const slots = normalizeDaySlots(schedule[d.key]);
-    return `
-      <div class="rounded-xl bg-canvas border border-line p-3 space-y-1.5">
-        <div class="flex items-center justify-between gap-1">
-          <span class="text-xs font-extrabold uppercase tracking-wider text-slate-200">${d.label}</span>
-          <span class="font-mono text-[10px] px-1.5 py-0.5 rounded ${slots.length > 0 ? 'bg-orange-500/15 text-orange-300' : 'bg-emerald-500/15 text-emerald-300'}">${slots.length} slot</span>
-        </div>
-        ${slots.length === 0
-          ? `<div class="text-[11px] text-emerald-400/90 font-medium">Kosong (Tersedia)</div>`
-          : `<div class="space-y-1">
-              ${slots.map((s) => `
-                <div class="text-[11px] font-mono text-slate-300 leading-tight">
-                  ${escapeHtml(s.start)}–${escapeHtml(s.end)}${s.label ? ` <span class="font-sans text-slate-400">(${escapeHtml(s.label)})</span>` : ''}
-                </div>
-              `).join('')}
-            </div>`
-        }
-      </div>
-    `;
-  }).join('');
-
-  container.innerHTML = `
-    ${subTabsHtml}
-
-    <!-- Member Profile Card -->
-    <div class="bg-surface border border-line rounded-2xl p-5 sm:p-6 flex flex-col xl:flex-row xl:items-center justify-between gap-6">
-      <div class="flex flex-col sm:flex-row sm:items-center gap-5 min-w-0 flex-1">
-        <div class="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-emerald-500/15 border-2 border-emerald-500/70 flex items-center justify-center text-emerald-300 overflow-hidden shrink-0">
-          ${safePhoto
-            ? `<img src="${escapeHtml(safePhoto)}" alt="Foto ${escapeHtml(pic.name)}" class="w-full h-full object-cover" />`
-            : `<svg class="w-11 h-11" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4.2"></circle><path d="M4.5 20.5c0-3.9 3.4-6.5 7.5-6.5s7.5 2.6 7.5 6.5" opacity="0.9"></path></svg>`
-          }
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-8 gap-y-4 min-w-0 flex-1">
-          <div class="space-y-3 min-w-0">
-            <div>
-              <div class="text-xs font-medium text-slate-400">Nama Lengkap</div>
-              <div class="text-base sm:text-lg font-extrabold text-white mt-0.5 break-words">${escapeHtml(pic.name)}</div>
-              ${normalizeGensList(pic.gens).length > 0 ? `<div class="mt-1.5 flex flex-wrap gap-1">${renderGenBadgesHtml(normalizeGensList(pic.gens))}</div>` : ''}
-            </div>
-            <div>
-              <div class="text-xs font-medium text-slate-400">Jurusan</div>
-              <div class="text-xs sm:text-sm font-semibold ${majorMeta ? 'text-emerald-300' : 'text-slate-500'} mt-0.5 break-words">${escapeHtml(majorDisplay)}</div>
-            </div>
-            <div>
-              <div class="text-xs font-medium text-slate-400">Nomor HP / WhatsApp</div>
-              <div class="text-sm font-bold text-slate-100 font-mono mt-0.5">${escapeHtml(phoneDisplay)}</div>
-            </div>
-          </div>
-
-          <div class="space-y-3 sm:border-l sm:border-line sm:pl-6 min-w-0">
-            <div>
-              <div class="text-xs font-medium text-slate-400">Email Pribadi</div>
-              <div class="text-xs sm:text-sm font-semibold ${profile.personalEmail ? 'text-slate-100' : 'text-slate-500'} mt-0.5 break-all">${escapeHtml(personalEmailDisplay)}</div>
-            </div>
-            <div>
-              <div class="text-xs font-medium text-slate-400">Email Student</div>
-              <div class="text-xs sm:text-sm font-semibold text-emerald-300 mt-0.5 break-all">${escapeHtml(studentEmailDisplay)}</div>
-            </div>
-          </div>
-
-          <div class="space-y-3 xl:border-l xl:border-line xl:pl-6 min-w-0">
-            <div>
-              <div class="text-xs font-medium text-slate-400">${escapeHtml(bankLabel)}</div>
-              <div class="text-sm sm:text-base font-bold text-white font-mono mt-0.5">${escapeHtml(bankAccDisplay)}</div>
-            </div>
-            ${profile.notes ? `
-              <div>
-                <div class="text-xs font-medium text-slate-400">Catatan</div>
-                <div class="text-xs text-slate-300 mt-0.5 leading-relaxed">${escapeHtml(profile.notes)}</div>
-              </div>
-            ` : ''}
-          </div>
-        </div>
-      </div>
-
-      <div class="shrink-0 flex flex-col sm:flex-row xl:flex-col gap-2">
-        <button type="button" data-action="member-start-edit" class="w-full xl:w-auto px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-extrabold transition-colors flex items-center justify-center gap-2 shadow-sm">
-          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
-            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
-          </svg>
-          <span>Edit Profil &amp; Jadwal</span>
-        </button>
-        <button type="button" data-action="member-open-change-password" class="w-full xl:w-auto px-5 py-2.5 rounded-xl bg-elevated hover:bg-slate-700 border border-line-strong text-slate-100 text-sm font-bold transition-colors flex items-center justify-center gap-2">
-          <svg class="w-4 h-4 text-brand-soft" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-          </svg>
-          <span>Ubah Password</span>
-        </button>
-      </div>
-    </div>
-
-    <!-- Default Weekly Schedule Card -->
-    <div class="bg-surface border border-line rounded-2xl p-5 sm:p-6 space-y-5">
-      <div class="flex items-center justify-between gap-3 flex-wrap">
-        <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 flex items-center justify-center shrink-0">
-            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-              <line x1="16" y1="2" x2="16" y2="6"></line>
-              <line x1="8" y1="2" x2="8" y2="6"></line>
-              <line x1="3" y1="10" x2="21" y2="10"></line>
-            </svg>
-          </div>
-          <div>
-            <h2 class="text-lg font-extrabold text-white">Jadwal Default Mingguan Saya</h2>
-            <p class="text-xs sm:text-sm text-slate-400">Acuan minggu normal (Senin–Sabtu) saat tidak ada jadwal override tanggal khusus.</p>
-          </div>
-        </div>
-      </div>
-
-      ${renderWeeklyTimetableGrid(schedule)}
-
-      <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5 pt-1">
-        ${daySummaryPills}
-      </div>
-    </div>
-
-    ${renderPicScheduleOverridesSection(picId, schedule, true, true)}
-  `;
-}
-
 // ==================== SCHEDULE OVERRIDE PER TANGGAL / RENTANG TANGGAL ====================
 function canEditPicScheduleById(picId) {
   if (!picId) return false;
@@ -3266,651 +2357,40 @@ function renderPicScheduleOverridesSection(picId, scheduleObj, canEdit = false, 
   `;
 }
 
-function openPicOverrideModal(picId, overrideId = null) {
-  if (!canEditPicScheduleById(picId)) {
-    showToast('Anda tidak memiliki izin mengatur override jadwal PIC ini.', 'warning');
-    return;
-  }
-  const sched = state.picSchedules?.[picId] || (state.linkedPicId === picId ? state.memberSchedule : {}) || {};
-  const existing = overrideId
-    ? normalizeDateOverrides(sched.dateOverrides).find((ov) => ov.id === overrideId) || null
-    : null;
-  const defDate = state.jadwalDate || todayISO();
-
-  const clonedDaily = {};
-  if (existing?.mode === 'per-day' && existing?.dailySlots) {
-    Object.entries(existing.dailySlots).forEach(([dKey, list]) => {
-      clonedDaily[dKey] = list.map((s) => ({ ...s }));
-    });
-  } else if (existing?.slots?.length > 0) {
-    const legacyDates = enumerateIsoDatesInRange(existing.startDate, existing.endDate, 31);
-    legacyDates.forEach((dKey) => {
-      clonedDaily[dKey] = existing.slots.map((s) => ({ ...s }));
-    });
-  }
-
-  state.picOverrideDraft = {
-    picId,
-    overrideId: existing?.id || null,
-    mode: 'per-day',
-    startDate: existing?.startDate || defDate,
-    endDate: existing?.endDate || defDate,
-    note: existing?.note || '',
-    slots: existing ? existing.slots.map((s) => ({ ...s })) : [],
-    dailySlots: clonedDaily
-  };
-
-  renderPicOverrideModal();
-  openModal('modal-pic-schedule-override');
-  setTimeout(() => {
-    document.getElementById('pic-override-start-date')?.focus();
-  }, 40);
-}
-
-function syncPicOverrideDraftFromDom() {
-  const draft = state.picOverrideDraft;
-  if (!draft) return;
-  const startEl = document.getElementById('pic-override-start-date');
-  const endEl = document.getElementById('pic-override-end-date');
-  const noteEl = document.getElementById('pic-override-note');
-  if (startEl) draft.startDate = startEl.value;
-  if (endEl) draft.endDate = endEl.value;
-  if (noteEl) draft.note = noteEl.value;
-  if (!draft.dailySlots || typeof draft.dailySlots !== 'object') draft.dailySlots = {};
-
-  document.querySelectorAll('[data-ov-slot-idx]').forEach((input) => {
-    const idx = Number(input.dataset.ovSlotIdx);
-    const field = input.dataset.ovSlotField;
-    const dateKey = input.dataset.ovSlotDate || '';
-    if (dateKey) {
-      if (draft.dailySlots[dateKey] && draft.dailySlots[dateKey][idx] && field) {
-        draft.dailySlots[dateKey][idx][field] = input.value;
-      }
-    } else if (draft.slots[idx] && field) {
-      draft.slots[idx][field] = input.value;
-    }
-  });
-}
-
-function setPicOverrideMode(nextMode) {
-  const draft = state.picOverrideDraft;
-  if (!draft) return;
-  syncPicOverrideDraftFromDom();
-  const mode = nextMode === 'per-day' ? 'per-day' : 'uniform';
-  if (mode === 'per-day' && countIsoDateSpanDays(draft.startDate, draft.endDate) > 31) {
-    showToast('Mode Per Hari maksimal untuk rentang 31 hari. Perkecil rentang tanggal terlebih dahulu.', 'warning');
-    return;
-  }
-  draft.mode = mode;
-  renderPicOverrideModal();
-}
-
-function copyDefaultToPicOverrideDaily() {
-  const draft = state.picOverrideDraft;
-  if (!draft) return;
-  syncPicOverrideDraftFromDom();
-  const sched = state.picSchedules?.[draft.picId] || (state.linkedPicId === draft.picId ? state.memberSchedule : {}) || {};
-  const dates = enumerateIsoDatesInRange(draft.startDate, draft.endDate, 31);
-  if (dates.length === 0) return;
-  if (!draft.dailySlots || typeof draft.dailySlots !== 'object') draft.dailySlots = {};
-  dates.forEach((dIso) => {
-    const dm = getDayMetaFromISO(dIso);
-    const defSlots = dm.dayKey ? normalizeDaySlots(sched[dm.dayKey]) : [];
-    draft.dailySlots[dIso] = defSlots.map((s) => ({ ...s }));
-  });
-  renderPicOverrideModal();
-  showToast('Jadwal Default mingguan disalin ke tiap tanggal. Silakan sesuaikan per hari.', 'info');
-}
-
-function computeNextSuggestedSlot(list) {
-  let nextStart = '08:00';
-  let nextEnd = '11:00';
-  if (Array.isArray(list) && list.length > 0) {
-    const lastEndMin = timeToMinutes(list[list.length - 1].end);
-    if (lastEndMin !== null && lastEndMin <= 20 * 60) {
-      nextStart = minutesToHHMM(Math.min(21 * 60, lastEndMin + 60));
-      nextEnd = minutesToHHMM(Math.min(23 * 60, lastEndMin + 180));
-    } else {
-      nextStart = '14:00';
-      nextEnd = '16:00';
-    }
-  }
-  return { start: nextStart, end: nextEnd, label: '' };
-}
-
-function addPicOverrideDraftSlot(dateKey = '') {
-  const draft = state.picOverrideDraft;
-  if (!draft) return;
-  syncPicOverrideDraftFromDom();
-  if (dateKey) {
-    if (!draft.dailySlots || typeof draft.dailySlots !== 'object') draft.dailySlots = {};
-    if (!Array.isArray(draft.dailySlots[dateKey])) draft.dailySlots[dateKey] = [];
-    draft.dailySlots[dateKey].push(computeNextSuggestedSlot(draft.dailySlots[dateKey]));
-  } else {
-    draft.slots.push(computeNextSuggestedSlot(draft.slots));
-  }
-  renderPicOverrideModal();
-}
-
-function removePicOverrideDraftSlot(idx, dateKey = '') {
-  const draft = state.picOverrideDraft;
-  if (!draft || Number.isNaN(idx)) return;
-  syncPicOverrideDraftFromDom();
-  if (dateKey) {
-    if (Array.isArray(draft.dailySlots?.[dateKey])) {
-      draft.dailySlots[dateKey].splice(idx, 1);
-    }
-  } else {
-    draft.slots.splice(idx, 1);
-  }
-  renderPicOverrideModal();
-}
-
-function clearPicOverrideDraftSlots(dateKey = '') {
-  const draft = state.picOverrideDraft;
-  if (!draft) return;
-  syncPicOverrideDraftFromDom();
-  if (dateKey) {
-    if (!draft.dailySlots || typeof draft.dailySlots !== 'object') draft.dailySlots = {};
-    draft.dailySlots[dateKey] = [];
-  } else {
-    draft.slots = [];
-  }
-  renderPicOverrideModal();
-}
-
-function renderPicOverrideSlotRowsHtml(slots, dateKey = '') {
-  const dateAttr = dateKey ? ` data-ov-slot-date="${escapeHtml(dateKey)}"` : '';
-  const clearDateAttr = dateKey ? ` data-date-key="${escapeHtml(dateKey)}"` : '';
-  return slots.map((slot, idx) => `
-    <div class="grid grid-cols-12 gap-2 items-center">
-      <div class="col-span-5 sm:col-span-3">
-        <input type="time" value="${escapeHtml(slot.start)}"${dateAttr} data-ov-slot-idx="${idx}" data-ov-slot-field="start"
-          class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-line-strong focus:border-brand focus:outline-none text-xs font-mono text-white" />
-      </div>
-      <div class="col-span-1 text-center text-xs text-slate-500 font-bold">&ndash;</div>
-      <div class="col-span-5 sm:col-span-3">
-        <input type="time" value="${escapeHtml(slot.end)}"${dateAttr} data-ov-slot-idx="${idx}" data-ov-slot-field="end"
-          class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-line-strong focus:border-brand focus:outline-none text-xs font-mono text-white" />
-      </div>
-      <div class="col-span-10 sm:col-span-4">
-        <input type="text" value="${escapeHtml(slot.label || '')}" placeholder="Keterangan (mis: UAS)"${dateAttr} data-ov-slot-idx="${idx}" data-ov-slot-field="label"
-          class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-line focus:border-brand focus:outline-none text-xs text-white placeholder-slate-500" />
-      </div>
-      <div class="col-span-2 sm:col-span-1 flex justify-end">
-        <button type="button" data-action="pic-override-remove-slot" data-idx="${idx}"${clearDateAttr}
-          class="p-1.5 rounded-lg bg-elevated hover:bg-red-950/80 hover:text-red-200 text-slate-400 border border-line transition-colors" title="Hapus Slot">
-          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-        </button>
-      </div>
-    </div>
-  `).join('');
-}
-
-function renderPicOverrideModal() {
-  const mount = document.getElementById('pic-override-modal-mount');
-  const draft = state.picOverrideDraft;
-  if (!mount || !draft) return;
-
-  draft.mode = 'per-day';
-  const isEdit = Boolean(draft.overrideId);
-  const picName = state.pics?.[draft.picId]?.name || (state.linkedPicId === draft.picId ? state.memberPic?.name : '') || draft.picId;
-  const spanDays = countIsoDateSpanDays(draft.startDate, draft.endDate);
-  const rangeDates = enumerateIsoDatesInRange(draft.startDate, draft.endDate, 31);
-
-  const scheduleEditorHtml = `
-    <div class="p-4 rounded-xl bg-canvas border border-line space-y-3">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <div class="text-xs font-bold uppercase tracking-wider text-slate-200">Jadwal Per Hari (${rangeDates.length} Hari)</div>
-          <div class="text-[11px] text-slate-400">Atur slot sibuk masing-masing tanggal. Tanggal tanpa slot otomatis berstatus Bebas Seharian.</div>
-        </div>
-        <button type="button" data-action="pic-override-copy-default"
-          class="px-2.5 py-1 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-brand-soft text-[11px] font-bold transition-colors">
-          Salin dari Jadwal Default
-        </button>
-      </div>
-
-      ${spanDays > 31 ? `
-        <div class="p-3 rounded-lg bg-red-950/80 border border-red-700 text-xs text-red-200">
-          Rentang tanggal saat ini ${spanDays} hari. Mode Per Hari maksimal 31 hari agar mudah dikelola.
-        </div>
-      ` : `
-        <div class="space-y-2.5">
-          ${rangeDates.map((dIso) => {
-            const dSlots = draft.dailySlots?.[dIso] || [];
-            return `
-              <div class="p-3 rounded-xl bg-surface border border-line space-y-2">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <div class="flex items-center gap-2">
-                    <span class="text-xs font-extrabold text-white">${escapeHtml(formatDateReadable(dIso))}</span>
-                    <span class="font-mono text-[10px] px-1.5 py-0.5 rounded ${dSlots.length > 0 ? 'bg-orange-500/15 text-orange-300 border border-orange-500/40' : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/40'}">
-                      ${dSlots.length > 0 ? `${dSlots.length} slot` : 'Bebas'}
-                    </span>
-                  </div>
-                  <div class="flex items-center gap-1.5">
-                    ${dSlots.length > 0 ? `
-                      <button type="button" data-action="pic-override-clear-slots" data-date-key="${escapeHtml(dIso)}"
-                        class="px-2 py-0.5 rounded-lg bg-emerald-500/15 hover:bg-elevated border border-emerald-500/40 text-emerald-300 text-[10px] font-bold transition-colors">
-                        Set Bebas
-                      </button>
-                    ` : ''}
-                    <button type="button" data-action="pic-override-add-slot" data-date-key="${escapeHtml(dIso)}"
-                      class="px-2.5 py-1 rounded-lg bg-elevated hover:bg-brand hover:text-slate-950 border border-line-strong text-brand-soft text-[11px] font-bold transition-colors">
-                      + Slot
-                    </button>
-                  </div>
-                </div>
-                ${dSlots.length === 0
-                  ? `<div class="text-[11px] text-slate-500 italic">Bebas seharian (tidak ada kegiatan pada tanggal ini).</div>`
-                  : `<div class="space-y-2">${renderPicOverrideSlotRowsHtml(dSlots, dIso)}</div>`
-                }
-              </div>
-            `;
-          }).join('')}
-        </div>
-      `}
-    </div>
-  `;
-
-  mount.innerHTML = `
-    <div class="px-6 py-4 border-b border-line flex items-center justify-between gap-3 shrink-0">
-      <div>
-        <h3 class="text-base font-bold text-white">${isEdit ? 'Edit Override Jadwal Tanggal' : 'Tambah Override Jadwal Tanggal'}</h3>
-        <p class="text-xs text-slate-400 mt-0.5">PIC: <strong class="text-slate-200">${escapeHtml(picName)}</strong> &bull; Tidak mengubah Jadwal Default mingguan.</p>
-      </div>
-      <button type="button" data-close-modal="modal-pic-schedule-override" class="text-slate-400 hover:text-white text-2xl leading-none px-1">&times;</button>
-    </div>
-
-    <form id="form-pic-schedule-override" class="flex-1 overflow-y-auto p-6 space-y-5">
-      <div id="pic-override-error" class="d-none p-3 rounded-lg bg-red-950/80 border border-red-700 text-xs font-medium text-red-200"></div>
-
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div>
-          <label for="pic-override-start-date" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">Tanggal Mulai *</label>
-          <input id="pic-override-start-date" type="date" required value="${escapeHtml(draft.startDate)}"
-            class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line-strong focus:border-brand focus:outline-none text-sm font-mono text-white" />
-        </div>
-        <div>
-          <label for="pic-override-end-date" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">Tanggal Selesai *</label>
-          <input id="pic-override-end-date" type="date" required value="${escapeHtml(draft.endDate)}"
-            class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line-strong focus:border-brand focus:outline-none text-sm font-mono text-white" />
-        </div>
-      </div>
-      <p class="text-[11px] text-slate-400 -mt-3">Isi tanggal yang sama untuk 1 hari, atau rentang tanggal (mis: 7 Des – 13 Des).</p>
-
-      <div>
-        <label for="pic-override-note" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">Keterangan Override <span class="text-[11px] font-normal normal-case text-slate-500">(Opsional)</span></label>
-        <input id="pic-override-note" type="text" maxlength="160" value="${escapeHtml(draft.note || '')}"
-          placeholder="Contoh: Minggu UAS, Jadwal Event Khusus, Libur Semester"
-          class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line-strong focus:border-brand focus:outline-none text-sm text-white placeholder-slate-500" />
-      </div>
-
-      ${scheduleEditorHtml}
-    </form>
-
-    <div class="px-6 py-4 border-t border-line bg-elevated/40 flex items-center justify-end gap-2.5 shrink-0">
-      <button type="button" data-close-modal="modal-pic-schedule-override" class="px-4 py-2 rounded-lg bg-elevated hover:bg-slate-700 text-sm font-semibold text-slate-200 transition-colors">
-        Batal
-      </button>
-      <button id="btn-save-pic-override" type="button" data-action="pic-override-save" class="px-5 py-2 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-sm font-extrabold transition-colors">
-        ${isEdit ? 'Simpan Perubahan' : 'Simpan Override'}
-      </button>
-    </div>
-  `;
-
-  document.getElementById('form-pic-schedule-override')?.addEventListener('submit', (e) => {
-    e.preventDefault();
-    savePicOverrideForm();
-  });
-  const startDateEl = document.getElementById('pic-override-start-date');
-  const endDateEl = document.getElementById('pic-override-end-date');
-  if (startDateEl && endDateEl) {
-    startDateEl.addEventListener('change', () => {
-      if (startDateEl.value && (!endDateEl.value || endDateEl.value < startDateEl.value)) {
-        endDateEl.value = startDateEl.value;
-      }
-      syncPicOverrideDraftFromDom();
-      renderPicOverrideModal();
-    });
-    endDateEl.addEventListener('change', () => {
-      syncPicOverrideDraftFromDom();
-      renderPicOverrideModal();
-    });
-  }
-}
-
-async function savePicOverrideForm() {
-  const draft = state.picOverrideDraft;
-  if (!draft || !canEditPicScheduleById(draft.picId)) {
-    showToast('Anda tidak memiliki izin menyimpan override jadwal PIC ini.', 'warning');
-    return;
-  }
-  syncPicOverrideDraftFromDom();
-
-  const errEl = document.getElementById('pic-override-error');
-  const saveBtn = document.getElementById('btn-save-pic-override');
-  const showErr = (msg) => {
-    if (errEl) {
-      errEl.textContent = msg;
-      errEl.classList.remove('d-none');
-    }
-  };
-  if (errEl) errEl.classList.add('d-none');
-
-  const isoRe = /^\d{4}-\d{2}-\d{2}$/;
-  const startDate = String(draft.startDate || '').trim();
-  const endDate = String(draft.endDate || startDate).trim();
-  const mode = draft.mode === 'per-day' ? 'per-day' : 'uniform';
-  if (!isoRe.test(startDate) || !isoRe.test(endDate)) {
-    showErr('Format Tanggal Mulai dan Tanggal Selesai tidak valid.');
-    return;
-  }
-  if (endDate < startDate) {
-    showErr('Tanggal Selesai harus sama dengan atau setelah Tanggal Mulai.');
-    return;
-  }
-  const spanDays = countIsoDateSpanDays(startDate, endDate);
-  if (mode === 'per-day' && spanDays > 31) {
-    showErr('Mode Per Hari maksimal untuk rentang 31 hari.');
-    return;
-  }
-  if (spanDays > 366) {
-    showErr('Rentang tanggal override maksimal 366 hari.');
-    return;
-  }
-
-  const validateAndCleanList = (rawList, contextLabel) => {
-    const out = [];
-    for (const slot of (rawList || [])) {
-      const sm = timeToMinutes(slot.start);
-      const em = timeToMinutes(slot.end);
-      if (sm === null || em === null || em <= sm) {
-        showErr(`Slot waktu ${contextLabel} tidak valid (${slot.start || '--:--'} – ${slot.end || '--:--'}). Pastikan Jam Selesai lebih besar dari Jam Mulai.`);
-        return null;
-      }
-      out.push({
-        start: minutesToHHMM(sm),
-        end: minutesToHHMM(em),
-        label: clampText(slot.label, 120)
-      });
-    }
-    out.sort((a, b) => timeToMinutes(a.start) - timeToMinutes(b.start));
-    return out;
-  };
-
-  const picId = draft.picId;
-  const overrideId = draft.overrideId || push(ref(db, `picSchedules/${picId}/dateOverrides`)).key;
-  const payload = {
-    id: overrideId,
-    mode,
-    startDate,
-    endDate,
-    note: clampText(draft.note, 160),
-    updatedAt: Date.now(),
-    updatedBy: getActorLabel()
-  };
-
-  if (mode === 'per-day') {
-    const rangeDates = enumerateIsoDatesInRange(startDate, endDate, 31);
-    const cleanDaily = {};
-    for (const dIso of rangeDates) {
-      const rawDaySlots = draft.dailySlots?.[dIso] || [];
-      if (rawDaySlots.length === 0) continue;
-      const cleaned = validateAndCleanList(rawDaySlots, formatDateReadable(dIso));
-      if (cleaned === null) return;
-      if (cleaned.length > 0) cleanDaily[dIso] = cleaned;
-    }
-    if (Object.keys(cleanDaily).length > 0) {
-      payload.dailySlots = cleanDaily;
-    }
-  } else {
-    const cleanSlots = validateAndCleanList(draft.slots || [], '');
-    if (cleanSlots === null) return;
-    if (cleanSlots.length > 0) {
-      payload.slots = cleanSlots;
-    }
-  }
-
-  if (saveBtn) {
-    saveBtn.disabled = true;
-    saveBtn.textContent = 'Menyimpan...';
-  }
-  try {
-    await update(ref(db), {
-      [`picSchedules/${picId}/dateOverrides/${overrideId}`]: payload
-    });
-    if (state.picSchedules && typeof state.picSchedules === 'object') {
-      if (!state.picSchedules[picId] || typeof state.picSchedules[picId] !== 'object') {
-        state.picSchedules[picId] = {};
-      }
-      if (!state.picSchedules[picId].dateOverrides || typeof state.picSchedules[picId].dateOverrides !== 'object') {
-        state.picSchedules[picId].dateOverrides = {};
-      }
-      state.picSchedules[picId].dateOverrides[overrideId] = payload;
-    }
-    if (state.linkedPicId === picId) {
-      if (!state.memberSchedule || typeof state.memberSchedule !== 'object') state.memberSchedule = {};
-      if (!state.memberSchedule.dateOverrides || typeof state.memberSchedule.dateOverrides !== 'object') {
-        state.memberSchedule.dateOverrides = {};
-      }
-      state.memberSchedule.dateOverrides[overrideId] = payload;
-    }
-
-    const picName = state.pics?.[picId]?.name || picId;
-    logAccountActivity({
-      action: draft.overrideId ? 'pic_override_edit' : 'pic_override_add',
-      category: 'pic',
-      detail: `${draft.overrideId ? 'Memperbarui' : 'Menambah'} override jadwal ${picName} (${formatOverrideRangeLabel(startDate, endDate)})`,
-      target: picId
-    });
-    state.picOverrideDraft = null;
-    closeModal('modal-pic-schedule-override');
-    showToast(`Override jadwal (${formatOverrideRangeLabel(startDate, endDate)}) tersimpan & auto-sync ke Cek Jadwal PIC.`, 'success');
-    renderAll();
-  } catch (err) {
-    handleWriteError(err, 'Gagal menyimpan override jadwal PIC.');
-  } finally {
-    if (saveBtn) {
-      saveBtn.disabled = false;
-      saveBtn.textContent = draft.overrideId ? 'Simpan Perubahan' : 'Simpan Override';
-    }
-  }
-}
-
-function confirmDeletePicOverride(picId, overrideId) {
-  if (!canEditPicScheduleById(picId)) {
-    showToast('Anda tidak memiliki izin menghapus override jadwal PIC ini.', 'warning');
-    return;
-  }
-  if (!picId || !overrideId) return;
-  const sched = state.picSchedules?.[picId] || (state.linkedPicId === picId ? state.memberSchedule : {}) || {};
-  const targetOv = normalizeDateOverrides(sched.dateOverrides).find((ov) => ov.id === overrideId);
-  const label = targetOv ? formatOverrideRangeLabel(targetOv.startDate, targetOv.endDate) : overrideId;
-
-  openConfirm({
-    title: 'Hapus Override Jadwal?',
-    message: `Override untuk tanggal "${label}" akan dihapus. Tanggal tersebut akan kembali mengikuti Jadwal Default Mingguan.`,
-    okText: 'Ya, Hapus Override',
-    cancelText: 'Batal',
-    danger: true,
-    onConfirm: async () => {
-      try {
-        await update(ref(db), {
-          [`picSchedules/${picId}/dateOverrides/${overrideId}`]: null
-        });
-        if (state.picSchedules?.[picId]?.dateOverrides) {
-          delete state.picSchedules[picId].dateOverrides[overrideId];
-        }
-        if (state.linkedPicId === picId && state.memberSchedule?.dateOverrides) {
-          delete state.memberSchedule.dateOverrides[overrideId];
-        }
-        const picName = state.pics?.[picId]?.name || picId;
-        logAccountActivity({
-          action: 'pic_override_delete',
-          category: 'pic',
-          detail: `Menghapus override jadwal ${picName} (${label})`,
-          target: picId
-        });
-        showToast('Override jadwal dihapus. Tanggal terkait kembali mengikuti Jadwal Default.', 'success');
-        renderAll();
-      } catch (err) {
-        handleWriteError(err, 'Gagal menghapus override jadwal PIC.');
-      }
-    }
-  });
-}
-
-// ==================== UBAH PASSWORD (MEMBER / PIC / CA-BPH) ====================
-function openChangePasswordModal() {
-  if (!state.user || !canAccessSelfPortal()) return;
-  const oldEl = document.getElementById('chgpass-old');
-  const newEl = document.getElementById('chgpass-new');
-  const confEl = document.getElementById('chgpass-confirm');
-  const errEl = document.getElementById('chgpass-error');
-  if (oldEl) oldEl.value = '';
-  if (newEl) newEl.value = '';
-  if (confEl) confEl.value = '';
-  if (errEl) {
-    errEl.textContent = '';
-    errEl.classList.add('d-none');
-  }
-  openModal('modal-change-password');
-  setTimeout(() => oldEl?.focus(), 40);
-}
-
-async function submitChangePasswordForm(e) {
-  if (e && typeof e.preventDefault === 'function') e.preventDefault();
-  const user = auth.currentUser || state.user;
-  if (!user || !user.email) {
-    showToast('Sesi login tidak ditemukan. Silakan login kembali.', 'error');
-    return;
-  }
-
-  const oldEl = document.getElementById('chgpass-old');
-  const newEl = document.getElementById('chgpass-new');
-  const confEl = document.getElementById('chgpass-confirm');
-  const errEl = document.getElementById('chgpass-error');
-  const submitBtn = document.getElementById('btn-submit-change-password');
-
-  const oldPassword = oldEl?.value || '';
-  const newPassword = newEl?.value || '';
-  const confirmPassword = confEl?.value || '';
-
-  const showErr = (msg) => {
-    if (errEl) {
-      errEl.textContent = msg;
-      errEl.classList.remove('d-none');
-    }
-  };
-  if (errEl) errEl.classList.add('d-none');
-
-  if (!oldPassword) {
-    showErr('Password lama wajib diisi.');
-    oldEl?.focus();
-    return;
-  }
-  if (newPassword.length < 6) {
-    showErr('Password baru minimal harus 6 karakter.');
-    newEl?.focus();
-    return;
-  }
-  if (newPassword !== confirmPassword) {
-    showErr('Konfirmasi password baru tidak sama dengan password baru.');
-    confEl?.focus();
-    return;
-  }
-  if (newPassword === oldPassword) {
-    showErr('Password baru harus berbeda dari password lama.');
-    newEl?.focus();
-    return;
-  }
-
-  if (submitBtn) {
-    submitBtn.disabled = true;
-    submitBtn.textContent = 'Menyimpan...';
-  }
-
-  try {
-    const credential = EmailAuthProvider.credential(user.email, oldPassword);
-    await reauthenticateWithCredential(user, credential);
-    await updatePassword(user, newPassword);
-
-    logAccountActivity({
-      action: 'password_change',
-      category: 'auth',
-      detail: 'Pengguna berhasil mengubah password akunnya melalui halaman Profil Saya'
-    });
-
-    if (oldEl) oldEl.value = '';
-    if (newEl) newEl.value = '';
-    if (confEl) confEl.value = '';
-    closeModal('modal-change-password');
-    showToast('Password berhasil diperbarui.', 'success');
-  } catch (err) {
-    let msg = 'Gagal mengubah password. Silakan coba lagi.';
-    if (err?.code === 'auth/wrong-password' || err?.code === 'auth/invalid-credential') {
-      msg = 'Password lama tidak sesuai. Periksa kembali password Anda saat ini.';
-    } else if (err?.code === 'auth/weak-password') {
-      msg = 'Password baru terlalu lemah (minimal 6 karakter).';
-    } else if (err?.code === 'auth/too-many-requests') {
-      msg = 'Terlalu banyak percobaan. Silakan tunggu beberapa saat lalu coba lagi.';
-    } else if (err?.code === 'auth/requires-recent-login') {
-      msg = 'Sesi login terlalu lama. Silakan logout dan login kembali sebelum mengubah password.';
-    } else if (err?.code === 'auth/network-request-failed') {
-      msg = 'Koneksi internet bermasalah. Coba lagi.';
-    }
-    showErr(msg);
-  } finally {
-    if (submitBtn) {
-      submitBtn.disabled = false;
-      submitBtn.textContent = 'Simpan Password';
-    }
-  }
-}
-
 export {
   PIC_DAYS,
-  addMemberScheduleSlot,
-  addPicOverrideDraftSlot,
-  cancelMemberProfileEdit,
-  clearPicOverrideDraftSlots,
+  PIC_MAJORS,
+  canEditPicScheduleById,
   confirmDeletePic,
-  confirmDeletePicOverride,
-  copyDefaultToPicOverrideDaily,
+  countIsoDateSpanDays,
   ensurePicListProfilesLoaded,
+  enumerateIsoDatesInRange,
   fetchAllAccountEmailToUidMap,
+  formatOverrideRangeLabel,
   getDayMetaFromISO,
   getPicMajorFullName,
+  getPicMajorMeta,
   loadPicPhotoOnDemand,
   loadPicProfileOnDemand,
   minutesToHHMM,
+  normalizeDateOverrides,
+  normalizeDaySlots,
   normalizePicPhoneForStorage,
-  openChangePasswordModal,
   openPicFormModal,
-  openPicOverrideModal,
-  removeMemberProfilePhoto,
-  removeMemberScheduleSlot,
-  removePicOverrideDraftSlot,
   renderJadwalPicView,
-  renderMemberPortalView,
   renderPicDataView,
   renderPicDetailView,
   renderPicFormModal,
   renderPicMajorFilterUI,
+  renderPicScheduleOverridesSection,
+  renderWeeklyTimetableGrid,
   resolvePicMajorCode,
   resolveUidByStudentEmail,
-  saveMemberSelfProfile,
+  sanitizePicPhoneDigits,
   savePicForm,
-  savePicOverrideForm,
   serializeDateOverridesMap,
-  setPicOverrideMode,
-  startMemberProfileEdit,
-  submitChangePasswordForm,
   subscribeAdminPics,
-  subscribeMemberPicData,
   syncPicDraftFromDom,
   timeToMinutes,
-  unsubscribeAdminPics,
-  unsubscribeMemberPicData
+  unsubscribeAdminPics
 };

@@ -1,16 +1,11 @@
 import {
-  cleanupEventGroupAndAttendanceAfterRoomDelete,
-  ensureAttendanceSubscribed,
-  filterRoomsForCurrentUser,
-  initRoomEventGroupAndAssign
-} from './attendance.js';
-import {
   db,
   ref,
   remove
 } from './firebase.js';
 import {
-  navigateTo
+  navigateTo,
+  renderAll
 } from './main.js';
 import {
   hasPermission,
@@ -25,6 +20,7 @@ import {
   computeRoomStats,
   escapeHtml,
   evaluateSessionDualStatus,
+  filterRoomsForCurrentUser,
   formatDateReadable,
   formatHHMM,
   getEffectiveRoomSnapshot,
@@ -653,12 +649,9 @@ function addDraftRundownRow() {
 function updateDraftRundownVisibility() {
   const checked = document.getElementById('room-input-with-rundown').checked;
   const section = document.getElementById('room-draft-rundown-section');
-  const dialog = document.getElementById('modal-room-dialog');
 
   if (checked) {
     section.classList.remove('d-none');
-    dialog.classList.remove('max-w-3xl', 'max-w-lg');
-    dialog.classList.add('max-w-5xl');
     if (state.draftItems.length === 0) {
       addDraftRundownRow();
     } else {
@@ -666,13 +659,22 @@ function updateDraftRundownVisibility() {
     }
   } else {
     section.classList.add('d-none');
-    dialog.classList.remove('max-w-5xl', 'max-w-lg');
-    dialog.classList.add('max-w-3xl');
   }
 }
 
-function openRoomModal(roomId = null, presetEventGroupId = '') {
+function closeRoomForm() {
+  const targetView = state.roomFormReturnView && state.roomFormReturnView !== 'room-form'
+    ? state.roomFormReturnView
+    : 'monitor';
+  state.roomFormReturnView = '';
+  state.view = targetView;
+  renderAll();
+  window.scrollTo({ top: 0, behavior: 'instant' });
+}
+
+async function openRoomModal(roomId = null, presetEventGroupId = '') {
   if (!requirePermission('roomsWrite', 'Akun Anda tidak memiliki izin untuk mengelola Rooms.')) return;
+  const { ensureAttendanceSubscribed, initRoomEventGroupAndAssign } = await import('./attendance.js');
   ensureAttendanceSubscribed();
   const isEdit = Boolean(roomId && state.rooms[roomId]);
   document.getElementById('modal-room-title').textContent = isEdit
@@ -701,8 +703,13 @@ function openRoomModal(roomId = null, presetEventGroupId = '') {
   }
   initRoomEventGroupAndAssign({ roomId: isEdit ? roomId : null, presetEventGroupId });
   updateDraftRundownVisibility();
-  openModal('modal-room');
-  setTimeout(() => document.getElementById(presetEventGroupId ? 'room-input-name' : 'room-input-event').focus(), 40);
+  if (state.view !== 'room-form') {
+    state.roomFormReturnView = state.view || 'monitor';
+  }
+  state.view = 'room-form';
+  renderAll();
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  setTimeout(() => document.getElementById(presetEventGroupId ? 'room-input-name' : 'room-input-event')?.focus(), 40);
 }
 
 function updateItemGapWarningUI() {
@@ -847,6 +854,7 @@ function confirmDeleteRoom(roomId) {
       const roomSnapshot = latestRoom ? { ...latestRoom, id: roomId } : { ...room, id: roomId };
       try {
         await remove(ref(db, `rooms/${roomId}`));
+        const { cleanupEventGroupAndAttendanceAfterRoomDelete } = await import('./attendance.js');
         const cleanup = await cleanupEventGroupAndAttendanceAfterRoomDelete(roomId, roomSnapshot, 'rooms');
         logAccountActivity({
           action: 'room_delete',
@@ -875,6 +883,7 @@ function confirmDeleteRoom(roomId) {
 export {
   addDraftRundownRow,
   cascadeDraftFrom,
+  closeRoomForm,
   confirmDeleteRoom,
   openItemModal,
   openRoomModal,

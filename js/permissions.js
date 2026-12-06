@@ -11,8 +11,6 @@ import {
 import { state } from './state.js';
 
 // ==================== CENTRALIZED RBAC PERMISSION REGISTRY ====================
-// Extensible schema: adding a new Firebase RTDB node/rule in the future only requires
-// appending an entry here — Detail Akun & Tambah Akun switches render automatically.
 const PERMISSION_GROUPS = [
   {
     node: 'rooms',
@@ -106,8 +104,8 @@ const PERMISSION_GROUPS = [
   },
   {
     node: 'picProfiles',
-    title: 'Profil PIC',
-    description: 'Kontrol akses data detail sensitif PIC (nomor HP, email, rekening bank, dan catatan).',
+    title: 'Profil PIC (Data Sensitif)',
+    description: 'Kontrol akses data detail sensitif PIC (nomor HP, email, rekening bank, dan catatan). Terbatas untuk Master & Bendahara.',
     accent: 'indigo',
     items: [
       {
@@ -144,38 +142,8 @@ const PERMISSION_GROUPS = [
 
 const ALL_PERMISSION_KEYS = PERMISSION_GROUPS.flatMap((g) => g.items.map((it) => it.key));
 
-function getFullPermissions() {
-  const perms = {};
-  ALL_PERMISSION_KEYS.forEach((k) => {
-    perms[k] = true;
-  });
-  return perms;
-}
-
-function getDefaultPermissionsForNewAccount() {
-  const perms = {};
-  ALL_PERMISSION_KEYS.forEach((k) => {
-    perms[k] = k === 'roomsRead';
-  });
-  return perms;
-}
-
-function getMemberDefaultPermissions() {
-  const perms = {};
-  ALL_PERMISSION_KEYS.forEach((k) => {
-    perms[k] = k === 'roomsRead';
-  });
-  return perms;
-}
-
-function getCaBphDefaultPermissions() {
-  const allowed = new Set([
-    'roomsRead',
-    'roomsWrite',
-    'picsRead',
-    'picSchedulesRead',
-    'adminSecretsRead'
-  ]);
+function buildPerms(allowedKeys = []) {
+  const allowed = allowedKeys instanceof Set ? allowedKeys : new Set(allowedKeys);
   const perms = {};
   ALL_PERMISSION_KEYS.forEach((k) => {
     perms[k] = allowed.has(k);
@@ -183,9 +151,25 @@ function getCaBphDefaultPermissions() {
   return perms;
 }
 
+function getFullPermissions() {
+  return buildPerms(ALL_PERMISSION_KEYS);
+}
+
+function getMemberDefaultPermissions() {
+  return buildPerms(['roomsRead']);
+}
+
+function getDefaultPermissionsForNewAccount() {
+  return getMemberDefaultPermissions();
+}
+
+function getCaBphDefaultPermissions() {
+  return buildPerms(['roomsRead', 'roomsWrite', 'picsRead', 'picSchedulesRead', 'adminSecretsRead']);
+}
+
 function getDefaultPermissionsForRole(role) {
   const normalized = normalizeAccountRole(role, 'Member');
-  if (normalized === 'Member') return getMemberDefaultPermissions();
+  if (normalized === 'Member' || normalized === 'Ex-BPH') return getMemberDefaultPermissions();
   if (normalized === 'Ca-BPH') return getCaBphDefaultPermissions();
   // BPH (ex-Koor) & Admin get full operational access by default (customizable via Master switches)
   return getFullPermissions();
@@ -209,16 +193,31 @@ function encodeEmailIndexKey(rawEmail) {
   }
 }
 
+const ROLE_ALIAS_MAP = {
+  member: 'Member',
+  pic: 'Member',
+  'member (pic)': 'Member',
+  'pic / member': 'Member',
+  'ex-bph': 'Ex-BPH',
+  exbph: 'Ex-BPH',
+  'ex bph': 'Ex-BPH',
+  'ca-bph': 'Ca-BPH',
+  cabph: 'Ca-BPH',
+  'ca bph': 'Ca-BPH',
+  'calon bph': 'Ca-BPH',
+  bph: 'BPH',
+  koor: 'BPH',
+  koordinator: 'BPH',
+  coordinator: 'BPH',
+  admin: 'Admin',
+  staff: 'Admin'
+};
+
 function normalizeAccountRole(rawRole, fallbackLabel = '') {
   const r = String(rawRole || '').trim().toLowerCase();
-  if (r === 'member' || r === 'pic' || r === 'member (pic)' || r === 'pic / member') return 'Member';
-  if (r === 'ca-bph' || r === 'cabph' || r === 'ca bph' || r === 'calon bph') return 'Ca-BPH';
-  if (r === 'bph' || r === 'koor' || r === 'koordinator' || r === 'coordinator') return 'BPH';
-  if (r === 'admin' || r === 'staff') return 'Admin';
+  if (ROLE_ALIAS_MAP[r]) return ROLE_ALIAS_MAP[r];
   const lbl = String(fallbackLabel || '').trim().toLowerCase();
-  if (lbl === 'member' || lbl === 'pic' || lbl === 'member (pic)') return 'Member';
-  if (lbl === 'ca-bph' || lbl === 'cabph' || lbl === 'ca bph') return 'Ca-BPH';
-  if (lbl === 'bph' || lbl === 'koor' || lbl === 'koordinator') return 'BPH';
+  if (ROLE_ALIAS_MAP[lbl]) return ROLE_ALIAS_MAP[lbl];
   return 'Admin';
 }
 
@@ -227,28 +226,24 @@ function resolveAccountRole(accObj, uid = '') {
   if (accObj && typeof accObj === 'object') {
     if (accObj.role) return normalizeAccountRole(accObj.role, accObj.label);
     const lbl = String(accObj.label || '').trim().toLowerCase();
-    if (lbl === 'member' || lbl === 'pic') return 'Member';
-    if (lbl === 'ca-bph' || lbl === 'cabph' || lbl === 'ca bph') return 'Ca-BPH';
-    if (lbl === 'bph' || lbl === 'koor' || lbl === 'koordinator') return 'BPH';
+    if (ROLE_ALIAS_MAP[lbl]) return ROLE_ALIAS_MAP[lbl];
   }
   return 'Admin';
 }
 
+const ROLE_BADGE_MAP = {
+  Member: { badge: 'role-badge-member', dot: 'role-dot-member', text: 'Member' },
+  'Ex-BPH': { badge: 'role-badge-exbph', dot: 'role-dot-exbph', text: 'Ex-BPH' },
+  'Ca-BPH': { badge: 'role-badge-cabph', dot: 'role-dot-cabph', text: 'Ca-BPH' },
+  BPH: { badge: 'role-badge-bph', dot: 'role-dot-bph', text: 'BPH' },
+  Admin: { badge: 'role-badge-admin', dot: 'role-dot-admin', text: 'Admin' }
+};
+
 function renderRoleBadgeHtml(role, { compact = false } = {}) {
   const normalized = normalizeAccountRole(role, 'Member');
-  const sizeCls = compact
-    ? 'px-1.5 py-0.5 text-[9px] gap-1'
-    : 'px-2 py-0.5 text-[10px] gap-1';
-  if (normalized === 'Member') {
-    return `<span class="inline-flex items-center ${sizeCls} rounded-full font-bold uppercase tracking-wider role-badge-member"><span class="w-1.5 h-1.5 rounded-full role-dot-member"></span>Member</span>`;
-  }
-  if (normalized === 'Ca-BPH') {
-    return `<span class="inline-flex items-center ${sizeCls} rounded-full font-bold uppercase tracking-wider role-badge-cabph"><span class="w-1.5 h-1.5 rounded-full role-dot-cabph"></span>Ca-BPH</span>`;
-  }
-  if (normalized === 'BPH') {
-    return `<span class="inline-flex items-center ${sizeCls} rounded-full font-bold uppercase tracking-wider role-badge-bph"><span class="w-1.5 h-1.5 rounded-full role-dot-bph"></span>BPH</span>`;
-  }
-  return `<span class="inline-flex items-center ${sizeCls} rounded-full font-bold uppercase tracking-wider role-badge-admin"><span class="w-1.5 h-1.5 rounded-full role-dot-admin"></span>Admin</span>`;
+  const style = ROLE_BADGE_MAP[normalized] || ROLE_BADGE_MAP.Admin;
+  const sizeCls = compact ? 'px-1.5 py-0.5 text-[9px] gap-1' : 'px-2 py-0.5 text-[10px] gap-1';
+  return `<span class="inline-flex items-center ${sizeCls} rounded-full font-bold uppercase tracking-wider ${style.badge}"><span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>${style.text}</span>`;
 }
 
 function getLegacyFallbackPermissions(uid) {
@@ -281,7 +276,13 @@ function isMasterUser() {
 }
 
 function isBphUser() {
-  return Boolean(state.isAdmin && !state.isMaster && (state.accountRole === 'bph' || state.accountRole === 'koor') && state.user && state.accountStatus === 'active');
+  return Boolean(
+    state.isAdmin &&
+    !state.isMaster &&
+    (state.accountRole === 'bph' || state.accountRole === 'koor') &&
+    state.user &&
+    state.accountStatus === 'active'
+  );
 }
 
 function isKoorUser() {
@@ -289,11 +290,23 @@ function isKoorUser() {
 }
 
 function isCaBphUser() {
-  return Boolean(state.isAdmin && !state.isMaster && state.accountRole === 'ca-bph' && state.user && state.accountStatus === 'active');
+  return Boolean(
+    state.isAdmin &&
+    !state.isMaster &&
+    state.accountRole === 'ca-bph' &&
+    state.user &&
+    state.accountStatus === 'active'
+  );
 }
 
 function isMemberUser() {
-  return Boolean(state.isMember && !state.isMaster && !state.isAdmin && state.user && state.accountStatus === 'active');
+  return Boolean(
+    state.isMember &&
+    !state.isMaster &&
+    !state.isAdmin &&
+    state.user &&
+    state.accountStatus === 'active'
+  );
 }
 
 function canAccessSelfPortal() {
@@ -315,7 +328,6 @@ function hasAnyPermission(keys = []) {
 function sanitizePublicLabel(raw, fallback = 'Admin') {
   const cleaned = String(raw || '').trim().replace(/\s+/g, ' ').slice(0, 60);
   if (!cleaned) return fallback;
-  // Block raw email format as a safety net so login identifier never leaks publicly
   if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) {
     return fallback;
   }
@@ -332,7 +344,7 @@ function getActorLabel() {
   if (!state.user) return 'Admin';
   if (state.user.uid === MASTER_UID) return 'Master';
   const fallback = state.isMember
-    ? 'Member'
+    ? (state.accountRole === 'ex-bph' ? 'Ex-BPH' : 'Member')
     : (state.accountRole === 'ca-bph'
       ? 'Ca-BPH'
       : ((state.accountRole === 'bph' || state.accountRole === 'koor')
@@ -391,13 +403,9 @@ const GEN_PRESET_OPTIONS = ['Gen 12', 'Gen 13', 'Gen 14', 'Gen 15'];
 function normalizeGenTag(raw) {
   const s = String(raw ?? '').trim().replace(/\s+/g, ' ');
   if (!s) return '';
-  if (/^\d{1,2}$/.test(s)) {
-    return `Gen ${Number(s)}`;
-  }
+  if (/^\d{1,2}$/.test(s)) return `Gen ${Number(s)}`;
   const m = s.match(/^gen\s*[-_.]?\s*(\d{1,2})$/i);
-  if (m) {
-    return `Gen ${Number(m[1])}`;
-  }
+  if (m) return `Gen ${Number(m[1])}`;
   return s.slice(0, 24);
 }
 
@@ -409,8 +417,7 @@ function normalizeGensList(raw) {
   } else if (typeof raw === 'string') {
     items = raw.split(/[,;|/+&]+/);
   } else if (typeof raw === 'object') {
-    const entries = Object.entries(raw);
-    items = entries.map(([k, v]) => (v === true ? k : (typeof v === 'string' ? v : '')));
+    items = Object.entries(raw).map(([k, v]) => (v === true ? k : (typeof v === 'string' ? v : '')));
   }
 
   const dedup = new Map();
@@ -441,16 +448,10 @@ function normalizeGensList(raw) {
 function getAvailableGenOptions(input = []) {
   const merged = [...GEN_PRESET_OPTIONS];
   if (Array.isArray(input)) {
-    input.forEach((item) => {
-      normalizeGensList(item).forEach((tag) => merged.push(tag));
-    });
+    input.forEach((item) => normalizeGensList(item).forEach((tag) => merged.push(tag)));
   } else if (input && typeof input === 'object') {
-    Object.values(input.pics || {}).forEach((p) => {
-      normalizeGensList(p?.gens).forEach((tag) => merged.push(tag));
-    });
-    Object.values(input.accounts || {}).forEach((a) => {
-      normalizeGensList(a?.gens).forEach((tag) => merged.push(tag));
-    });
+    Object.values(input.pics || {}).forEach((p) => normalizeGensList(p?.gens).forEach((tag) => merged.push(tag)));
+    Object.values(input.accounts || {}).forEach((a) => normalizeGensList(a?.gens).forEach((tag) => merged.push(tag)));
   }
   return normalizeGensList(merged);
 }
@@ -474,12 +475,7 @@ function renderGenBadgesHtml(gens, { compact = false, max = 0 } = {}) {
   const shown = limit > 0 ? list.slice(0, limit) : list;
   const extraCount = limit > 0 && list.length > limit ? list.length - limit : 0;
   const sizeCls = compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-0.5 text-[11px]';
-  const esc = (str) => String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   const html = shown
     .map((tag) => `<span class="inline-flex items-center ${sizeCls} rounded bg-sky-500/15 border border-sky-500/40 font-bold text-sky-300 whitespace-nowrap">${esc(tag)}</span>`)
     .join('');
@@ -532,4 +528,3 @@ export {
   getPermissionLabel,
   logAccountActivity
 };
-

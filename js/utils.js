@@ -2,7 +2,8 @@ import {
   state
 } from './state.js';
 import {
-  hasPermission
+  hasPermission,
+  isMemberUser
 } from './permissions.js';
 
 // ==================== 3. UTILITY FUNCTIONS ====================
@@ -626,6 +627,114 @@ function ensureSheetJsLoaded() {
   return sheetJsLoadPromise;
 }
 
+function formatRupiah(amount) {
+  const num = Number(amount || 0);
+  if (!Number.isFinite(num)) return 'Rp 0';
+  return `Rp ${Math.max(0, Math.round(num)).toLocaleString('id-ID')}`;
+}
+
+function parseDelimitedMatrix(rawText, delimiter = '\t') {
+  const rows = [];
+  let curRow = [];
+  let curCell = '';
+  let inQuotes = false;
+  const str = String(rawText || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+
+  for (let i = 0; i < str.length; i += 1) {
+    const ch = str[i];
+    if (inQuotes) {
+      if (ch === '"' && str[i + 1] === '"') {
+        curCell += '"';
+        i += 1;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        curCell += ch;
+      }
+    } else if (ch === '"' && curCell === '') {
+      inQuotes = true;
+    } else if (ch === delimiter) {
+      curRow.push(curCell);
+      curCell = '';
+    } else if (ch === '\n') {
+      curRow.push(curCell);
+      rows.push(curRow);
+      curRow = [];
+      curCell = '';
+    } else {
+      curCell += ch;
+    }
+  }
+  if (curCell !== '' || curRow.length > 0) {
+    curRow.push(curCell);
+    rows.push(curRow);
+  }
+  return rows;
+}
+
+function timeToMinutes(hhmm) {
+  if (!hhmm || typeof hhmm !== 'string') return null;
+  const m = hhmm.trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (h < 0 || h > 23 || min < 0 || min > 59) return null;
+  return h * 60 + min;
+}
+
+function minutesToHHMM(totalMin) {
+  const clamped = Math.max(0, Math.min(23 * 60 + 59, Math.round(totalMin)));
+  return `${pad2(Math.floor(clamped / 60))}:${pad2(clamped % 60)}`;
+}
+
+function formatDurationId(totalMin) {
+  const m = Math.max(0, Math.round(totalMin));
+  const h = Math.floor(m / 60);
+  const rem = m % 60;
+  if (h > 0 && rem > 0) return `${h} jam ${rem} mnt`;
+  if (h > 0) return `${h} jam`;
+  return `${rem} mnt`;
+}
+
+function unsubscribeKey(key) {
+  if (typeof state[key] === 'function') {
+    try { state[key](); } catch (_) {}
+  }
+  state[key] = null;
+}
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = 15000) {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    return await fetch(url, {
+      ...options,
+      signal: controller ? controller.signal : options.signal
+    });
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function isPicAssignedToRoom(room, picId) {
+  if (!room || !picId) return false;
+  if (room.assignedPicIds && room.assignedPicIds[picId] === true) return true;
+  if (room.eventGroupId && state.memberAttendance && state.memberAttendance[room.eventGroupId]) {
+    return true;
+  }
+  return false;
+}
+
+function filterRoomsForCurrentUser(rooms = []) {
+  if (!Array.isArray(rooms)) return [];
+  if (isMemberUser()) {
+    const picId = state.linkedPicId;
+    if (!picId) return [];
+    return rooms.filter((r) => isPicAssignedToRoom(r, picId));
+  }
+  return rooms;
+}
+
 export {
   addMinutesToHHMM,
   buildActualEndTimestamp,
@@ -638,13 +747,17 @@ export {
   ensureSheetJsLoaded,
   escapeHtml,
   evaluateSessionDualStatus,
+  fetchWithTimeout,
+  filterRoomsForCurrentUser,
   findHistoryRoomById,
   formatCountdown,
   formatDateReadable,
   formatDateTimeReadable,
   formatDelayDuration,
+  formatDurationId,
   formatHHMM,
   formatHHMMSS,
+  formatRupiah,
   getActiveRoomList,
   getEffectiveRoomSnapshot,
   getHistoryRoomList,
@@ -653,10 +766,13 @@ export {
   getSortedItems,
   handleWriteError,
   hideGlobalAlert,
+  isPicAssignedToRoom,
   isValidHHMM,
+  minutesToHHMM,
   openConfirm,
   openModal,
   pad2,
+  parseDelimitedMatrix,
   parsePlannedTimestamp,
   renderDelayBadge,
   renderDualStatusBadges,
@@ -668,5 +784,7 @@ export {
   serverNow,
   showGlobalAlert,
   showToast,
-  todayISO
+  timeToMinutes,
+  todayISO,
+  unsubscribeKey
 };

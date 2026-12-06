@@ -88,7 +88,7 @@ const state = {
   accountLogsFilter: 'all', // 'all' | 'auth' | 'account' | 'rundown' | 'pic' | 'secret'
   // PIC Module UI state
   picSearch: '',
-  picSort: 'az', // 'az' | 'za' | 'newest'
+  picSort: 'gen-desc', // 'gen-desc' | 'gen-asc' | 'az' | 'za' | 'newest'
   picMajorFilter: [], // array of selected major codes e.g. ['DKV', 'IF']
   picMajorDropdownOpen: false,
   jadwalDate: _initTodayISO,
@@ -112,7 +112,7 @@ const state = {
   roomAssignDraft: [], // [{ picId, name, assigneeRole: 'PIC'|'Koor', jobdesk: '', fee: 0 }]
   roomAssignSearch: '',
   roomAssignPickerOpen: false,
-  geminiApiKey: '', // loaded securely from /adminSecrets/geminiApiKey for Admin only
+  geminiApiKey: '', // loaded from /adminSecrets/geminiApiKey for Admin only
   importTarget: 'room', // 'draft' | 'room'
   importPendingFile: null, // { file, kind: 'image'|'pdf'|'spreadsheet', previewUrl }
   importItems: [], // editable parsed rows inside modal-import

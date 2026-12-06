@@ -112,7 +112,7 @@
           ".validate": "newData.isString() && newData.val().length <= 128"
         },
         "accountRole": {
-          ".validate": "newData.isString() && (newData.val() === '' || newData.val() === 'Member' || newData.val() === 'Ca-BPH' || newData.val() === 'BPH' || newData.val() === 'Koor' || newData.val() === 'Admin')"
+          ".validate": "newData.isString() && (newData.val() === '' || newData.val() === 'Member' || newData.val() === 'Ex-BPH' || newData.val() === 'Ca-BPH' || newData.val() === 'BPH' || newData.val() === 'Koor' || newData.val() === 'Admin')"
         },
         "gens": {
           "$idx": {
@@ -271,7 +271,7 @@
             ".validate": "newData.isString() && newData.val().length <= 120"
           },
           "assigneeRole": {
-            ".validate": "newData.isString() && (newData.val() === 'PIC' || newData.val() === 'Koor' || newData.val() === 'BPH' || newData.val() === 'Ca-BPH')"
+            ".validate": "newData.isString() && (newData.val() === 'PIC' || newData.val() === 'Koor' || newData.val() === 'BPH' || newData.val() === 'Ca-BPH' || newData.val() === 'Ex-BPH')"
           },
           "jobdesk": {
             ".validate": "newData.isString() && newData.val().length <= 160"
@@ -346,7 +346,7 @@
           ".validate": "newData.isString() && newData.val().length <= 60"
         },
         "role": {
-          ".validate": "newData.isString() && (newData.val() === 'Member' || newData.val() === 'Ca-BPH' || newData.val() === 'BPH' || newData.val() === 'Koor' || newData.val() === 'Admin')"
+          ".validate": "newData.isString() && (newData.val() === 'Member' || newData.val() === 'Ex-BPH' || newData.val() === 'Ca-BPH' || newData.val() === 'BPH' || newData.val() === 'Koor' || newData.val() === 'Admin')"
         },
         "gens": {
           "$idx": {

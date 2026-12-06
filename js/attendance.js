@@ -19,11 +19,15 @@ import {
   isMemberUser,
   logAccountActivity,
   normalizeAccountRole,
+  normalizeGensList,
   renderRoleBadgeHtml
 } from './permissions.js';
 import {
   state
 } from './state.js';
+import {
+  icon
+} from './ui-kit.js';
 import {
   clampText,
   closeModal,
@@ -31,21 +35,18 @@ import {
   formatDateReadable,
   formatDateTimeReadable,
   formatHHMM,
+  formatRupiah,
   getSortedItems,
   handleWriteError,
   openModal,
   requirePermission,
   serverNow,
   showToast,
-  todayISO
+  todayISO,
+  unsubscribeKey
 } from './utils.js';
 
 // ==================== 1. FORMATTERS & HELPERS ====================
-function formatRupiah(amount) {
-  const num = Number(amount || 0);
-  if (!Number.isFinite(num)) return 'Rp 0';
-  return `Rp ${Math.max(0, Math.round(num)).toLocaleString('id-ID')}`;
-}
 
 function sanitizeFeeAmount(raw) {
   const cleaned = String(raw ?? '').replace(/[^\d]/g, '');
@@ -117,8 +118,13 @@ function isBphOrKoorRole(role) {
   return r === 'bph' || r === 'koor' || r === 'koordinator';
 }
 
+function isExBphRole(role) {
+  const r = String(role || '').trim().toLowerCase();
+  return r === 'ex-bph' || r === 'exbph' || r === 'ex bph';
+}
+
 function getDefaultFeeForRole(role) {
-  return isBphOrKoorRole(role) ? DEFAULT_FEE_BPH : DEFAULT_FEE_PIC;
+  return (isBphOrKoorRole(role) || isExBphRole(role)) ? DEFAULT_FEE_BPH : DEFAULT_FEE_PIC;
 }
 
 function getLivePicEventRole(picId, picObj = null) {
@@ -137,12 +143,14 @@ function getPicDefaultEventRole(picObj, picId = '') {
   const live = getLivePicEventRole(picId, picObj);
   if (live === 'BPH') return 'BPH';
   if (live === 'Ca-BPH') return 'Ca-BPH';
+  if (live === 'Ex-BPH') return 'Ex-BPH';
   return 'PIC';
 }
 
 function normalizeStoredAssigneeRole(rawRole, picObj = null, picId = '') {
   if (rawRole === 'BPH' || rawRole === 'Koor') return 'BPH';
   if (rawRole === 'Ca-BPH') return 'Ca-BPH';
+  if (rawRole === 'Ex-BPH') return 'Ex-BPH';
   if (rawRole === 'PIC' || rawRole === 'Member') return 'PIC';
   return getPicDefaultEventRole(picObj, picId);
 }
@@ -153,6 +161,9 @@ function renderAssigneeRoleBadge(role) {
   }
   if (role === 'Ca-BPH') {
     return renderRoleBadgeHtml('Ca-BPH');
+  }
+  if (isExBphRole(role)) {
+    return renderRoleBadgeHtml('Ex-BPH');
   }
   return renderRoleBadgeHtml('Member');
 }
@@ -236,27 +247,26 @@ function renderStatusBadge(st) {
   return `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider ${st.badgeClass}"${st.inlineStyle ? ` style="${st.inlineStyle}"` : ''}><span class="w-1.5 h-1.5 rounded-full ${st.dotClass}"></span>${escapeHtml(st.label)}</span>`;
 }
 
-// ==================== 2. MONITOR VISIBILITY FILTER FOR MEMBER ====================
-function isPicAssignedToRoom(room, picId) {
-  if (!room || !picId) return false;
-  if (room.assignedPicIds && room.assignedPicIds[picId] === true) return true;
-  if (room.eventGroupId && state.memberAttendance && state.memberAttendance[room.eventGroupId]) {
-    return true;
-  }
-  return false;
+// ==================== 2. SHARED BANNER & SUBSCRIPTIONS (ADMIN / KOOR) ====================
+function renderLateDeductionBanner(totalDeduction, totalMinutes, description) {
+  if (!totalDeduction || totalDeduction <= 0) return '';
+  return `
+    <div class="bg-amber-500/10 border border-amber-500/40 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="space-y-0.5">
+        <div class="text-xs font-bold text-amber-200">
+          Selisih Dana Potongan Keterlambatan: <span class="font-mono text-sm font-extrabold text-amber-300">${escapeHtml(formatRupiah(totalDeduction))}</span>
+          <span class="text-amber-200 font-normal">(${totalMinutes} menit total)</span>
+        </div>
+        <p class="text-[11px] text-slate-300">${description}</p>
+      </div>
+      <button type="button" data-action="absensi-add-to-kas" data-amount="${totalDeduction}"
+        class="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-elevated border border-amber-400/50 text-amber-200 text-xs font-extrabold whitespace-nowrap transition-colors shrink-0">
+        Tambahkan ke Uang Kas
+      </button>
+    </div>
+  `;
 }
 
-function filterRoomsForCurrentUser(rooms = []) {
-  if (!Array.isArray(rooms)) return [];
-  if (isMemberUser()) {
-    const picId = state.linkedPicId;
-    if (!picId) return [];
-    return rooms.filter((r) => isPicAssignedToRoom(r, picId));
-  }
-  return rooms;
-}
-
-// ==================== 3. SUBSCRIPTIONS (ADMIN / KOOR) ====================
 function ensureAttendanceSubscribed() {
   if (!state.isAdmin) return;
   const canRead = hasPermission('picAttendanceRead') || hasPermission('roomsWrite');
@@ -295,14 +305,8 @@ function ensureAttendanceSubscribed() {
 }
 
 function unsubscribeAttendanceData() {
-  if (typeof state.eventGroupsUnsub === 'function') {
-    state.eventGroupsUnsub();
-    state.eventGroupsUnsub = null;
-  }
-  if (typeof state.allPicAttendanceUnsub === 'function') {
-    state.allPicAttendanceUnsub();
-    state.allPicAttendanceUnsub = null;
-  }
+  unsubscribeKey('eventGroupsUnsub');
+  unsubscribeKey('allPicAttendanceUnsub');
   state.eventGroups = {};
   state.allPicAttendance = {};
   state.attendanceLoaded = false;
@@ -512,9 +516,12 @@ function applyEventGroupSelectionToRoomModal(evgId) {
   renderRoomEventGroupAndAssignSection();
 }
 
+let assignActiveFolder = '';
+
 function initRoomEventGroupAndAssign({ roomId = null, presetEventGroupId = '' } = {}) {
   state.roomAssignSearch = '';
   state.roomAssignPickerOpen = false;
+  assignActiveFolder = '';
 
   if (roomId && state.rooms[roomId]) {
     const r = state.rooms[roomId];
@@ -613,15 +620,117 @@ function renderRoomEventGroupAndAssignSection() {
   }
 }
 
+function extractNumericGens(rawGens) {
+  return normalizeGensList(rawGens)
+    .map((tag) => {
+      const m = tag.match(/^gen\s+(\d+)$/i);
+      return m ? Number(m[1]) : null;
+    })
+    .filter((n) => n !== null);
+}
+
+function renderAssignRolePill(liveRole) {
+  if (isBphOrKoorRole(liveRole)) {
+    return '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide bg-emerald-500/15 text-green-400 border border-emerald-500/40 shrink-0">BPH</span>';
+  }
+  if (liveRole === 'Ca-BPH') {
+    return '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide bg-blue-600/20 text-blue-400 border border-blue-500/40 shrink-0">CA-BPH</span>';
+  }
+  if (isExBphRole(liveRole)) {
+    return '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide bg-purple-500/15 text-purple-300 border border-purple-500/40 shrink-0">EX-BPH</span>';
+  }
+  return '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide bg-sky-500/15 text-sky-300 border border-sky-500/40 shrink-0">MEMBER</span>';
+}
+
+function buildAssignFolders(picsEntries) {
+  const genSet = new Set([14]);
+  picsEntries.forEach((p) => p.genNums.forEach((n) => genSet.add(n)));
+  const allGensDesc = Array.from(genSet).sort((a, b) => b - a);
+  const activeGens = allGensDesc.filter((n) => n >= 14);
+  const legacyGens = allGensDesc.filter((n) => n < 14);
+  const newestGen = activeGens.length > 0 ? activeGens[0] : 14;
+
+  const folders = [];
+  activeGens.forEach((n) => {
+    const bphItems = picsEntries.filter((p) =>
+      isBphOrKoorRole(p.liveRole) && (n === newestGen ? !p.genNums.some((g) => g > n) : p.genNums.includes(n))
+    );
+    const caBphItems = picsEntries.filter((p) =>
+      p.liveRole === 'Ca-BPH' && (n === newestGen ? (p.genNums.includes(n) || p.genNums.length === 0) : p.genNums.includes(n))
+    );
+    const memberItems = picsEntries.filter((p) => p.genNums.includes(n) && !isBphOrKoorRole(p.liveRole) && p.liveRole !== 'Ca-BPH');
+
+    if (n === newestGen || bphItems.length > 0) {
+      folders.push({
+        id: `gen-${n}-bph`,
+        label: n === newestGen ? `BPH Gen ${n} (Aktif)` : `BPH Gen ${n}`,
+        accent: 'bph',
+        items: bphItems
+      });
+    }
+    if (caBphItems.length > 0 || n === 14) {
+      folders.push({
+        id: `gen-${n}-cabph`,
+        label: `Ca-BPH Gen ${n}`,
+        accent: 'cabph',
+        items: caBphItems
+      });
+    }
+    if (memberItems.length > 0 || n === 14) {
+      folders.push({
+        id: `gen-${n}-member`,
+        label: `Member Gen ${n}`,
+        accent: 'member',
+        items: memberItems
+      });
+    }
+  });
+
+  legacyGens.forEach((n) => {
+    const items = picsEntries.filter((p) => p.genNums.includes(n));
+    if (items.length > 0) {
+      folders.push({
+        id: `gen-${n}-all`,
+        label: `Gen ${n} (BPH & Member)`,
+        accent: 'neutral',
+        items
+      });
+    }
+  });
+
+  const noGenItems = picsEntries.filter((p) => p.genNums.length === 0);
+  if (noGenItems.length > 0) {
+    folders.push({
+      id: 'gen-other',
+      label: 'Lainnya / Tanpa Gen',
+      accent: 'neutral',
+      items: noGenItems
+    });
+  }
+
+  return folders;
+}
+
+function getFolderBadgeClasses(accent, hasSelected) {
+  if (!hasSelected) return 'bg-canvas text-slate-400 border-line';
+  if (accent === 'bph') return 'bg-emerald-500/20 text-green-400 border-emerald-500/50';
+  if (accent === 'cabph') return 'bg-blue-600/25 text-blue-300 border-blue-500/50';
+  if (accent === 'member') return 'bg-sky-500/20 text-sky-300 border-sky-500/50';
+  return 'bg-brand/20 text-brand-soft border-brand/50';
+}
+
 function renderAssignPicWidget(container, scope = 'room') {
   const picsEntries = Object.entries(state.pics || {})
     .filter(([, p]) => p && typeof p === 'object' && p.active !== false)
     .map(([id, p]) => {
       const liveRole = getLivePicEventRole(id, p);
+      const rawGens = p.gens || (p.linkedUid ? state.managedAccounts?.[p.linkedUid]?.gens : null);
       return {
         id,
         name: String(p.name || '').trim(),
-        liveRole
+        liveRole,
+        gens: normalizeGensList(rawGens),
+        genNums: extractNumericGens(rawGens)
       };
     })
     .filter((p) => p.liveRole !== 'Admin')
@@ -633,15 +742,65 @@ function renderAssignPicWidget(container, scope = 'room') {
     });
 
   const selectedIds = new Set((state.roomAssignDraft || []).map((x) => x.picId));
-  const q = (state.roomAssignSearch || '').trim().toLowerCase();
-  const filteredPics = picsEntries.filter((p) => {
-    if (!q) return true;
-    return p.name.toLowerCase().includes(q) || p.liveRole.toLowerCase().includes(q);
-  });
+  const folders = buildAssignFolders(picsEntries);
+  if (!assignActiveFolder || !folders.some((f) => f.id === assignActiveFolder)) {
+    assignActiveFolder = folders[0]?.id || '';
+  }
+  const currentFolder = folders.find((f) => f.id === assignActiveFolder) || folders[0] || { id: '', label: '', accent: 'neutral', items: [] };
 
-  const bphCount = state.roomAssignDraft.filter((x) => isBphOrKoorRole(x.assigneeRole)).length;
-  const caBphCount = state.roomAssignDraft.filter((x) => x.assigneeRole === 'Ca-BPH').length;
-  const picCount = state.roomAssignDraft.filter((x) => !isBphOrKoorRole(x.assigneeRole) && x.assigneeRole !== 'Ca-BPH').length;
+  const q = (state.roomAssignSearch || '').trim().toLowerCase();
+  const isCrossSearch = q.length > 0;
+  const displayedPics = isCrossSearch
+    ? picsEntries.filter((p) =>
+        p.name.toLowerCase().includes(q)
+        || p.liveRole.toLowerCase().includes(q)
+        || p.gens.some((g) => g.toLowerCase().includes(q))
+      )
+    : currentFolder.items;
+
+  const allDisplayedSelected = displayedPics.length > 0 && displayedPics.every((p) => selectedIds.has(p.id));
+  const displayedIdsCsv = displayedPics.map((p) => p.id).join(',');
+
+  const bphDraft = state.roomAssignDraft.filter((x) => isBphOrKoorRole(x.assigneeRole));
+  const caBphDraft = state.roomAssignDraft.filter((x) => x.assigneeRole === 'Ca-BPH');
+  const exBphDraft = state.roomAssignDraft.filter((x) => isExBphRole(x.assigneeRole));
+  const memberDraft = state.roomAssignDraft.filter((x) => !isBphOrKoorRole(x.assigneeRole) && x.assigneeRole !== 'Ca-BPH' && !isExBphRole(x.assigneeRole));
+
+  const roleChipGroups = [
+    {
+      key: 'bph',
+      title: `BPH (${bphDraft.length})`,
+      items: bphDraft,
+      titleCls: 'text-green-400',
+      chipCls: 'bg-emerald-500/10 border-emerald-500/35 text-emerald-100 hover:border-emerald-400/60',
+      removeCls: 'text-emerald-300/80 hover:text-red-300 hover:bg-red-950/70'
+    },
+    {
+      key: 'cabph',
+      title: `CA-BPH (${caBphDraft.length})`,
+      items: caBphDraft,
+      titleCls: 'text-blue-400',
+      chipCls: 'bg-blue-600/15 border-blue-500/40 text-blue-100 hover:border-blue-400/70',
+      removeCls: 'text-blue-300/80 hover:text-red-300 hover:bg-red-950/70'
+    },
+    {
+      key: 'exbph',
+      title: `EX-BPH (${exBphDraft.length})`,
+      items: exBphDraft,
+      titleCls: 'text-purple-300',
+      chipCls: 'bg-purple-500/10 border-purple-500/35 text-purple-100 hover:border-purple-400/60',
+      removeCls: 'text-purple-300/80 hover:text-red-300 hover:bg-red-950/70'
+    },
+    {
+      key: 'member',
+      title: `MEMBER (${memberDraft.length})`,
+      items: memberDraft,
+      titleCls: 'text-sky-300',
+      chipCls: 'bg-sky-500/10 border-sky-500/35 text-sky-100 hover:border-sky-400/60',
+      removeCls: 'text-sky-300/80 hover:text-red-300 hover:bg-red-950/70'
+    }
+  ].filter((g) => g.items.length > 0);
+
   const isEdit = Boolean(document.getElementById('room-form-id')?.value);
   const isJoiningExistingGroup = scope === 'room' && !isEdit && state.roomEventGroupMode === 'existing' && Boolean(state.roomEventGroupId);
 
@@ -665,64 +824,120 @@ function renderAssignPicWidget(container, scope = 'room') {
       ` : ''}
 
       ${state.roomAssignPickerOpen ? `
-        <div class="rounded-xl bg-surface border border-line-strong p-3 space-y-2.5">
-          <div class="flex items-center gap-2">
-            <input id="assign-pic-search-${scope}" type="text" value="${escapeHtml(state.roomAssignSearch || '')}"
-              placeholder="Cari nama PIC / BPH / Ca-BPH..."
-              data-assign-search="${scope}"
-              class="flex-1 px-3 py-2 rounded-lg bg-canvas border border-line focus:border-brand focus:outline-none text-xs text-white placeholder-slate-500" />
-            <span class="text-[11px] text-slate-400 font-mono shrink-0">${selectedIds.size}/${picsEntries.length}</span>
-          </div>
+        <div class="rounded-xl bg-surface border border-line-strong overflow-hidden">
           ${picsEntries.length === 0 ? `
-            <div class="py-4 text-center text-xs text-slate-400">Data PIC belum termuat atau masih kosong.</div>
+            <div class="py-6 text-center text-xs text-slate-400">Data PIC belum termuat atau masih kosong.</div>
           ` : `
-            <div class="overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 pr-1" style="max-height:13rem;">
-              ${filteredPics.map((p) => {
-                const checked = selectedIds.has(p.id);
-                return `
-                  <label class="flex items-center gap-2.5 px-2.5 py-2 rounded-lg border cursor-pointer transition-colors ${checked ? 'bg-brand/15 border-brand/50 text-white' : 'bg-canvas/70 border-line hover:border-line-strong text-slate-300'}">
-                    <input type="checkbox" data-action="assign-toggle-pic" data-pic-id="${escapeHtml(p.id)}" data-scope="${scope}" ${checked ? 'checked' : ''}
-                      class="w-4 h-4 rounded border-line-strong bg-canvas accent-brand cursor-pointer shrink-0" />
-                    <div class="min-w-0 flex-1 flex items-center justify-between gap-2">
-                      <span class="text-xs font-semibold truncate">${escapeHtml(p.name)}</span>
-                      ${renderRoleBadgeHtml(p.liveRole, { compact: true })}
+            <div class="flex flex-col md:flex-row min-h-[16rem]">
+              <!-- Left Sidebar: Generation / Role Folders -->
+              <div id="assign-folder-list-${scope}" class="w-full md:w-56 shrink-0 border-b md:border-b-0 md:border-r border-line bg-canvas/60 p-2 space-y-1 md:max-h-[19rem] overflow-y-auto">
+                <div class="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">Folder Generasi &amp; Role</div>
+                <div class="flex md:flex-col gap-1.5 md:gap-1 overflow-x-auto md:overflow-x-visible pb-1 md:pb-0">
+                  ${folders.map((folder) => {
+                    const isActive = !isCrossSearch && folder.id === currentFolder.id;
+                    const selCount = folder.items.filter((p) => selectedIds.has(p.id)).length;
+                    const badgeCls = getFolderBadgeClasses(folder.accent, selCount > 0);
+                    return `
+                      <button type="button" data-action="assign-select-folder" data-folder-id="${escapeHtml(folder.id)}" data-scope="${scope}"
+                        class="shrink-0 md:w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border text-left text-xs transition-colors ${isActive
+                          ? 'bg-brand/15 border-brand/50 text-white font-bold'
+                          : 'bg-surface/60 border-transparent hover:border-line-strong hover:bg-elevated/60 text-slate-300 font-medium'}">
+                        <span class="truncate">${escapeHtml(folder.label)}</span>
+                        <span class="px-1.5 py-0.5 rounded border font-mono text-[10px] font-bold shrink-0 ${badgeCls}">${selCount} / ${folder.items.length}</span>
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+
+              <!-- Right Panel: Search, Select All, & Personnel List -->
+              <div class="flex-1 min-w-0 flex flex-col">
+                <div class="p-2.5 border-b border-line bg-surface/90 space-y-2">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <div class="relative flex-1 min-w-[160px]">
+                      <input id="assign-pic-search-${scope}" type="text" value="${escapeHtml(state.roomAssignSearch || '')}"
+                        placeholder="Cari nama lintas semua folder/gen..."
+                        data-assign-search="${scope}"
+                        class="w-full px-3 py-1.5 rounded-lg bg-canvas border border-line focus:border-brand focus:outline-none text-xs text-white placeholder-slate-500" />
                     </div>
-                  </label>
-                `;
-              }).join('')}
+                    <button type="button" data-action="assign-select-all-folder" data-pic-ids="${escapeHtml(displayedIdsCsv)}" data-mode="${allDisplayedSelected ? 'clear' : 'select'}" data-scope="${scope}"
+                      ${displayedPics.length === 0 ? 'disabled' : ''}
+                      class="px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors shrink-0 disabled:opacity-40 disabled:cursor-not-allowed ${allDisplayedSelected
+                        ? 'bg-red-950/60 hover:bg-red-900/70 border-red-700/60 text-red-200'
+                        : 'bg-elevated hover:bg-brand/20 border-line-strong hover:border-brand/50 text-brand-soft'}">
+                      ${allDisplayedSelected ? 'Batal Pilih' : 'Pilih Semua'}
+                    </button>
+                  </div>
+                  <div class="flex items-center justify-between gap-2 text-[11px] text-slate-400">
+                    <span class="truncate font-semibold text-slate-300">
+                      ${isCrossSearch ? `Pencarian Lintas Folder (${displayedPics.length} hasil)` : escapeHtml(currentFolder.label)}
+                    </span>
+                    <span class="font-mono shrink-0">${displayedPics.filter((p) => selectedIds.has(p.id)).length}/${displayedPics.length}</span>
+                  </div>
+                </div>
+
+                <div id="assign-pic-list-${scope}" class="flex-1 overflow-y-auto p-2 space-y-1.5 max-h-[15rem]">
+                  ${displayedPics.length === 0 ? `
+                    <div class="py-6 text-center text-xs text-slate-400">
+                      ${isCrossSearch ? `Tidak ada personel dengan kata kunci "${escapeHtml(state.roomAssignSearch)}".` : 'Belum ada personel di folder ini.'}
+                    </div>
+                  ` : displayedPics.map((p) => {
+                    const checked = selectedIds.has(p.id);
+                    return `
+                      <label class="flex items-center gap-2.5 px-2.5 py-2 rounded-lg border cursor-pointer transition-colors ${checked ? 'bg-brand/15 border-brand/50 text-white' : 'bg-canvas/70 border-line hover:border-line-strong text-slate-300'}">
+                        <input type="checkbox" data-action="assign-toggle-pic" data-pic-id="${escapeHtml(p.id)}" data-scope="${scope}" ${checked ? 'checked' : ''}
+                          class="w-4 h-4 rounded border-line-strong bg-canvas accent-brand cursor-pointer shrink-0" />
+                        <div class="min-w-0 flex-1 flex items-center justify-between gap-2">
+                          <span class="text-xs font-semibold truncate">${escapeHtml(p.name)}</span>
+                          ${renderAssignRolePill(p.liveRole)}
+                        </div>
+                      </label>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
             </div>
           `}
         </div>
       ` : ''}
 
-      ${state.roomAssignDraft.length === 0 ? `
-        <div class="text-xs text-slate-500 italic py-1">Belum ada PIC/BPH di-assign. Klik "Pilih PIC" untuk memilih banyak personel sekaligus.</div>
-      ` : `
-        <div class="space-y-1.5">
-          ${state.roomAssignDraft.map((item, idx) => `
-            <div class="px-3 py-2 rounded-xl bg-surface border border-line flex items-center justify-between gap-2.5">
-              <div class="flex items-center gap-2.5 min-w-0 flex-1">
-                <span class="font-mono text-[10px] text-slate-500 w-4 shrink-0">${idx + 1}.</span>
-                <span class="text-xs font-bold text-white truncate">${escapeHtml(item.name)}</span>
-                ${renderAssigneeRoleBadge(item.assigneeRole)}
-              </div>
-              <button type="button" data-action="assign-remove-pic" data-pic-id="${escapeHtml(item.picId)}" data-scope="${scope}"
-                class="p-1.5 rounded-lg text-slate-400 hover:text-red-300 hover:bg-red-950/80 transition-colors shrink-0" title="Hapus PIC dari event">
-                &times;
-              </button>
-            </div>
-          `).join('')}
-
-          <div class="pt-2 flex flex-wrap items-center justify-between gap-2 text-xs border-t border-line/70">
-            <div class="flex items-center gap-2 flex-wrap">
-              <span class="px-2 py-0.5 rounded font-bold role-badge-bph">${bphCount} BPH</span>
-              ${caBphCount > 0 ? `<span class="px-2 py-0.5 rounded font-bold role-badge-cabph">${caBphCount} Ca-BPH</span>` : ''}
-              <span class="px-2 py-0.5 rounded font-bold role-badge-member">${picCount} Member</span>
-            </div>
-            <span class="text-[11px] text-slate-400">Total ${state.roomAssignDraft.length} personel incharge</span>
-          </div>
+      <!-- Bottom Selected Panel: Compact Chips Grouped by Role -->
+      <div class="rounded-xl bg-surface/90 border border-line p-3 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs font-bold text-slate-200">
+            Personel Terpilih <span class="font-mono text-brand-soft">(${selectedIds.size}/${picsEntries.length})</span>
+          </span>
+          ${state.roomAssignDraft.length > 0 ? `
+            <button type="button" data-action="assign-clear-all" data-scope="${scope}"
+              class="px-2.5 py-1 rounded-lg bg-red-950/60 hover:bg-red-900/70 border border-red-700/50 text-[11px] font-bold text-red-200 transition-colors">
+              Hapus Semua
+            </button>
+          ` : ''}
         </div>
-      `}
+
+        ${state.roomAssignDraft.length === 0 ? `
+          <div class="text-xs text-slate-500 italic">Belum ada PIC/BPH di-assign. Klik "Pilih PIC" untuk memilih banyak personel sekaligus.</div>
+        ` : `
+          <div class="space-y-2.5">
+            ${roleChipGroups.map((grp) => `
+              <div class="space-y-1.5">
+                <div class="text-[10px] font-extrabold uppercase tracking-wider ${grp.titleCls}">${grp.title}</div>
+                <div class="flex flex-wrap gap-1.5">
+                  ${grp.items.map((item) => `
+                    <span class="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-full border text-xs font-semibold max-w-full ${grp.chipCls}">
+                      <span class="truncate">${escapeHtml(item.name)}</span>
+                      <button type="button" data-action="assign-remove-pic" data-pic-id="${escapeHtml(item.picId)}" data-scope="${scope}"
+                        class="w-4 h-4 rounded-full flex items-center justify-center text-[11px] leading-none transition-colors shrink-0 ${grp.removeCls}" title="Hapus ${escapeHtml(item.name)}">
+                        &#10005;
+                      </button>
+                    </span>
+                  `).join('')}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `}
+      </div>
     </div>
   `;
 }
@@ -748,11 +963,40 @@ function handleAssignPicToggle(picId, scope = 'room') {
 }
 
 function rerenderAssignWidget(scope = 'room') {
+  const listBefore = document.getElementById(`assign-pic-list-${scope}`);
+  const folderBefore = document.getElementById(`assign-folder-list-${scope}`);
+  const containerEl = scope === 'event-modal'
+    ? document.getElementById('edit-event-assign-widget')
+    : document.getElementById('room-assign-pic-section');
+  const outerScrollEl = containerEl ? containerEl.closest('.overflow-y-auto') : null;
+
+  const savedListScroll = listBefore ? listBefore.scrollTop : 0;
+  const savedFolderScroll = folderBefore ? folderBefore.scrollTop : 0;
+  const savedOuterScroll = outerScrollEl ? outerScrollEl.scrollTop : null;
+  const savedWinX = window.scrollX;
+  const savedWinY = window.scrollY;
+
   if (scope === 'event-modal') {
-    const el = document.getElementById('edit-event-assign-widget');
-    if (el) renderAssignPicWidget(el, 'event-modal');
+    if (containerEl) renderAssignPicWidget(containerEl, 'event-modal');
   } else {
     renderRoomEventGroupAndAssignSection();
+  }
+
+  const restoreScroll = () => {
+    const listAfter = document.getElementById(`assign-pic-list-${scope}`);
+    const folderAfter = document.getElementById(`assign-folder-list-${scope}`);
+    if (listAfter) listAfter.scrollTop = savedListScroll;
+    if (folderAfter) folderAfter.scrollTop = savedFolderScroll;
+    if (outerScrollEl && savedOuterScroll !== null) {
+      outerScrollEl.scrollTop = savedOuterScroll;
+    }
+    if (window.scrollY !== savedWinY) {
+      window.scrollTo(savedWinX, savedWinY);
+    }
+  };
+  restoreScroll();
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(restoreScroll);
   }
 }
 
@@ -1589,6 +1833,7 @@ function openEditEventAssignModal(evgId) {
   state.roomAssignDraft = loadAssignmentsForEventGroup(evgId);
   state.roomAssignSearch = '';
   state.roomAssignPickerOpen = false;
+  assignActiveFolder = '';
 
   const titleEl = document.getElementById('edit-event-assign-subtitle');
   if (titleEl) {
@@ -2122,23 +2367,11 @@ function renderAllEventsBudgetTabHtml(canWrite) {
       </div>
     </div>
 
-    ${grandLateDeduction > 0 ? `
-      <div class="bg-amber-500/10 border border-amber-500/40 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div class="space-y-0.5">
-          <div class="text-xs font-bold text-amber-200">
-            Selisih Dana Potongan Keterlambatan: <span class="font-mono text-sm font-extrabold text-amber-300">${escapeHtml(formatRupiah(grandLateDeduction))}</span>
-            <span class="text-amber-200 font-normal">(${grandLateMinutes} menit total)</span>
-          </div>
-          <p class="text-[11px] text-slate-300">
-            Nominal transfer event ke BPH tetap dihitung dari gross sebelum potongan keterlambatan; selisih ini merupakan sisa dari potongan fee PIC.
-          </p>
-        </div>
-        <button type="button" data-action="absensi-add-to-kas" data-amount="${grandLateDeduction}"
-          class="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-elevated border border-amber-400/50 text-amber-200 text-xs font-extrabold whitespace-nowrap transition-colors shrink-0">
-          Tambahkan ke Uang Kas
-        </button>
-      </div>
-    ` : ''}
+    ${renderLateDeductionBanner(
+      grandLateDeduction,
+      grandLateMinutes,
+      'Nominal transfer event ke BPH tetap dihitung dari gross sebelum potongan keterlambatan; selisih ini merupakan sisa dari potongan fee PIC.'
+    )}
 
     <!-- Search & Filter -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -2487,23 +2720,11 @@ function renderPicFeeTabHtml(canWrite) {
       </div>
     </div>
 
-    ${totalLateDeductionAll > 0 ? `
-      <div class="bg-amber-500/10 border border-amber-500/40 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div class="space-y-0.5">
-          <div class="text-xs font-bold text-amber-200">
-            Selisih Dana Potongan Keterlambatan: <span class="font-mono text-sm font-extrabold text-amber-300">${escapeHtml(formatRupiah(totalLateDeductionAll))}</span>
-            <span class="text-amber-200 font-normal">(${totalLateMinutesAll} menit total)</span>
-          </div>
-          <p class="text-[11px] text-slate-300">
-            Seluruh fee di tab ini sudah dipotong keterlambatan (-Rp 1.000/menit); selisihnya dapat dialokasikan ke kas.
-          </p>
-        </div>
-        <button type="button" data-action="absensi-add-to-kas" data-amount="${totalLateDeductionAll}"
-          class="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-elevated border border-amber-400/50 text-amber-200 text-xs font-extrabold whitespace-nowrap transition-colors shrink-0">
-          Tambahkan ke Uang Kas
-        </button>
-      </div>
-    ` : ''}
+    ${renderLateDeductionBanner(
+      totalLateDeductionAll,
+      totalLateMinutesAll,
+      'Seluruh fee di tab ini sudah dipotong keterlambatan (-Rp 1.000/menit); selisihnya dapat dialokasikan ke kas.'
+    )}
 
     <!-- Search & Filter -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -2941,6 +3162,44 @@ function handleAttendanceAction(action, actionEl) {
     case 'assign-remove-pic':
       handleAssignPicToggle(actionEl.dataset.picId, actionEl.dataset.scope || 'room');
       return true;
+    case 'assign-select-folder':
+      assignActiveFolder = actionEl.dataset.folderId || '';
+      state.roomAssignSearch = '';
+      rerenderAssignWidget(actionEl.dataset.scope || 'room');
+      return true;
+    case 'assign-select-all-folder': {
+      const ids = String(actionEl.dataset.picIds || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const mode = actionEl.dataset.mode === 'clear' ? 'clear' : 'select';
+      if (mode === 'clear') {
+        const removeSet = new Set(ids);
+        state.roomAssignDraft = (state.roomAssignDraft || []).filter((x) => !removeSet.has(x.picId));
+      } else {
+        const existingSet = new Set((state.roomAssignDraft || []).map((x) => x.picId));
+        ids.forEach((pid) => {
+          if (existingSet.has(pid)) return;
+          const picObj = state.pics?.[pid];
+          if (!picObj) return;
+          const liveRole = getPicDefaultEventRole(picObj, pid);
+          state.roomAssignDraft.push({
+            picId: pid,
+            name: String(picObj.name || pid),
+            assigneeRole: liveRole,
+            fee: getDefaultFeeForRole(liveRole),
+            isExistingRecord: false
+          });
+          existingSet.add(pid);
+        });
+      }
+      rerenderAssignWidget(actionEl.dataset.scope || 'room');
+      return true;
+    }
+    case 'assign-clear-all':
+      state.roomAssignDraft = [];
+      rerenderAssignWidget(actionEl.dataset.scope || 'room');
+      return true;
     default:
       return false;
   }
@@ -2951,12 +3210,9 @@ export {
   checkAndPerformAutoCheckIn,
   cleanupEventGroupAndAttendanceAfterRoomDelete,
   ensureAttendanceSubscribed,
-  filterRoomsForCurrentUser,
-  formatRupiah,
   getEarliestItemStartTime,
   handleAttendanceAction,
   initRoomEventGroupAndAssign,
-  isPicAssignedToRoom,
   loadAssignmentsForEventGroup,
   reactivateEventGroupOnRoomRestore,
   renderAbsensiView,

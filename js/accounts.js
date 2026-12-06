@@ -26,10 +26,8 @@ import {
   encodeEmailIndexKey,
   getAvailableGenOptions,
   getCaBphDefaultPermissions,
-  getDefaultLegacyLabel,
   getDefaultPermissionsForNewAccount,
   getDefaultPermissionsForRole,
-  getLegacyFallbackPermissions,
   getMemberDefaultPermissions,
   getPermissionLabel,
   getPrimaryGenSortValue,
@@ -49,9 +47,16 @@ import {
   formatDateTimeReadable,
   handleWriteError,
   openConfirm,
+  parseDelimitedMatrix,
   serverNow,
-  showToast
+  showToast,
+  unsubscribeKey
 } from './utils.js';
+import {
+  bindDropzone,
+  icon,
+  renderGenCheckboxGroup
+} from './ui-kit.js';
 import {
   navigateTo,
   scheduleRender
@@ -59,14 +64,8 @@ import {
 
 // ==================== MASTER-ONLY SUBSCRIPTIONS ====================
 function unsubscribeMasterAccounts() {
-  if (typeof state.managedAccountsUnsub === 'function') {
-    try { state.managedAccountsUnsub(); } catch (_) {}
-    state.managedAccountsUnsub = null;
-  }
-  if (typeof state.managedPermissionsUnsub === 'function') {
-    try { state.managedPermissionsUnsub(); } catch (_) {}
-    state.managedPermissionsUnsub = null;
-  }
+  unsubscribeKey('managedAccountsUnsub');
+  unsubscribeKey('managedPermissionsUnsub');
   state.managedAccounts = {};
   state.managedPermissions = {};
   state.managedAccountsLoaded = false;
@@ -106,10 +105,7 @@ function ensureMasterAccountsSubscribed() {
 }
 
 function unsubscribeMasterAccountLogs() {
-  if (typeof state.accountLogsUnsub === 'function') {
-    try { state.accountLogsUnsub(); } catch (_) {}
-    state.accountLogsUnsub = null;
-  }
+  unsubscribeKey('accountLogsUnsub');
   state.accountLogs = [];
   state.accountLogsLoading = false;
 }
@@ -167,11 +163,12 @@ function getManagedAccountList() {
         ? normalizeGensList(state.pics[linkedPicId].gens)
         : [];
       const gens = normalizeGensList([...normalizeGensList(acc.gens), ...picGens]);
+      const role = resolveAccountRole(acc, uid);
       return {
         uid,
         email: String(acc.email || '').trim(),
-        label: sanitizePublicLabel(acc.label, getDefaultLegacyLabel(uid)),
-        role: resolveAccountRole(acc, uid),
+        label: sanitizePublicLabel(acc.label, role === 'Master' ? 'Master' : role),
+        role,
         linkedPicId,
         gens,
         status: acc.status === 'deactive' ? 'deactive' : 'active',
@@ -181,9 +178,9 @@ function getManagedAccountList() {
     })
     .sort((a, b) => {
       if (a.status !== b.status) return a.status === 'active' ? -1 : 1;
-      const rank = { Admin: 0, BPH: 1, 'Ca-BPH': 2, Member: 3 };
-      const ra = rank[a.role] ?? 4;
-      const rb = rank[b.role] ?? 4;
+      const rank = { Admin: 0, BPH: 1, 'Ca-BPH': 2, 'Ex-BPH': 3, Member: 4 };
+      const ra = rank[a.role] ?? 5;
+      const rb = rank[b.role] ?? 5;
       if (ra !== rb) return ra - rb;
       return (a.label || a.email || a.uid).localeCompare(b.label || b.email || b.uid);
     });
@@ -268,6 +265,7 @@ function renderAccountsView() {
 
   const activeCount = allAccounts.filter((a) => a.status === 'active').length;
   const memberCount = allAccounts.filter((a) => a.role === 'Member').length;
+  const exBphCount = allAccounts.filter((a) => a.role === 'Ex-BPH').length;
   const cabphCount = allAccounts.filter((a) => a.role === 'Ca-BPH').length;
   const bphCount = allAccounts.filter((a) => a.role === 'BPH').length;
   const adminCount = allAccounts.filter((a) => a.role === 'Admin').length;
@@ -308,9 +306,9 @@ function renderAccountsView() {
       `
       : `
         <div class="bg-surface border border-line rounded-2xl overflow-hidden">
-          <div class="hidden sm:grid grid-cols-12 gap-3 px-5 py-3 bg-canvas/70 border-b border-line text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            <div class="col-span-5">Email &amp; Tautan PIC</div>
-            <div class="col-span-3">Role, Label &amp; Gen</div>
+          <div class="hidden sm:grid grid-cols-12 gap-3 px-4 sm:px-5 py-2.5 bg-canvas/70 border-b border-line text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            <div class="col-span-5">Nama, Email &amp; Tautan</div>
+            <div class="col-span-3">Role &amp; Gen</div>
             <div class="col-span-2">Status</div>
             <div class="col-span-2 text-right">Aksi</div>
           </div>
@@ -318,29 +316,25 @@ function renderAccountsView() {
             ${filtered.map((acc) => {
               const isActive = acc.status === 'active';
               const statusBadge = isActive
-                ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/40"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>Active</span>`
-                : `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-red-500/15 text-red-300 border border-red-500/40"><span class="w-1.5 h-1.5 rounded-full bg-red-400"></span>Deactive</span>`;
+                ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/40"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>Active</span>`
+                : `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-red-500/15 text-red-300 border border-red-500/40"><span class="w-1.5 h-1.5 rounded-full bg-red-400"></span>Deactive</span>`;
               const linkedPicName = acc.linkedPicId ? (state.pics?.[acc.linkedPicId]?.name || '') : '';
-              const linkBadgeHtml = acc.linkedPicId
-                ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-semibold text-emerald-300" title="PIC ID: ${escapeHtml(acc.linkedPicId)}">Terhubung PIC${linkedPicName ? `: ${escapeHtml(linkedPicName)}` : ''}</span>`
-                : (acc.role === 'Member'
-                  ? `<span class="inline-flex items-center px-2 py-0.5 rounded bg-elevated border border-line text-[10px] font-medium text-slate-400">Belum tertaut Data PIC</span>`
-                  : '');
+              const linkStatusHtml = acc.linkedPicId
+                ? `<span class="text-emerald-400 font-semibold shrink-0" title="${escapeHtml(linkedPicName ? `Terhubung PIC: ${linkedPicName}` : `PIC ID: ${acc.linkedPicId}`)}">&#10003; PIC Tertaut</span>`
+                : `<span class="text-slate-500 shrink-0">Belum Tertaut</span>`;
               return `
-                <div class="px-4 sm:px-5 py-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-center hover:bg-elevated/40 transition-colors">
+                <div class="px-4 sm:px-5 py-2.5 grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-3 items-center hover:bg-elevated/40 transition-colors" title="UID: ${escapeHtml(acc.uid)}">
                   <div class="sm:col-span-5 min-w-0">
-                    <div class="text-sm font-bold text-white truncate">${escapeHtml(acc.email || '(Email tidak tersedia)')}</div>
-                    <div class="flex flex-wrap items-center gap-1.5 mt-1">
-                      ${linkBadgeHtml}
-                      <span class="font-mono text-[10px] text-slate-500 truncate">UID: ${escapeHtml(acc.uid)}</span>
+                    <div class="text-sm sm:text-[15px] font-bold text-white truncate leading-snug">${escapeHtml(acc.label || acc.email || '(Tanpa Nama)')}</div>
+                    <div class="flex items-center gap-1.5 mt-0.5 text-[11px] text-slate-400 min-w-0">
+                      <span class="truncate">${escapeHtml(acc.email || '(Email tidak tersedia)')}</span>
+                      <span class="text-slate-600 shrink-0">&bull;</span>
+                      ${linkStatusHtml}
                     </div>
                   </div>
-                  <div class="sm:col-span-3 min-w-0 flex flex-wrap items-center gap-1.5">
-                    ${renderRoleBadge(acc.role)}
-                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-lg bg-elevated border border-line text-xs font-semibold text-slate-200 truncate max-w-full">
-                      ${escapeHtml(acc.label)}
-                    </span>
-                    ${acc.gens.length > 0 ? renderGenBadgesHtml(acc.gens.slice(0, 3), { compact: true }) : ''}
+                  <div class="sm:col-span-3 min-w-0 flex items-center gap-1.5 flex-nowrap overflow-hidden">
+                    <span class="shrink-0">${renderRoleBadge(acc.role)}</span>
+                    ${acc.gens.length > 0 ? `<span class="flex items-center gap-1 flex-nowrap shrink-0">${renderGenBadgesHtml(acc.gens.slice(0, 3), { compact: true })}</span>` : ''}
                   </div>
                   <div class="sm:col-span-2 flex items-center gap-2">
                     <span class="sm:hidden text-[11px] text-slate-400">Status:</span>
@@ -348,7 +342,7 @@ function renderAccountsView() {
                   </div>
                   <div class="sm:col-span-2 flex sm:justify-end">
                     <button type="button" data-action="open-account-detail" data-uid="${escapeHtml(acc.uid)}"
-                      class="w-full sm:w-auto px-3.5 py-2 rounded-lg bg-elevated hover:bg-amber-500/15 hover:border-amber-400/50 hover:text-amber-200 border border-line-strong text-xs font-bold text-slate-100 transition-colors flex items-center justify-center gap-1.5">
+                      class="w-full sm:w-auto px-3 py-1.5 rounded-lg bg-elevated hover:bg-amber-500/15 hover:border-amber-400/50 hover:text-amber-200 border border-line-strong text-xs font-bold text-slate-100 transition-colors flex items-center justify-center gap-1">
                       <span>Detail Akun</span>
                       <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
                         <polyline points="9 18 15 12 9 6"></polyline>
@@ -433,8 +427,6 @@ function renderAccountsView() {
         </div>
       </div>
 
-      ${legacyBannerHtml}
-
       <!-- Search, Role, Gen & Sort Filters -->
       <div class="space-y-2.5">
         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -450,6 +442,7 @@ function renderAccountsView() {
                 { key: 'Admin', label: `Admin (${adminCount})` },
                 { key: 'BPH', label: `BPH (${bphCount})` },
                 { key: 'Ca-BPH', label: `Ca-BPH (${cabphCount})` },
+                { key: 'Ex-BPH', label: `Ex-BPH (${exBphCount})` },
                 { key: 'Member', label: `Member (${memberCount})` }
               ].map((f) => `
                 <button type="button" data-action="accounts-role-filter" data-role="${f.key}"
@@ -484,6 +477,8 @@ function renderAccountsView() {
           Menampilkan ${filtered.length} dari ${allAccounts.length} akun &bull; Akun Master terlindungi permanen.
         </p>
       </div>
+
+      ${legacyBannerHtml}
 
       ${listHtml}
     </div>
@@ -557,7 +552,7 @@ function renderAccountDetailView() {
 
   const isActive = acc.status !== 'deactive';
   const currentRole = resolveAccountRole(acc, uid);
-  const currentLabel = sanitizePublicLabel(acc.label, getDefaultLegacyLabel(uid));
+  const currentLabel = sanitizePublicLabel(acc.label, currentRole === 'Master' ? 'Master' : currentRole);
   const linkedPicId = String(acc.linkedPicId || '').trim();
   const linkedPicObj = linkedPicId ? state.pics?.[linkedPicId] : null;
   const currentGens = normalizeGensList([
@@ -673,13 +668,14 @@ function renderAccountDetailView() {
         <div>
           <h2 class="text-base font-extrabold text-white">Kategori Role, Label Publik &amp; Tag Gen</h2>
           <p class="text-xs text-slate-400 mt-0.5">
-            Pilih <strong class="role-text-member">Member (PIC)</strong> (portal terbatas), <strong class="role-text-cabph">Ca-BPH</strong> (portal pribadi + kelola rundown &amp; Assign PIC + lihat Jadwal &amp; List PIC + API AI), <strong class="role-text-bph">BPH</strong> (akses operasional penuh + portal pribadi), atau <strong class="role-text-admin">Admin</strong> (akses penuh). Tag Gen mendukung multi-pilih agar riwayat Gen sebelumnya tetap tersimpan saat naik jabatan.
+            Pilih <strong class="role-text-member">Member (PIC)</strong> (portal terbatas), <strong class="role-text-exbph">Ex-BPH</strong> (akses dasar Member, fee 75rb), <strong class="role-text-cabph">Ca-BPH</strong> (portal pribadi + kelola rundown &amp; Assign PIC + lihat Jadwal &amp; List PIC + API AI), <strong class="role-text-bph">BPH</strong> (akses operasional penuh + portal pribadi), atau <strong class="role-text-admin">Admin</strong> (akses penuh). Tag Gen mendukung multi-pilih agar riwayat Gen sebelumnya tetap tersimpan saat naik jabatan.
           </p>
         </div>
         <form id="form-account-label" data-uid="${escapeHtml(uid)}" class="space-y-3.5">
           <div class="flex flex-col sm:flex-row gap-2.5">
             <select id="input-account-role" class="sm:w-44 px-3.5 py-2.5 rounded-xl bg-canvas border border-line focus:border-amber-400 focus:outline-none text-sm font-semibold text-white">
               <option value="Member" ${currentRole === 'Member' ? 'selected' : ''}>Member (PIC)</option>
+              <option value="Ex-BPH" ${currentRole === 'Ex-BPH' ? 'selected' : ''}>Ex-BPH</option>
               <option value="Ca-BPH" ${currentRole === 'Ca-BPH' ? 'selected' : ''}>Ca-BPH</option>
               <option value="BPH" ${currentRole === 'BPH' ? 'selected' : ''}>BPH</option>
               <option value="Admin" ${currentRole === 'Admin' ? 'selected' : ''}>Admin</option>
@@ -698,20 +694,7 @@ function renderAccountDetailView() {
               <span class="text-[11px] text-slate-400">Otomatis tersinkron ke profil Data PIC yang tertaut.</span>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-              ${genChoices.map((g) => {
-                const checked = currentGens.includes(g);
-                return `
-                  <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
-                    checked
-                      ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
-                      : 'bg-canvas border-line text-slate-300 hover:border-line-strong'
-                  }">
-                    <input type="checkbox" data-account-gen-cb value="${escapeHtml(g)}" ${checked ? 'checked' : ''}
-                      class="w-3.5 h-3.5 rounded border-line-strong bg-surface accent-brand" />
-                    <span>${escapeHtml(g)}</span>
-                  </label>
-                `;
-              }).join('')}
+              ${renderGenCheckboxGroup(genChoices, currentGens, 'data-account-gen-cb')}
             </div>
             <div>
               <input id="input-account-gens-extra" type="text" maxlength="80"
@@ -939,6 +922,7 @@ function openAddAccountModal() {
               <select id="add-account-role"
                 class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-line focus:border-amber-400 focus:outline-none text-sm font-semibold text-white">
                 <option value="Member" selected>Member (PIC)</option>
+                <option value="Ex-BPH">Ex-BPH</option>
                 <option value="Ca-BPH">Ca-BPH</option>
                 <option value="BPH">BPH</option>
                 <option value="Admin">Admin</option>
@@ -959,12 +943,7 @@ function openAddAccountModal() {
               <span class="text-[11px] text-slate-400">Otomatis digabungkan ke Data PIC jika Email Student cocok</span>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-              ${getAvailableGenOptions({ pics: state.pics, accounts: state.managedAccounts }).map((g) => `
-                <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-surface border border-line hover:border-line-strong text-xs font-semibold text-slate-300 cursor-pointer">
-                  <input type="checkbox" data-add-account-gen-cb value="${escapeHtml(g)}" class="w-3.5 h-3.5 rounded border-line-strong bg-canvas accent-amber-400" />
-                  <span>${escapeHtml(g)}</span>
-                </label>
-              `).join('')}
+              ${renderGenCheckboxGroup(getAvailableGenOptions({ pics: state.pics, accounts: state.managedAccounts }), [], 'data-add-account-gen-cb', 'amber')}
             </div>
             <input id="add-account-gens-extra" type="text" maxlength="80"
               placeholder="Tambah Gen lain (opsional, pisah koma mis: Gen 11, Gen 16)"
@@ -980,7 +959,7 @@ function openAddAccountModal() {
           <div id="add-account-perms-section" class="d-none space-y-2.5">
             <div class="flex items-center justify-between gap-2 flex-wrap">
               <div id="add-account-perms-title" class="text-xs font-bold uppercase tracking-wider text-slate-300">Hak Akses Awal (Ca-BPH / BPH / Admin)</div>
-              <div class="flex items-center gap-1.5">
+              <div class="flex items-center flex-wrap gap-1.5">
                 <button type="button" data-action="add-account-preset" data-preset="cabph"
                   class="px-2.5 py-1 rounded-md bg-elevated hover:bg-slate-700 border border-line text-[11px] font-semibold text-slate-200">
                   Default Ca-BPH
@@ -1032,7 +1011,9 @@ function openAddAccountModal() {
         if (permsTitle) {
           permsTitle.textContent = selectedRole === 'Ca-BPH'
             ? 'Hak Akses Awal — Ca-BPH (Portal Pribadi + Kelola Rundown & Assign PIC + Lihat Jadwal & List PIC + API AI)'
-            : `Hak Akses Awal — ${selectedRole} (Akses Penuh Operasional, dapat dikustomisasi)`;
+            : (selectedRole === 'Ex-BPH'
+              ? 'Hak Akses Awal — Ex-BPH (Default sama seperti Member; dapat dikustomisasi manual oleh Master)'
+              : `Hak Akses Awal — ${selectedRole} (Akses Penuh Operasional, dapat dikustomisasi)`);
         }
       }
     };
@@ -1153,6 +1134,7 @@ async function submitAddAccountForm(e) {
 
     const mergedGens = normalizeGensList([...inputGens, ...matchedPicGens]);
     const nowTs = serverNow();
+    const actorUid = state.user?.uid || 'master';
     const accountPayload = {
       email,
       label,
@@ -1160,8 +1142,8 @@ async function submitAddAccountForm(e) {
       status: 'active',
       createdAt: nowTs,
       updatedAt: nowTs,
-      createdBy: MASTER_UID,
-      updatedBy: MASTER_UID
+      createdBy: actorUid,
+      updatedBy: actorUid
     };
     if (mergedGens.length > 0) {
       accountPayload.gens = mergedGens;
@@ -1232,45 +1214,6 @@ async function submitAddAccountForm(e) {
 // ==================== 4B. MODAL: BULK CREATE AKUN (SHEETS TSV / CSV, SECONDARY APP) ====================
 let bulkPicEmailMapCache = new Map();
 let bulkPicNamesCache = {};
-
-function parseDelimitedMatrix(rawText, delimiter = '\t') {
-  const rows = [];
-  let curRow = [];
-  let curCell = '';
-  let inQuotes = false;
-  const str = String(rawText || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-
-  for (let i = 0; i < str.length; i += 1) {
-    const ch = str[i];
-    if (inQuotes) {
-      if (ch === '"' && str[i + 1] === '"') {
-        curCell += '"';
-        i += 1;
-      } else if (ch === '"') {
-        inQuotes = false;
-      } else {
-        curCell += ch;
-      }
-    } else if (ch === '"' && curCell === '') {
-      inQuotes = true;
-    } else if (ch === delimiter) {
-      curRow.push(curCell);
-      curCell = '';
-    } else if (ch === '\n') {
-      curRow.push(curCell);
-      rows.push(curRow);
-      curRow = [];
-      curCell = '';
-    } else {
-      curCell += ch;
-    }
-  }
-  if (curCell !== '' || curRow.length > 0) {
-    curRow.push(curCell);
-    rows.push(curRow);
-  }
-  return rows;
-}
 
 function parseBulkAccountsText(rawText) {
   const trimmed = String(rawText || '').trim();
@@ -1675,22 +1618,7 @@ function renderBulkAccountsModal() {
       showToast(`Gagal membaca file: ${err?.message || err}`, 'error');
     }
   };
-  if (dz && fileInput) {
-    dz.addEventListener('click', () => fileInput.click());
-    dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('bg-brand/10'); });
-    dz.addEventListener('dragleave', () => dz.classList.remove('bg-brand/10'));
-    dz.addEventListener('drop', (e) => {
-      e.preventDefault();
-      dz.classList.remove('bg-brand/10');
-      const f = e.dataTransfer?.files?.[0];
-      if (f) handleFile(f);
-    });
-    fileInput.addEventListener('change', (e) => {
-      const f = e.target.files?.[0];
-      e.target.value = '';
-      if (f) handleFile(f);
-    });
-  }
+  bindDropzone(dz, fileInput, handleFile);
 }
 
 async function runBulkCreateAccounts() {
@@ -1741,6 +1669,7 @@ async function runBulkCreateAccounts() {
         const matchedPicId = emailToPicId.get(row.email) || '';
         const matchedPicName = matchedPicId ? String(picsObj[matchedPicId]?.name || '') : '';
         const nowTs = serverNow();
+        const actorUid = state.user?.uid || 'master';
         const rowGens = row.gens?.length ? row.gens : normalizeGensList(state.bulkAccountDefaultGens || []);
         const mergedGens = normalizeGensList([
           ...rowGens,
@@ -1754,8 +1683,8 @@ async function runBulkCreateAccounts() {
           status: row.status,
           createdAt: nowTs,
           updatedAt: nowTs,
-          createdBy: MASTER_UID,
-          updatedBy: MASTER_UID
+          createdBy: actorUid,
+          updatedBy: actorUid
         };
         if (mergedGens.length > 0) {
           accountPayload.gens = mergedGens;
@@ -1872,6 +1801,7 @@ async function syncPicAccountsByStudentEmail() {
     let unmatchedMembers = 0;
     const activeLinkedPicIds = new Set();
 
+    const actorUid = state.user?.uid || 'master';
     Object.entries(accountsObj).forEach(([uid, acc]) => {
       if (!uid || uid === MASTER_UID || !acc || typeof acc !== 'object') return;
       const normEmail = normalizeEmail(acc.email);
@@ -1898,7 +1828,7 @@ async function syncPicAccountsByStudentEmail() {
         ]);
         updates[`userAccounts/${uid}/linkedPicId`] = matchedPicId;
         updates[`userAccounts/${uid}/updatedAt`] = nowTs;
-        updates[`userAccounts/${uid}/updatedBy`] = MASTER_UID;
+        updates[`userAccounts/${uid}/updatedBy`] = actorUid;
         updates[`pics/${matchedPicId}/linkedUid`] = uid;
         updates[`pics/${matchedPicId}/accountRole`] = accRole === 'Master' ? 'Admin' : accRole;
         if (mergedGens.length > 0) {
@@ -1981,7 +1911,7 @@ async function toggleAccountPermissionSwitch(uid, permKey) {
     await update(ref(db), {
       [`userPermissions/${uid}`]: updatedPerms,
       [`userAccounts/${uid}/updatedAt`]: serverNow(),
-      [`userAccounts/${uid}/updatedBy`]: MASTER_UID
+      [`userAccounts/${uid}/updatedBy`]: state.user?.uid || 'master'
     });
 
     logAccountActivity({
@@ -2012,7 +1942,7 @@ async function saveAccountLabel(uid) {
   }
 
   const checkedGens = Array.from(document.querySelectorAll('[data-account-gen-cb]:checked'))
-    .map((el) => el.dataset.accountGenCb);
+    .map((el) => el.value);
   const extraGenInput = document.getElementById('input-account-gens-extra');
   const nextGens = normalizeGensList([...checkedGens, ...(extraGenInput?.value ? [extraGenInput.value] : [])]);
 
@@ -2025,7 +1955,7 @@ async function saveAccountLabel(uid) {
     [`userAccounts/${uid}/role`]: nextRole,
     [`userAccounts/${uid}/gens`]: nextGens.length > 0 ? nextGens : null,
     [`userAccounts/${uid}/updatedAt`]: serverNow(),
-    [`userAccounts/${uid}/updatedBy`]: MASTER_UID
+    [`userAccounts/${uid}/updatedBy`]: state.user?.uid || 'master'
   };
   if (linkedPicId && state.pics?.[linkedPicId]) {
     updates[`pics/${linkedPicId}/accountRole`] = nextRole;
@@ -2071,7 +2001,7 @@ function confirmToggleAccountStatus(uid, nextStatus) {
         await update(ref(db), {
           [`userAccounts/${uid}/status`]: isDeactivating ? 'deactive' : 'active',
           [`userAccounts/${uid}/updatedAt`]: serverNow(),
-          [`userAccounts/${uid}/updatedBy`]: MASTER_UID
+          [`userAccounts/${uid}/updatedBy`]: state.user?.uid || 'master'
         });
 
         logAccountActivity({
@@ -2119,22 +2049,27 @@ async function syncLegacyAccountsToDb() {
     if (emailIdxKey) {
       updates[`accountEmailIndex/${emailIdxKey}`] = item.uid;
     }
-    if (!state.managedPermissions?.[item.uid]) {
-      updates[`userPermissions/${item.uid}`] = getLegacyFallbackPermissions(item.uid);
-    }
+    const perms = {};
+    ALL_PERMISSION_KEYS.forEach((k) => {
+      if (k === 'adminSecretsRead' || k === 'adminSecretsWrite') {
+        perms[k] = Boolean(item.hasSecrets);
+      } else {
+        perms[k] = true;
+      }
+    });
+    updates[`userPermissions/${item.uid}`] = perms;
   });
 
   try {
     await update(ref(db), updates);
     logAccountActivity({
-      action: 'account_sync',
+      action: 'account_sync_legacy',
       category: 'account',
-      detail: `Master menyinkronkan ${missing.length} akun eksisting ke database Account Management`,
-      target: 'legacy_sync'
+      detail: `Sinkronisasi ${missing.length} akun eksisting ke database (${missing.map((m) => m.email).join(', ')})`
     });
-    showToast(`${missing.length} akun eksisting berhasil disinkronkan.`, 'success');
+    showToast(`${missing.length} akun lama berhasil disinkronkan ke database.`, 'success');
   } catch (err) {
-    handleWriteError(err, 'Gagal menyinkronkan akun lama ke database.');
+    handleWriteError(err, 'Gagal menyinkronkan akun lama.');
   }
 }
 

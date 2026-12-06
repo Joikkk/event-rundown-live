@@ -547,41 +547,33 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   }
 }
 
-/* ==================== ROLE BADGE PALETTE (Member / Ca-BPH / BPH / Admin) ==================== */
-/* Member: sky-300 (#7dd3fc) */
-.role-badge-member {
-  color: #7dd3fc;
-  background-color: rgba(125, 211, 252, 0.15);
-  border: 1px solid rgba(125, 211, 252, 0.35);
-}
-.role-dot-member { background-color: #7dd3fc; }
-.role-text-member { color: #7dd3fc; }
+/* ==================== ROLE BADGE PALETTE (Member / Ex-BPH / Ca-BPH / BPH / Admin) ==================== */
+.role-badge-member { --role-color: #7dd3fc; --role-rgb: 125, 211, 252; --role-bd-alpha: 0.35; }
+.role-badge-exbph { --role-color: #c084fc; --role-rgb: 192, 132, 252; --role-bd-alpha: 0.38; }
+.role-badge-cabph { --role-color: #2563eb; --role-rgb: 37, 99, 235; --role-bd-alpha: 0.38; }
+.role-badge-bph { --role-color: #4ade80; --role-rgb: 74, 222, 128; --role-bd-alpha: 0.35; }
+.role-badge-admin { --role-color: #fb7185; --role-rgb: 251, 113, 133; --role-bd-alpha: 0.35; }
 
-/* Ca-BPH: blue-600 (#2563eb) */
-.role-badge-cabph {
-  color: #2563eb;
-  background-color: rgba(37, 99, 235, 0.15);
-  border: 1px solid rgba(37, 99, 235, 0.38);
-}
-.role-dot-cabph { background-color: #2563eb; }
-.role-text-cabph { color: #2563eb; }
-
-/* BPH (ex-Koor): green-400 (#4ade80) */
-.role-badge-bph {
-  color: #4ade80;
-  background-color: rgba(74, 222, 128, 0.15);
-  border: 1px solid rgba(74, 222, 128, 0.35);
-}
-.role-dot-bph { background-color: #4ade80; }
-.role-text-bph { color: #4ade80; }
-
-/* Admin: rose-400 (#fb7185) */
+.role-badge-member,
+.role-badge-exbph,
+.role-badge-cabph,
+.role-badge-bph,
 .role-badge-admin {
-  color: #fb7185;
-  background-color: rgba(251, 113, 133, 0.15);
-  border: 1px solid rgba(251, 113, 133, 0.35);
+  color: var(--role-color);
+  background-color: rgba(var(--role-rgb), 0.15);
+  border: 1px solid rgba(var(--role-rgb), var(--role-bd-alpha));
 }
+
+.role-dot-member { background-color: #7dd3fc; }
+.role-dot-exbph { background-color: #c084fc; }
+.role-dot-cabph { background-color: #2563eb; }
+.role-dot-bph { background-color: #4ade80; }
 .role-dot-admin { background-color: #fb7185; }
+
+.role-text-member { color: #7dd3fc; }
+.role-text-exbph { color: #c084fc; }
+.role-text-cabph { color: #2563eb; }
+.role-text-bph { color: #4ade80; }
 .role-text-admin { color: #fb7185; }
 
 /* ==================== MOBILE COMPACT BOTTOM NAV & MENU SHEET (CA-BPH & BPH ONLY) ==================== */
@@ -1037,80 +1029,58 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   -webkit-tap-highlight-color: transparent;
 }
 
-.jtb-pill-all {
-  background: rgba(30, 41, 59, 0.72);
-  border-color: rgba(71, 85, 105, 0.55);
-  color: #cbd5e1;
-}
-.jtb-pill-all:hover {
-  border-color: rgba(148, 163, 184, 0.7);
-  color: #ffffff;
-}
-.jtb-pill-all.is-active {
-  background: #22b8f0;
-  border-color: #38c9ff;
-  color: #04131f;
-  box-shadow: 0 0 16px rgba(34, 184, 240, 0.32);
-}
-
-.jtb-pill-green {
-  background: rgba(16, 185, 129, 0.12);
-  border-color: rgba(16, 185, 129, 0.3);
-  color: #34d399;
-}
-.jtb-pill-green:hover {
-  border-color: rgba(52, 211, 153, 0.55);
-}
-.jtb-pill-green.is-active {
-  background: #10b981;
-  border-color: #34d399;
-  color: #031d14;
-  box-shadow: 0 0 14px rgba(16, 185, 129, 0.3);
-}
-
-.jtb-pill-yellow {
-  background: rgba(234, 179, 8, 0.12);
-  border-color: rgba(234, 179, 8, 0.3);
-  color: #fbbf24;
-}
-.jtb-pill-yellow:hover {
-  border-color: rgba(250, 204, 21, 0.55);
-}
-.jtb-pill-yellow.is-active {
-  background: #eab308;
-  border-color: #facc15;
-  color: #1c1402;
-  box-shadow: 0 0 14px rgba(234, 179, 8, 0.28);
-}
-
-.jtb-pill-orange {
-  background: rgba(249, 115, 22, 0.13);
-  border-color: rgba(249, 115, 22, 0.32);
-  color: #fb923c;
-}
-.jtb-pill-orange:hover {
-  border-color: rgba(251, 146, 60, 0.58);
-}
-.jtb-pill-orange.is-active {
-  background: #f97316;
-  border-color: #fb923c;
-  color: #1f0d02;
-  box-shadow: 0 0 14px rgba(249, 115, 22, 0.28);
-}
-
+.jtb-pill-all,
+.jtb-pill-green,
+.jtb-pill-yellow,
+.jtb-pill-orange,
 .jtb-pill-red {
-  background: rgba(239, 68, 68, 0.13);
-  border-color: rgba(239, 68, 68, 0.32);
-  color: #f87171;
+  background: var(--pill-bg);
+  border-color: var(--pill-bd);
+  color: var(--pill-fg);
 }
+.jtb-pill-all:hover,
+.jtb-pill-green:hover,
+.jtb-pill-yellow:hover,
+.jtb-pill-orange:hover,
 .jtb-pill-red:hover {
-  border-color: rgba(248, 113, 113, 0.58);
+  border-color: var(--pill-hover-bd);
+  color: var(--pill-hover-fg, var(--pill-fg));
 }
+.jtb-pill-all.is-active,
+.jtb-pill-green.is-active,
+.jtb-pill-yellow.is-active,
+.jtb-pill-orange.is-active,
 .jtb-pill-red.is-active {
-  background: #ef4444;
-  border-color: #f87171;
-  color: #ffffff;
-  box-shadow: 0 0 14px rgba(239, 68, 68, 0.28);
+  background: var(--pill-act-bg);
+  border-color: var(--pill-act-bd);
+  color: var(--pill-act-fg);
+  box-shadow: 0 0 14px var(--pill-act-glow);
+}
+
+.jtb-pill-all {
+  --pill-bg: rgba(30, 41, 59, 0.72); --pill-bd: rgba(71, 85, 105, 0.55); --pill-fg: #cbd5e1;
+  --pill-hover-bd: rgba(148, 163, 184, 0.7); --pill-hover-fg: #ffffff;
+  --pill-act-bg: #22b8f0; --pill-act-bd: #38c9ff; --pill-act-fg: #04131f; --pill-act-glow: rgba(34, 184, 240, 0.32);
+}
+.jtb-pill-green {
+  --pill-bg: rgba(16, 185, 129, 0.12); --pill-bd: rgba(16, 185, 129, 0.3); --pill-fg: #34d399;
+  --pill-hover-bd: rgba(52, 211, 153, 0.55);
+  --pill-act-bg: #10b981; --pill-act-bd: #34d399; --pill-act-fg: #031d14; --pill-act-glow: rgba(16, 185, 129, 0.3);
+}
+.jtb-pill-yellow {
+  --pill-bg: rgba(234, 179, 8, 0.12); --pill-bd: rgba(234, 179, 8, 0.3); --pill-fg: #fbbf24;
+  --pill-hover-bd: rgba(250, 204, 21, 0.55);
+  --pill-act-bg: #eab308; --pill-act-bd: #facc15; --pill-act-fg: #1c1402; --pill-act-glow: rgba(234, 179, 8, 0.28);
+}
+.jtb-pill-orange {
+  --pill-bg: rgba(249, 115, 22, 0.13); --pill-bd: rgba(249, 115, 22, 0.32); --pill-fg: #fb923c;
+  --pill-hover-bd: rgba(251, 146, 60, 0.58);
+  --pill-act-bg: #f97316; --pill-act-bd: #fb923c; --pill-act-fg: #1f0d02; --pill-act-glow: rgba(249, 115, 22, 0.28);
+}
+.jtb-pill-red {
+  --pill-bg: rgba(239, 68, 68, 0.13); --pill-bd: rgba(239, 68, 68, 0.32); --pill-fg: #f87171;
+  --pill-hover-bd: rgba(248, 113, 113, 0.58);
+  --pill-act-bg: #ef4444; --pill-act-bd: #f87171; --pill-act-fg: #ffffff; --pill-act-glow: rgba(239, 68, 68, 0.28);
 }
 
 .jtb-legend {
@@ -1257,21 +1227,16 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   text-overflow: ellipsis;
 }
 
-.jtb-status-pill.is-green {
-  background: rgba(16, 185, 129, 0.14);
-  color: #34d399;
-}
-.jtb-status-pill.is-yellow {
-  background: rgba(234, 179, 8, 0.15);
-  color: #fbbf24;
-}
-.jtb-status-pill.is-orange {
-  background: rgba(249, 115, 22, 0.16);
-  color: #fb923c;
-}
+.jtb-status-pill.is-green { --jtb-bg: rgba(16, 185, 129, 0.14); --jtb-fg: #34d399; }
+.jtb-status-pill.is-yellow { --jtb-bg: rgba(234, 179, 8, 0.15); --jtb-fg: #fbbf24; }
+.jtb-status-pill.is-orange { --jtb-bg: rgba(249, 115, 22, 0.16); --jtb-fg: #fb923c; }
+.jtb-status-pill.is-red { --jtb-bg: rgba(239, 68, 68, 0.16); --jtb-fg: #f87171; }
+.jtb-status-pill.is-green,
+.jtb-status-pill.is-yellow,
+.jtb-status-pill.is-orange,
 .jtb-status-pill.is-red {
-  background: rgba(239, 68, 68, 0.16);
-  color: #f87171;
+  background: var(--jtb-bg);
+  color: var(--jtb-fg);
 }
 
 .jtb-timeline {
@@ -1310,25 +1275,14 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 .jtb-seg.is-busy {
   justify-content: center;
   padding: 0 6px;
+  background: var(--busy-bg);
+  border-color: var(--busy-bd);
+  color: var(--busy-fg);
 }
 
-.jtb-seg.is-busy-yellow {
-  background: rgba(234, 179, 8, 0.16);
-  border-color: rgba(234, 179, 8, 0.34);
-  color: #fbbf24;
-}
-
-.jtb-seg.is-busy-orange {
-  background: rgba(249, 115, 22, 0.17);
-  border-color: rgba(249, 115, 22, 0.36);
-  color: #fb923c;
-}
-
-.jtb-seg.is-busy-red {
-  background: rgba(239, 68, 68, 0.17);
-  border-color: rgba(239, 68, 68, 0.36);
-  color: #f87171;
-}
+.jtb-seg.is-busy-yellow { --busy-bg: rgba(234, 179, 8, 0.16); --busy-bd: rgba(234, 179, 8, 0.34); --busy-fg: #fbbf24; }
+.jtb-seg.is-busy-orange { --busy-bg: rgba(249, 115, 22, 0.17); --busy-bd: rgba(249, 115, 22, 0.36); --busy-fg: #fb923c; }
+.jtb-seg.is-busy-red { --busy-bg: rgba(239, 68, 68, 0.17); --busy-bd: rgba(239, 68, 68, 0.36); --busy-fg: #f87171; }
 
 .jtb-seg-label {
   overflow: hidden;

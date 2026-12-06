@@ -5,6 +5,9 @@ import {
   state
 } from './state.js';
 import {
+  bindDropzone
+} from './ui-kit.js';
+import {
   closeModal,
   openModal,
   requireAdmin,
@@ -412,23 +415,11 @@ function openPicPhotoPickerModal() {
   `;
 
   const dropzone = document.getElementById('pic-photo-dropzone');
+  const photoInput = document.getElementById('pic-form-photo-input');
   if (dropzone) {
-    dropzone.addEventListener('click', () => {
-      const photoInput = document.getElementById('pic-form-photo-input');
-      if (photoInput) photoInput.click();
-    });
-    dropzone.addEventListener('dragover', (e) => {
-      e.preventDefault();
-      dropzone.classList.add('bg-brand/10', 'border-brand');
-    });
-    dropzone.addEventListener('dragleave', () => {
-      dropzone.classList.remove('bg-brand/10');
-    });
-    dropzone.addEventListener('drop', (e) => {
-      e.preventDefault();
-      dropzone.classList.remove('bg-brand/10');
-      const droppedFile = e.dataTransfer?.files?.[0];
-      if (droppedFile) openPicCropModal(droppedFile);
+    bindDropzone(dropzone, photoInput, (file) => openPicCropModal(file), {
+      dragClasses: ['bg-brand/10', 'border-brand'],
+      bindInputChange: false
     });
   }
 
