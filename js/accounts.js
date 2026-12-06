@@ -306,9 +306,9 @@ function renderAccountsView() {
       `
       : `
         <div class="bg-surface border border-line rounded-2xl overflow-hidden">
-          <div class="hidden sm:grid grid-cols-12 gap-3 px-5 py-3 bg-canvas/70 border-b border-line text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            <div class="col-span-5">Email &amp; Tautan PIC</div>
-            <div class="col-span-3">Role, Label &amp; Gen</div>
+          <div class="hidden sm:grid grid-cols-12 gap-3 px-4 sm:px-5 py-2.5 bg-canvas/70 border-b border-line text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            <div class="col-span-5">Nama, Email &amp; Tautan</div>
+            <div class="col-span-3">Role &amp; Gen</div>
             <div class="col-span-2">Status</div>
             <div class="col-span-2 text-right">Aksi</div>
           </div>
@@ -316,29 +316,25 @@ function renderAccountsView() {
             ${filtered.map((acc) => {
               const isActive = acc.status === 'active';
               const statusBadge = isActive
-                ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/40"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>Active</span>`
-                : `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-red-500/15 text-red-300 border border-red-500/40"><span class="w-1.5 h-1.5 rounded-full bg-red-400"></span>Deactive</span>`;
+                ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/40"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>Active</span>`
+                : `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-red-500/15 text-red-300 border border-red-500/40"><span class="w-1.5 h-1.5 rounded-full bg-red-400"></span>Deactive</span>`;
               const linkedPicName = acc.linkedPicId ? (state.pics?.[acc.linkedPicId]?.name || '') : '';
-              const linkBadgeHtml = acc.linkedPicId
-                ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-semibold text-emerald-300" title="PIC ID: ${escapeHtml(acc.linkedPicId)}">Terhubung PIC${linkedPicName ? `: ${escapeHtml(linkedPicName)}` : ''}</span>`
-                : (acc.role === 'Member'
-                  ? `<span class="inline-flex items-center px-2 py-0.5 rounded bg-elevated border border-line text-[10px] font-medium text-slate-400">Belum tertaut Data PIC</span>`
-                  : '');
+              const linkStatusHtml = acc.linkedPicId
+                ? `<span class="text-emerald-400 font-semibold shrink-0" title="${escapeHtml(linkedPicName ? `Terhubung PIC: ${linkedPicName}` : `PIC ID: ${acc.linkedPicId}`)}">&#10003; PIC Tertaut</span>`
+                : `<span class="text-slate-500 shrink-0">Belum Tertaut</span>`;
               return `
-                <div class="px-4 sm:px-5 py-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-center hover:bg-elevated/40 transition-colors">
+                <div class="px-4 sm:px-5 py-2.5 grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-3 items-center hover:bg-elevated/40 transition-colors" title="UID: ${escapeHtml(acc.uid)}">
                   <div class="sm:col-span-5 min-w-0">
-                    <div class="text-sm font-bold text-white truncate">${escapeHtml(acc.email || '(Email tidak tersedia)')}</div>
-                    <div class="flex flex-wrap items-center gap-1.5 mt-1">
-                      ${linkBadgeHtml}
-                      <span class="font-mono text-[10px] text-slate-500 truncate">UID: ${escapeHtml(acc.uid)}</span>
+                    <div class="text-sm sm:text-[15px] font-bold text-white truncate leading-snug">${escapeHtml(acc.label || acc.email || '(Tanpa Nama)')}</div>
+                    <div class="flex items-center gap-1.5 mt-0.5 text-[11px] text-slate-400 min-w-0">
+                      <span class="truncate">${escapeHtml(acc.email || '(Email tidak tersedia)')}</span>
+                      <span class="text-slate-600 shrink-0">&bull;</span>
+                      ${linkStatusHtml}
                     </div>
                   </div>
-                  <div class="sm:col-span-3 min-w-0 flex flex-wrap items-center gap-1.5">
-                    ${renderRoleBadge(acc.role)}
-                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-lg bg-elevated border border-line text-xs font-semibold text-slate-200 truncate max-w-full">
-                      ${escapeHtml(acc.label)}
-                    </span>
-                    ${acc.gens.length > 0 ? renderGenBadgesHtml(acc.gens.slice(0, 3), { compact: true }) : ''}
+                  <div class="sm:col-span-3 min-w-0 flex items-center gap-1.5 flex-nowrap overflow-hidden">
+                    <span class="shrink-0">${renderRoleBadge(acc.role)}</span>
+                    ${acc.gens.length > 0 ? `<span class="flex items-center gap-1 flex-nowrap shrink-0">${renderGenBadgesHtml(acc.gens.slice(0, 3), { compact: true })}</span>` : ''}
                   </div>
                   <div class="sm:col-span-2 flex items-center gap-2">
                     <span class="sm:hidden text-[11px] text-slate-400">Status:</span>
@@ -346,7 +342,7 @@ function renderAccountsView() {
                   </div>
                   <div class="sm:col-span-2 flex sm:justify-end">
                     <button type="button" data-action="open-account-detail" data-uid="${escapeHtml(acc.uid)}"
-                      class="w-full sm:w-auto px-3.5 py-2 rounded-lg bg-elevated hover:bg-amber-500/15 hover:border-amber-400/50 hover:text-amber-200 border border-line-strong text-xs font-bold text-slate-100 transition-colors flex items-center justify-center gap-1.5">
+                      class="w-full sm:w-auto px-3 py-1.5 rounded-lg bg-elevated hover:bg-amber-500/15 hover:border-amber-400/50 hover:text-amber-200 border border-line-strong text-xs font-bold text-slate-100 transition-colors flex items-center justify-center gap-1">
                       <span>Detail Akun</span>
                       <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
                         <polyline points="9 18 15 12 9 6"></polyline>
