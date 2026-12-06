@@ -2049,10 +2049,7 @@ function renderAbsensiView() {
   container.dataset.mounted = '1';
 
   const canWrite = hasPermission('picAttendanceWrite');
-  const canViewKas = canViewUangKasLedger();
-  const activeTab = state.absensiTab === 'uang-kas' && canViewKas
-    ? 'uang-kas'
-    : (state.absensiTab === 'pic-fee' ? 'pic-fee' : 'events');
+  const activeTab = state.absensiTab === 'pic-fee' ? 'pic-fee' : 'events';
   const showRecapLabel = canAccessSelfPortal();
 
   const headerHtml = `
@@ -2060,14 +2057,14 @@ function renderAbsensiView() {
       <div>
         <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold uppercase tracking-wider mb-1.5">
           <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-          ${showRecapLabel ? 'Recap Absen, Budget &amp; Kas' : 'Absensi, Budget &amp; Kas'}
+          ${showRecapLabel ? 'Recap Absen &amp; Event Budget' : 'Absensi &amp; Event Budget'}
         </div>
         <div class="flex items-center gap-2.5 flex-wrap">
           <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">${showRecapLabel ? 'Recap Absen &amp; Budget' : 'Absensi PIC &amp; Budget'}</h1>
           <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-orange-500/15 border border-orange-500/35 text-[10px] font-bold uppercase tracking-wider text-orange-300">Dalam Pengembangan</span>
         </div>
         <p class="text-sm text-slate-400 mt-1">
-          Verifikasi kehadiran PIC/BPH, approval, pantau total budget per Event Group, pembayaran fee PIC, dan buku Uang Kas per Generasi.
+          Verifikasi kehadiran PIC/BPH, approval, pantau total budget per Event Group, status transfer dana ke BPH, dan pembayaran fee per PIC.
         </p>
       </div>
 
@@ -2094,25 +2091,9 @@ function renderAbsensiView() {
           }">
           PIC Fee
         </button>
-        ${canViewKas ? `
-          <button type="button" data-action="absensi-tab" data-tab="uang-kas"
-            class="px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-bold transition-colors ${
-              activeTab === 'uang-kas'
-                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                : 'bg-surface border-line text-slate-300 hover:text-white hover:bg-elevated'
-            }">
-            Uang Kas
-          </button>
-        ` : ''}
       </div>
     </div>
   `;
-
-  if (activeTab === 'uang-kas') {
-    ensureUangKasSubscribed();
-    container.innerHTML = `<div class="space-y-6">${headerHtml}${renderUangKasLedgerHtml({ readOnly: false })}</div>`;
-    return;
-  }
 
   if (activeTab === 'pic-fee') {
     container.innerHTML = `<div class="space-y-6">${headerHtml}${renderPicFeeTabHtml(canWrite)}</div>`;
@@ -3464,20 +3445,84 @@ function renderUangKasLedgerHtml({ readOnly = false } = {}) {
           </div>
         </div>
       </div>
+    </div>
+  `;
+}
 
-      <!-- Optional Module: BS untuk Edufair -->
+function renderBsEdufairContentHtml({ readOnly = false } = {}) {
+  const activeGen = kasState.activeGen || 'Gen 14';
+  const allKnownGens = normalizeGensList([
+    ...getAvailableGenOptions({ pics: state.pics, accounts: state.managedAccounts }),
+    ...Object.keys(kasState.ledgers || {}),
+    activeGen
+  ]);
+  const allowedGens = getAllowedUangKasGens(allKnownGens, activeGen);
+  if (allowedGens.length === 0) {
+    return `<div class="bg-surface border border-line rounded-2xl p-8 text-center text-sm text-slate-400">Belum ada tag Generasi pada akun Anda untuk membuka catatan BS Edufair.</div>`;
+  }
+
+  let selectedGen = kasState.selectedGen;
+  if (!selectedGen || !allowedGens.includes(selectedGen)) {
+    selectedGen = allowedGens.includes(activeGen) ? activeGen : allowedGens[allowedGens.length - 1];
+    kasState.selectedGen = selectedGen;
+  }
+
+  const isExBph = isExBphUser();
+  const isHistoricalForBph = isBphUser() && selectedGen !== activeGen;
+  const canEditThisGen = !readOnly && !isExBph && canManageUangKas() && !isHistoricalForBph;
+  const ledger = kasState.ledgers?.[selectedGen] || {};
+  const summary = computeKasLedgerSummary(ledger, selectedGen, state.pics);
+  const totalTf = summary.bsEntries.reduce((s, b) => s + b.tfAmount, 0);
+  const totalReturn = summary.bsEntries.reduce((s, b) => s + b.returnAmount, 0);
+  const pendingCount = summary.bsEntries.filter((b) => b.status !== 'clear').length;
+
+  return `
+    <div class="space-y-5">
+      <div class="bg-surface border border-line rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Periode Gen:</span>
+          ${allowedGens.map((g) => `
+            <button type="button" data-action="kas-select-gen" data-gen="${escapeHtml(g)}"
+              class="px-3 py-1.5 rounded-lg border text-xs font-bold transition-colors ${
+                g === selectedGen
+                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                  : 'bg-canvas border-line text-slate-300 hover:text-white'
+              }">
+              ${escapeHtml(g)}${g === activeGen ? ' (Aktif)' : ''}
+            </button>
+          `).join('')}
+          ${isExBph ? '<span class="px-2 py-0.5 rounded bg-purple-500/15 border border-purple-500/40 text-purple-300 text-[11px] font-bold">Ex-BPH Read-Only</span>' : ''}
+          ${isHistoricalForBph ? '<span class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-500/40 text-sky-300 text-[11px] font-bold">Arsip Gen Sebelumnya</span>' : ''}
+        </div>
+        ${canEditThisGen ? `
+          <button type="button" data-action="kas-toggle-bs"
+            class="px-3.5 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">
+            ${kasState.bsOpen ? 'Tutup Form BS' : '+ Catat BS Edufair'}
+          </button>
+        ` : ''}
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div class="bg-surface border border-line rounded-2xl p-4">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Nominal TF</div>
+          <div class="font-mono text-2xl font-extrabold text-white mt-1 tabular-nums">${escapeHtml(formatRupiah(totalTf))}</div>
+        </div>
+        <div class="bg-surface border border-line rounded-2xl p-4">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Nominal Balik</div>
+          <div class="font-mono text-2xl font-extrabold text-emerald-300 mt-1 tabular-nums">${escapeHtml(formatRupiah(totalReturn))}</div>
+        </div>
+        <div class="bg-surface border border-line rounded-2xl p-4">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Pending (Belum TF ke Ci Siska)</div>
+          <div class="font-mono text-2xl font-extrabold ${pendingCount > 0 ? 'text-amber-300' : 'text-emerald-300'} mt-1 tabular-nums">${pendingCount} <span class="text-xs font-semibold text-slate-400">/ ${summary.bsEntries.length} catatan</span></div>
+        </div>
+      </div>
+
       <div class="bg-surface border border-line rounded-2xl overflow-hidden">
         <div class="px-4 py-3 border-b border-line flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 class="text-sm font-extrabold text-white">BS untuk Edufair <span class="text-[11px] font-normal text-slate-400">(Opsional)</span></h2>
-            <p class="text-[11px] text-slate-400">Catatan terpisah untuk nominal TF, nominal balik, dan status transfer ke Ci Siska.</p>
+            <h2 class="text-sm font-extrabold text-white">Daftar BS untuk Edufair (${escapeHtml(selectedGen)})</h2>
+            <p class="text-[11px] text-slate-400">Catatan nominal TF, nominal balik, dan status transfer ke Ci Siska.</p>
           </div>
-          ${canEditThisGen ? `
-            <button type="button" data-action="kas-toggle-bs"
-              class="px-3 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-xs font-bold text-brand-soft">
-              ${kasState.bsOpen ? 'Tutup Form BS' : '+ Catat BS Edufair'}
-            </button>
-          ` : ''}
         </div>
         ${canEditThisGen && kasState.bsOpen ? `
           <div class="p-4 border-b border-line bg-canvas/80 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 text-xs">
@@ -3499,7 +3544,7 @@ function renderUangKasLedgerHtml({ readOnly = false } = {}) {
         ` : ''}
         <div class="divide-y divide-line/70">
           ${summary.bsEntries.length === 0
-            ? '<div class="p-5 text-center text-xs text-slate-400">Belum ada catatan BS untuk Edufair pada generasi ini.</div>'
+            ? '<div class="p-6 text-center text-xs text-slate-400">Belum ada catatan BS untuk Edufair pada generasi ini.</div>'
             : summary.bsEntries.map((b) => `
               <div class="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                 <div class="min-w-0 space-y-0.5">
@@ -3529,6 +3574,59 @@ function renderUangKasLedgerHtml({ readOnly = false } = {}) {
             `).join('')}
         </div>
       </div>
+    </div>
+  `;
+}
+
+function renderUangKasView() {
+  const container = document.getElementById('view-uang-kas');
+  if (!container) return;
+  if (!state.isAdmin || !canViewUangKasLedger()) {
+    container.innerHTML = '';
+    container.classList.add('d-none');
+    return;
+  }
+  ensureAttendanceSubscribed();
+  ensureUangKasSubscribed();
+  container.classList.remove('d-none');
+  container.dataset.mounted = '1';
+  container.innerHTML = `
+    <div class="space-y-6">
+      <div>
+        <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold uppercase tracking-wider mb-1.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+          Keuangan Kas PIC
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">Uang Kas PIC</h1>
+        <p class="text-sm text-slate-400 mt-1">Kelola saldo uang kas per Generasi, target nominal, approval pembayaran PIC, potongan telat hadir, dan audit log keluar-masuk.</p>
+      </div>
+      ${renderUangKasLedgerHtml({ readOnly: false })}
+    </div>
+  `;
+}
+
+function renderBsEdufairView() {
+  const container = document.getElementById('view-bs-edufair');
+  if (!container) return;
+  if (!state.isAdmin || !canViewUangKasLedger()) {
+    container.innerHTML = '';
+    container.classList.add('d-none');
+    return;
+  }
+  ensureUangKasSubscribed();
+  container.classList.remove('d-none');
+  container.dataset.mounted = '1';
+  container.innerHTML = `
+    <div class="space-y-6">
+      <div>
+        <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-sky-500/15 border border-sky-500/40 text-sky-300 text-[11px] font-bold uppercase tracking-wider mb-1.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span>
+          Operasional Edufair
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">BS untuk Edufair</h1>
+        <p class="text-sm text-slate-400 mt-1">Pencatatan khusus nominal TF, nominal balik, dan status penyelesaian (Pending / Clear) untuk keperluan Edufair.</p>
+      </div>
+      ${renderBsEdufairContentHtml({ readOnly: false })}
     </div>
   `;
 }
@@ -4100,8 +4198,10 @@ export {
   loadAssignmentsForEventGroup,
   reactivateEventGroupOnRoomRestore,
   renderAbsensiView,
+  renderBsEdufairView,
   renderMemberAttendanceSection,
   renderRoomEventGroupAndAssignSection,
+  renderUangKasView,
   rerenderAssignWidget,
   resolveAttendanceDisplayStatus,
   saveEventGroupAndAssignments,

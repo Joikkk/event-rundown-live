@@ -35,6 +35,7 @@ import {
 } from './monitor.js';
 import {
   canAccessSelfPortal,
+  canViewUangKasLedger,
   getActorLabel,
   getDefaultLegacyLabel,
   getDefaultPermissionsForRole,
@@ -310,7 +311,7 @@ function openLoginModal() {
 
 // Physically wipe all protected DOM containers when unauthorized or logged out
 function purgeProtectedDOM() {
-  ['view-workspace', 'view-history', 'view-jadwal', 'view-pic-data', 'view-pic-detail', 'view-absensi', 'view-accounts', 'view-member-portal'].forEach((id) => {
+  ['view-workspace', 'view-history', 'view-jadwal', 'view-pic-data', 'view-pic-detail', 'view-absensi', 'view-uang-kas', 'view-bs-edufair', 'view-accounts', 'view-member-portal'].forEach((id) => {
     const el = document.getElementById(id);
     if (el) {
       el.innerHTML = '';
@@ -1185,6 +1186,9 @@ function updateAuthUI() {
     toggleByPerm('nav-pic-data', canPicsRead);
     toggleByPerm('rail-group-pic-data', canPicsRead);
     toggleByPerm('nav-absensi', canAbsensiRead);
+    const canViewKas = canViewUangKasLedger();
+    toggleByPerm('nav-uang-kas', canViewKas);
+    toggleByPerm('nav-bs-edufair', canViewKas);
     toggleByPerm('btn-toggle-apikey', canSecretsWrite);
     if (!canSecretsWrite) {
       const apiKeyPanel = document.getElementById('import-apikey-panel');
@@ -1219,6 +1223,18 @@ const ADMIN_ROUTE_PERMS = {
     perm: 'picAttendanceRead',
     deniedMsg: 'Akun Anda tidak memiliki izin untuk mengakses modul Absensi PIC.',
     navDeniedMsg: 'Akun Anda tidak memiliki izin untuk melihat Absensi PIC.'
+  },
+  'uang-kas': {
+    perm: 'picAttendanceRead',
+    requireKasLedger: true,
+    deniedMsg: 'Akun Anda tidak memiliki izin untuk mengakses halaman Uang Kas.',
+    navDeniedMsg: 'Akun Anda tidak memiliki izin untuk melihat Uang Kas.'
+  },
+  'bs-edufair': {
+    perm: 'picAttendanceRead',
+    requireKasLedger: true,
+    deniedMsg: 'Akun Anda tidak memiliki izin untuk mengakses halaman BS Edufair.',
+    navDeniedMsg: 'Akun Anda tidak memiliki izin untuk melihat BS Edufair.'
   }
 };
 function isMobileOrStandalone() {
@@ -1524,7 +1540,7 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
 
   const routePermCfg = ADMIN_ROUTE_PERMS[route];
   if (routePermCfg) {
-    if (!hasPermission(routePermCfg.perm)) {
+    if (!hasPermission(routePermCfg.perm) || (routePermCfg.requireKasLedger && !canViewUangKasLedger())) {
       redirectAdminToSafeLanding(mobileMode, {
         silentRedirect,
         toastMsg: routePermCfg.deniedMsg
@@ -1534,12 +1550,14 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
     state.view = route;
     state.selectedRoomId = null;
     state.selectedAccountUid = null;
-    if (route === 'pic-data' || route === 'absensi') {
+    if (route === 'pic-data' || route === 'absensi' || route === 'uang-kas' || route === 'bs-edufair') {
       state.selectedPicId = null;
     }
-    if (route === 'absensi') {
+    if (route === 'absensi' || route === 'uang-kas' || route === 'bs-edufair') {
       loadMod('attendance').then((m) => {
-        if (state.isAdmin && state.view === 'absensi') m.ensureAttendanceSubscribed();
+        if (state.isAdmin && (state.view === 'absensi' || state.view === 'uang-kas' || state.view === 'bs-edufair')) {
+          m.ensureAttendanceSubscribed();
+        }
       });
     }
     if (window.location.search) replaceUrlToHash(`#${route}`);
@@ -1617,7 +1635,7 @@ function navigateTo(view, idParam = null) {
   const mobileMode = isMobileOrStandalone();
   const memberActive = isMemberUser();
   const selfPortalActive = canAccessSelfPortal();
-  const adminOnlyViews = ['workspace', 'history', 'jadwal', 'pic-data', 'pic-detail', 'absensi', 'accounts', 'account-detail', 'account-logs'];
+  const adminOnlyViews = ['workspace', 'history', 'jadwal', 'pic-data', 'pic-detail', 'absensi', 'uang-kas', 'bs-edufair', 'accounts', 'account-detail', 'account-logs'];
   const memberOnlyViews = ['my-profile', 'my-attendance'];
   const masterOnlyViews = ['accounts', 'account-detail', 'account-logs'];
 
@@ -1731,6 +1749,16 @@ function navigateTo(view, idParam = null) {
       if (state.isAdmin && state.view === 'absensi') m.ensureAttendanceSubscribed();
     });
     window.location.hash = '#absensi';
+  } else if (view === 'uang-kas') {
+    loadMod('attendance').then((m) => {
+      if (state.isAdmin && state.view === 'uang-kas') m.ensureAttendanceSubscribed();
+    });
+    window.location.hash = '#uang-kas';
+  } else if (view === 'bs-edufair') {
+    loadMod('attendance').then((m) => {
+      if (state.isAdmin && state.view === 'bs-edufair') m.ensureAttendanceSubscribed();
+    });
+    window.location.hash = '#bs-edufair';
   } else {
     window.location.hash = '#monitor';
   }
@@ -1809,6 +1837,8 @@ function renderAll() {
   const isPicDataActive = state.isAdmin && hasPermission('picsRead') && state.view === 'pic-data';
   const isPicDetailActive = state.isAdmin && hasAnyPermission(['picsRead', 'picProfilesRead']) && state.view === 'pic-detail';
   const isAbsensiActive = state.isAdmin && hasPermission('picAttendanceRead') && state.view === 'absensi';
+  const isUangKasActive = state.isAdmin && canViewUangKasLedger() && state.view === 'uang-kas';
+  const isBsEdufairActive = state.isAdmin && canViewUangKasLedger() && state.view === 'bs-edufair';
   const isAccountsListActive = isMasterUser() && state.view === 'accounts';
   const isAccountDetailActive = isMasterUser() && state.view === 'account-detail';
   const isAccountLogsActive = isMasterUser() && state.view === 'account-logs';
@@ -1851,6 +1881,8 @@ function renderAll() {
   setNavBtnStyle('nav-jadwal', isJadwalActive);
   setNavBtnStyle('nav-pic-data', isPicDataActive || isPicDetailActive);
   setNavBtnStyle('nav-absensi', isAbsensiActive);
+  setNavBtnStyle('nav-uang-kas', isUangKasActive);
+  setNavBtnStyle('nav-bs-edufair', isBsEdufairActive);
   setNavBtnStyle('nav-member-profile', isMemberProfileActive);
   setNavBtnStyle('nav-member-attendance', isMemberAttendanceActive);
 
@@ -1907,6 +1939,20 @@ function renderAll() {
     else loadMod('attendance').then(() => scheduleRender());
   } else {
     callIfLoaded('attendance', 'unmountAbsensiView');
+  }
+
+  if (isUangKasActive) {
+    if (modCache.attendance) modCache.attendance.renderUangKasView();
+    else loadMod('attendance').then(() => scheduleRender());
+  } else {
+    unmountProtectedView('view-uang-kas');
+  }
+
+  if (isBsEdufairActive) {
+    if (modCache.attendance) modCache.attendance.renderBsEdufairView();
+    else loadMod('attendance').then(() => scheduleRender());
+  } else {
+    unmountProtectedView('view-bs-edufair');
   }
 
   if (isAccountsModule) {
@@ -1995,6 +2041,8 @@ document.getElementById('btn-monitor-history').addEventListener('click', () => n
 document.getElementById('nav-jadwal').addEventListener('click', () => navigateTo('jadwal'));
 document.getElementById('nav-pic-data').addEventListener('click', () => navigateTo('pic-data'));
 document.getElementById('nav-absensi')?.addEventListener('click', () => navigateTo('absensi'));
+document.getElementById('nav-uang-kas')?.addEventListener('click', () => navigateTo('uang-kas'));
+document.getElementById('nav-bs-edufair')?.addEventListener('click', () => navigateTo('bs-edufair'));
 document.getElementById('nav-member-profile')?.addEventListener('click', () => navigateTo('my-profile'));
 document.getElementById('nav-member-attendance')?.addEventListener('click', () => navigateTo('my-attendance'));
 document.getElementById('nav-monitor-mobile')?.addEventListener('click', () => navigateTo('monitor'));
