@@ -1794,7 +1794,7 @@ function renderPicFormModal() {
                 <circle cx="12" cy="13" r="4"></circle>
               </svg>
             </button>
-            <input id="pic-form-photo-input" type="file" accept="image/*" class="hidden" />
+            <input id="pic-form-photo-input" type="file" accept="image/*,.heic,.heif" class="hidden" />
           </div>
 
           <div class="min-w-0 flex-1 space-y-1.5">

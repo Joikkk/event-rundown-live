@@ -627,6 +627,90 @@ function ensureSheetJsLoaded() {
   return sheetJsLoadPromise;
 }
 
+const HEIC_LIB_URL = 'https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js';
+const HEIC_LIB_SRI = 'sha384-OTofQ0MEeiSgh62havBcemCIK0gqj809wX6UA0uPISNMRnR6NZyCdGzX3SbLrgwL';
+let heicLibLoadPromise = null;
+
+function isHeicImageFile(file) {
+  if (!file) return false;
+  const type = String(file.type || '').toLowerCase();
+  const name = String(file.name || '').toLowerCase();
+  return /^image\/(heic|heif|heic-sequence|heif-sequence)$/.test(type) || /\.(heic|heif)$/.test(name);
+}
+
+function ensureHeic2AnyLoaded() {
+  if (typeof window !== 'undefined' && typeof window.heic2any === 'function') {
+    return Promise.resolve(window.heic2any);
+  }
+  if (heicLibLoadPromise) return heicLibLoadPromise;
+  heicLibLoadPromise = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = HEIC_LIB_URL;
+    script.integrity = HEIC_LIB_SRI;
+    script.crossOrigin = 'anonymous';
+    script.async = true;
+    script.onload = () => {
+      if (typeof window.heic2any === 'function') {
+        resolve(window.heic2any);
+      } else {
+        heicLibLoadPromise = null;
+        reject(new Error('Library konverter HEIC/HEIF selesai dimuat tetapi tidak tersedia.'));
+      }
+    };
+    script.onerror = () => {
+      heicLibLoadPromise = null;
+      script.remove();
+      reject(new Error('Gagal memuat konverter HEIC/HEIF. Periksa koneksi internet Anda lalu coba lagi.'));
+    };
+    document.head.appendChild(script);
+  });
+  return heicLibLoadPromise;
+}
+
+function canBrowserDecodeImageBlob(blob) {
+  return new Promise((resolve) => {
+    if (typeof URL === 'undefined' || typeof Image === 'undefined') {
+      resolve(false);
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      const ok = Boolean(img.naturalWidth && img.naturalHeight);
+      URL.revokeObjectURL(url);
+      resolve(ok);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(false);
+    };
+    img.src = url;
+  });
+}
+
+async function normalizeImageFileForBrowser(file) {
+  if (!file) throw new Error('File gambar tidak ditemukan.');
+  if (!isHeicImageFile(file)) return file;
+
+  // Safari (iOS/macOS) can decode HEIC/HEIF natively without downloading the converter
+  if (await canBrowserDecodeImageBlob(file)) {
+    return file;
+  }
+
+  const converter = await ensureHeic2AnyLoaded();
+  const converted = await converter({
+    blob: file,
+    toType: 'image/jpeg',
+    quality: 0.9
+  });
+  const outBlob = Array.isArray(converted) ? converted[0] : converted;
+  if (!(outBlob instanceof Blob)) {
+    throw new Error('Gagal mengonversi foto HEIC/HEIF ke JPEG.');
+  }
+  const baseName = String(file.name || 'photo').replace(/\.(heic|heif)$/i, '') || 'photo';
+  return new File([outBlob], `${baseName}.jpg`, { type: 'image/jpeg' });
+}
+
 function formatRupiah(amount) {
   const num = Number(amount || 0);
   if (!Number.isFinite(num)) return 'Rp 0';
@@ -766,9 +850,11 @@ export {
   getSortedItems,
   handleWriteError,
   hideGlobalAlert,
+  isHeicImageFile,
   isPicAssignedToRoom,
   isValidHHMM,
   minutesToHHMM,
+  normalizeImageFileForBrowser,
   openConfirm,
   openModal,
   pad2,

@@ -9,19 +9,22 @@ import {
 } from './ui-kit.js';
 import {
   closeModal,
+  isHeicImageFile,
+  normalizeImageFileForBrowser,
   openModal,
   requireAdmin,
   showToast
 } from './utils.js';
 
 // ---------- 7D-4. ADD / EDIT / DELETE PIC MODAL, 1:1 PHOTO CROPPER & FIREBASE CRUD ----------
-function loadImageFileForCrop(file) {
+async function loadImageFileForCrop(file) {
+  const isHeic = isHeicImageFile(file);
+  if (!file || (!isHeic && (!file.type || !file.type.startsWith('image/')))) {
+    throw new Error('File harus berupa gambar (JPG, PNG, WebP, atau HEIC/HEIF).');
+  }
+  const readyFile = await normalizeImageFileForBrowser(file);
   return new Promise((resolve, reject) => {
-    if (!file || !file.type || !file.type.startsWith('image/')) {
-      reject(new Error('File harus berupa gambar (JPG, PNG, atau WebP).'));
-      return;
-    }
-    const objectUrl = URL.createObjectURL(file);
+    const objectUrl = URL.createObjectURL(readyFile);
     const img = new Image();
     img.onload = () => {
       if (!img.naturalWidth || !img.naturalHeight) {
@@ -382,7 +385,7 @@ function openPicPhotoPickerModal() {
             untuk paste foto
           </div>
           <p class="text-xs text-slate-400 leading-relaxed max-w-xs mx-auto">
-            Mendukung <strong class="text-slate-200">Foto / Screenshot</strong> (JPG, PNG, WEBP). Foto yang dipilih atau di-paste akan langsung masuk ke editor crop 1:1.
+            Mendukung <strong class="text-slate-200">Foto / Screenshot</strong> (JPG, PNG, WEBP, HEIC/HEIF). Foto yang dipilih atau di-paste akan langsung masuk ke editor crop 1:1.
           </p>
         </div>
       </div>
@@ -433,6 +436,9 @@ function openPicPhotoPickerModal() {
 async function openPicCropModal(file) {
   if (!requireAdmin() || !state.picEditDraft) return;
   try {
+    if (isHeicImageFile(file)) {
+      showToast('Mengonversi foto HEIC/HEIF...', 'info');
+    }
     const { img, objectUrl } = await loadImageFileForCrop(file);
     if (state.picCropSession?.objectUrl) {
       try { URL.revokeObjectURL(state.picCropSession.objectUrl); } catch (_) {}

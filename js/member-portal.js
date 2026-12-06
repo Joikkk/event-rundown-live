@@ -50,6 +50,8 @@ import {
   escapeHtml,
   getSafePhotoDataUrl,
   handleWriteError,
+  isHeicImageFile,
+  normalizeImageFileForBrowser,
   openModal,
   sanitizePhotoDataUrlForWrite,
   showToast
@@ -135,7 +137,8 @@ function subscribeMemberPicData(picId) {
   state.memberPicUnsubs = unsubs;
 }
 
-function compressMemberPhotoSquare(file) {
+async function compressMemberPhotoSquare(file) {
+  const readyFile = await normalizeImageFileForBrowser(file);
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
@@ -169,7 +172,7 @@ function compressMemberPhotoSquare(file) {
       };
       img.src = reader.result;
     };
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(readyFile);
   });
 }
 
@@ -499,7 +502,7 @@ function renderMemberPortalView() {
               <div class="flex flex-wrap items-center gap-2">
                 <label class="px-3 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-xs font-semibold text-emerald-300 cursor-pointer transition-colors">
                   <span>${draft.photoDataUrl ? 'Ganti Foto' : 'Upload Foto'}</span>
-                  <input id="member-photo-input" type="file" accept="image/*" class="hidden" />
+                  <input id="member-photo-input" type="file" accept="image/*,.heic,.heif" class="hidden" />
                 </label>
                 ${draft.photoDataUrl ? `
                   <button type="button" data-action="member-remove-photo" class="px-3 py-1.5 rounded-lg bg-elevated hover:bg-red-950/80 hover:border-red-700 hover:text-red-200 border border-line text-xs font-semibold text-slate-400 transition-colors">
@@ -577,6 +580,9 @@ function renderMemberPortalView() {
         if (!file || !state.memberProfileDraft) return;
         syncMemberDraftFromDom();
         try {
+          if (isHeicImageFile(file)) {
+            showToast('Mengonversi foto HEIC/HEIF...', 'info');
+          }
           const dataUrl = await compressMemberPhotoSquare(file);
           state.memberProfileDraft.photoDataUrl = dataUrl;
           renderMemberPortalView();
