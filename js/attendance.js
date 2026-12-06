@@ -652,55 +652,17 @@ function renderAssignRolePill(liveRole) {
 }
 
 function buildAssignFolders(picsEntries) {
-  const genSet = new Set([14]);
+  const genSet = new Set();
   picsEntries.forEach((p) => p.genNums.forEach((n) => genSet.add(n)));
   const allGensDesc = Array.from(genSet).sort((a, b) => b - a);
-  const activeGens = allGensDesc.filter((n) => n >= 14);
-  const legacyGens = allGensDesc.filter((n) => n < 14);
-  const newestGen = activeGens.length > 0 ? activeGens[0] : 14;
 
   const folders = [];
-  activeGens.forEach((n) => {
-    const bphItems = picsEntries.filter((p) =>
-      isBphOrKoorRole(p.liveRole) && (n === newestGen ? !p.genNums.some((g) => g > n) : p.genNums.includes(n))
-    );
-    const caBphItems = picsEntries.filter((p) =>
-      p.liveRole === 'Ca-BPH' && (n === newestGen ? (p.genNums.includes(n) || p.genNums.length === 0) : p.genNums.includes(n))
-    );
-    const memberItems = picsEntries.filter((p) => p.genNums.includes(n) && !isBphOrKoorRole(p.liveRole) && p.liveRole !== 'Ca-BPH');
-
-    if (n === newestGen || bphItems.length > 0) {
-      folders.push({
-        id: `gen-${n}-bph`,
-        label: n === newestGen ? `BPH Gen ${n} (Aktif)` : `BPH Gen ${n}`,
-        accent: 'bph',
-        items: bphItems
-      });
-    }
-    if (caBphItems.length > 0 || n === 14) {
-      folders.push({
-        id: `gen-${n}-cabph`,
-        label: `Ca-BPH Gen ${n}`,
-        accent: 'cabph',
-        items: caBphItems
-      });
-    }
-    if (memberItems.length > 0 || n === 14) {
-      folders.push({
-        id: `gen-${n}-member`,
-        label: `Member Gen ${n}`,
-        accent: 'member',
-        items: memberItems
-      });
-    }
-  });
-
-  legacyGens.forEach((n) => {
+  allGensDesc.forEach((n) => {
     const items = picsEntries.filter((p) => p.genNums.includes(n));
     if (items.length > 0) {
       folders.push({
-        id: `gen-${n}-all`,
-        label: `Gen ${n} (BPH & Member)`,
+        id: `gen-${n}`,
+        label: `Gen ${n}`,
         accent: 'neutral',
         items
       });
@@ -840,7 +802,7 @@ function renderAssignPicWidget(container, scope = 'room') {
             <div class="flex flex-col md:flex-row min-h-[16rem]">
               <!-- Left Sidebar: Generation / Role Folders -->
               <div id="assign-folder-list-${scope}" class="w-full md:w-56 shrink-0 border-b md:border-b-0 md:border-r border-line bg-canvas/60 p-2 space-y-1 md:max-h-[19rem] overflow-y-auto">
-                <div class="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">Folder Generasi &amp; Role</div>
+                <div class="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">Folder Generasi</div>
                 <div class="flex md:flex-col gap-1.5 md:gap-1 overflow-x-auto md:overflow-x-visible pb-1 md:pb-0">
                   ${folders.map((folder) => {
                     const isActive = folder.id === currentFolder.id;
