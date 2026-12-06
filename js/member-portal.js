@@ -1,6 +1,7 @@
 import {
   checkAndPerformAutoCheckIn,
-  renderMemberAttendanceSection
+  renderMemberAttendanceSection,
+  renderMemberUangKasSection
 } from './attendance.js';
 import {
   EmailAuthProvider,
@@ -357,7 +358,7 @@ function renderMemberPortalView() {
   const container = document.getElementById('view-member-portal');
   if (!container) return;
 
-  if (!canAccessSelfPortal() || (state.view !== 'my-profile' && state.view !== 'my-attendance')) {
+  if (!canAccessSelfPortal() || (state.view !== 'my-profile' && state.view !== 'my-attendance' && state.view !== 'my-uang-kas')) {
     unmountProtectedView('view-member-portal');
     return;
   }
@@ -366,6 +367,7 @@ function renderMemberPortalView() {
   container.dataset.mounted = '1';
 
   const isAttendanceTab = state.view === 'my-attendance';
+  const isUangKasTab = state.view === 'my-uang-kas';
   const picId = state.linkedPicId;
   const isBph = isBphUser();
   const isCaBph = isCaBphUser();
@@ -384,7 +386,7 @@ function renderMemberPortalView() {
         </div>
         <div class="flex items-center gap-2.5 flex-wrap">
           <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-            ${isAttendanceTab ? 'Absensi &amp; Fee Saya' : 'Profil &amp; Jadwal Saya'}
+            ${isUangKasTab ? 'Uang Kas Saya' : (isAttendanceTab ? 'Absensi &amp; Fee Saya' : 'Profil &amp; Jadwal Saya')}
           </h1>
           ${isAttendanceTab ? '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-orange-500/15 border border-orange-500/35 text-[10px] font-bold uppercase tracking-wider text-orange-300">Dalam Pengembangan</span>' : ''}
         </div>
@@ -413,7 +415,7 @@ function renderMemberPortalView() {
         <p class="text-sm text-slate-400 max-w-lg mx-auto leading-relaxed">
           Email akun Anda (<span class="font-mono text-slate-200">${escapeHtml(state.user?.email || '-')}</span>) belum terhubung dengan profil PIC di database. Hubungi Admin / Master untuk memastikan Email Student Anda sudah diisi di Data PIC lalu klik <strong>Sync / Migrasi Data PIC</strong>.
         </p>
-        ${!isAttendanceTab ? `
+        ${!isAttendanceTab && !isUangKasTab ? `
           <div class="pt-2">
             <button type="button" data-action="member-open-change-password" class="px-4 py-2.5 rounded-xl bg-elevated hover:bg-slate-700 border border-line-strong text-xs sm:text-sm font-bold text-slate-100 transition-colors inline-flex items-center gap-2">
               ${icon('lock', 'w-4 h-4 text-brand-soft')}
@@ -448,6 +450,11 @@ function renderMemberPortalView() {
         </p>
       </div>
     `;
+    return;
+  }
+
+  if (isUangKasTab) {
+    renderMemberUangKasSection(container, pic, subTabsHtml);
     return;
   }
 

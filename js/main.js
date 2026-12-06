@@ -1148,6 +1148,10 @@ function updateAuthUI() {
       ? 'Recap Absensi — Approval, Event Budget & Status Paid'
       : 'Absensi PIC & Budget';
   }
+  const navMemberUangKas = document.getElementById('nav-member-uang-kas');
+  if (navMemberUangKas) {
+    navMemberUangKas.classList.toggle('d-none', !selfPortalActive || bphActive);
+  }
 
   if (btnMasterAccounts) {
     const isAccountsView = state.view === 'accounts' || state.view === 'account-detail' || state.view === 'account-logs';
@@ -1396,7 +1400,7 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
       return;
     }
 
-    if (req.route === 'my-profile' || req.route === 'my-attendance') {
+    if (req.route === 'my-profile' || req.route === 'my-attendance' || req.route === 'my-uang-kas') {
       state.view = req.route;
       state.selectedRoomId = null;
       state.selectedPicId = null;
@@ -1456,7 +1460,7 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
       state.selectedAccountUid = null;
       replaceUrlToHash('#monitor');
     } else {
-      const msg = (req.route === 'my-profile' || req.route === 'my-attendance')
+      const msg = (req.route === 'my-profile' || req.route === 'my-attendance' || req.route === 'my-uang-kas')
         ? 'Silakan login menggunakan akun Member (PIC) untuk membuka halaman ini.'
         : 'Akses halaman internal dibatasi khusus Admin. Silakan login terlebih dahulu.';
       promptUnauthorizedRedirect(msg);
@@ -1610,8 +1614,8 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
     return;
   }
 
-  // Self-Portal routes (Profil Saya & Absensi Saya) for Member, Ca-BPH & BPH
-  if (route === 'my-profile' || route === 'my-attendance') {
+  // Self-Portal routes (Profil Saya, Absensi Saya & Uang Kas Saya) for Member, Ca-BPH & BPH
+  if (route === 'my-profile' || route === 'my-attendance' || route === 'my-uang-kas') {
     if (canAccessSelfPortal()) {
       state.view = route;
       state.selectedRoomId = null;
@@ -1621,7 +1625,7 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
     } else {
       redirectAdminToSafeLanding(mobileMode, {
         silentRedirect,
-        toastMsg: 'Halaman Profil & Absensi Saya khusus untuk akun Member / Ca-BPH / BPH.'
+        toastMsg: 'Halaman Profil, Absensi & Uang Kas Saya khusus untuk akun Member / Ca-BPH / BPH.'
       });
     }
     return;
@@ -1636,7 +1640,7 @@ function navigateTo(view, idParam = null) {
   const memberActive = isMemberUser();
   const selfPortalActive = canAccessSelfPortal();
   const adminOnlyViews = ['workspace', 'history', 'jadwal', 'pic-data', 'pic-detail', 'absensi', 'uang-kas', 'bs-edufair', 'accounts', 'account-detail', 'account-logs'];
-  const memberOnlyViews = ['my-profile', 'my-attendance'];
+  const memberOnlyViews = ['my-profile', 'my-attendance', 'my-uang-kas'];
   const masterOnlyViews = ['accounts', 'account-detail', 'account-logs'];
 
   // Self-portal views (Member, Ca-BPH & BPH)
@@ -1845,7 +1849,8 @@ function renderAll() {
   const isAccountsModule = isAccountsListActive || isAccountDetailActive || isAccountLogsActive;
   const isMemberProfileActive = selfPortalActive && state.view === 'my-profile';
   const isMemberAttendanceActive = selfPortalActive && state.view === 'my-attendance';
-  const isMemberPortalActive = isMemberProfileActive || isMemberAttendanceActive;
+  const isMemberUangKasActive = selfPortalActive && state.view === 'my-uang-kas';
+  const isMemberPortalActive = isMemberProfileActive || isMemberAttendanceActive || isMemberUangKasActive;
   const isRundownModule = state.view === 'monitor' || state.view === 'room' || isHistoryActive;
 
   const activeRooms = getActiveRoomList();
@@ -1885,6 +1890,7 @@ function renderAll() {
   setNavBtnStyle('nav-bs-edufair', isBsEdufairActive);
   setNavBtnStyle('nav-member-profile', isMemberProfileActive);
   setNavBtnStyle('nav-member-attendance', isMemberAttendanceActive);
+  setNavBtnStyle('nav-member-uang-kas', isMemberUangKasActive);
 
   // Master Monitor Stats Strip & Footer: HIDDEN completely on Mobile / APK
   const appFooter = document.getElementById('app-footer');
@@ -2045,6 +2051,7 @@ document.getElementById('nav-uang-kas')?.addEventListener('click', () => navigat
 document.getElementById('nav-bs-edufair')?.addEventListener('click', () => navigateTo('bs-edufair'));
 document.getElementById('nav-member-profile')?.addEventListener('click', () => navigateTo('my-profile'));
 document.getElementById('nav-member-attendance')?.addEventListener('click', () => navigateTo('my-attendance'));
+document.getElementById('nav-member-uang-kas')?.addEventListener('click', () => navigateTo('my-uang-kas'));
 document.getElementById('nav-monitor-mobile')?.addEventListener('click', () => navigateTo('monitor'));
 document.getElementById('nav-history-mobile')?.addEventListener('click', () => navigateTo('history'));
 document.getElementById('btn-back-monitor').addEventListener('click', () => navigateTo('monitor'));
@@ -2877,6 +2884,9 @@ document.addEventListener('click', (e) => {
       break;
     case 'member-open-attendance':
       navigateTo('my-attendance');
+      break;
+    case 'member-open-uang-kas':
+      navigateTo('my-uang-kas');
       break;
     case 'member-start-edit':
       loadMod('memberPortal').then((m) => m.startMemberProfileEdit());

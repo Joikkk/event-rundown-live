@@ -2927,14 +2927,8 @@ function renderMemberAttendanceSection(container, pic, subTabsHtml) {
       </div>
     `;
 
-  ensureUangKasSubscribed();
-  const selfUangKasHtml = isExBphUser()
-    ? renderUangKasLedgerHtml({ readOnly: true })
-    : (canSubmitOwnUangKasPayment() ? renderMemberSelfUangKasCardHtml(pic) : '');
-
   container.innerHTML = `
     ${subTabsHtml}
-    ${selfUangKasHtml}
 
     <!-- Summary Counters (Total Fee Disetujui di posisi paling kanan) -->
     <div class="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
@@ -3631,6 +3625,16 @@ function renderBsEdufairView() {
   `;
 }
 
+function renderMemberUangKasSection(container, pic, subTabsHtml) {
+  ensureUangKasSubscribed();
+  const bodyHtml = isExBphUser()
+    ? renderUangKasLedgerHtml({ readOnly: true })
+    : (canSubmitOwnUangKasPayment()
+      ? renderMemberSelfUangKasCardHtml(pic)
+      : '<div class="bg-surface border border-line rounded-2xl p-8 text-center text-sm text-slate-400">Gunakan menu Uang Kas utama untuk mengelola buku kas PIC.</div>');
+  container.innerHTML = `${subTabsHtml}${bodyHtml}`;
+}
+
 function renderMemberSelfUangKasCardHtml(pic) {
   const gen = kasState.selfGen || resolveSelfKasGen();
   const target = sanitizeFeeAmount(kasState.selfTarget ?? 0);
@@ -4200,6 +4204,7 @@ export {
   renderAbsensiView,
   renderBsEdufairView,
   renderMemberAttendanceSection,
+  renderMemberUangKasSection,
   renderRoomEventGroupAndAssignSection,
   renderUangKasView,
   rerenderAssignWidget,
