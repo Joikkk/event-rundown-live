@@ -778,7 +778,10 @@ function renderJadwalPicView(forceRender = false) {
   const dayMeta = getDayMetaFromISO(state.jadwalDate);
   const allPics = getPicListSorted('', 'az');
   const availableGens = getAvailableGenOptions({ pics: state.pics, accounts: state.managedAccounts });
-  const activeGenFilter = state.jadwalGenFilter || 'all';
+  const activeGenFilter = state.jadwalGenFilter || 'Gen 14';
+  if (!state.jadwalGenFilter) {
+    state.jadwalGenFilter = activeGenFilter;
+  }
   const genFilteredPics = activeGenFilter === 'all'
     ? allPics
     : allPics.filter((p) => {
@@ -1058,7 +1061,7 @@ function renderJadwalPicView(forceRender = false) {
   const jadwalGenSelect = document.getElementById('jadwal-gen-filter');
   if (jadwalGenSelect) {
     jadwalGenSelect.addEventListener('change', () => {
-      state.jadwalGenFilter = jadwalGenSelect.value || 'all';
+      state.jadwalGenFilter = jadwalGenSelect.value || 'Gen 14';
       renderJadwalPicView(true);
     });
   }

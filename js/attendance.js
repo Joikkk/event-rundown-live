@@ -749,9 +749,9 @@ function renderAssignPicWidget(container, scope = 'room') {
   const currentFolder = folders.find((f) => f.id === assignActiveFolder) || folders[0] || { id: '', label: '', accent: 'neutral', items: [] };
 
   const q = (state.roomAssignSearch || '').trim().toLowerCase();
-  const isCrossSearch = q.length > 0;
-  const displayedPics = isCrossSearch
-    ? picsEntries.filter((p) =>
+  const isSearching = q.length > 0;
+  const displayedPics = isSearching
+    ? currentFolder.items.filter((p) =>
         p.name.toLowerCase().includes(q)
         || p.liveRole.toLowerCase().includes(q)
         || p.gens.some((g) => g.toLowerCase().includes(q))
@@ -834,7 +834,7 @@ function renderAssignPicWidget(container, scope = 'room') {
                 <div class="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">Folder Generasi &amp; Role</div>
                 <div class="flex md:flex-col gap-1.5 md:gap-1 overflow-x-auto md:overflow-x-visible pb-1 md:pb-0">
                   ${folders.map((folder) => {
-                    const isActive = !isCrossSearch && folder.id === currentFolder.id;
+                    const isActive = folder.id === currentFolder.id;
                     const selCount = folder.items.filter((p) => selectedIds.has(p.id)).length;
                     const badgeCls = getFolderBadgeClasses(folder.accent, selCount > 0);
                     return `
@@ -856,7 +856,7 @@ function renderAssignPicWidget(container, scope = 'room') {
                   <div class="flex flex-wrap items-center gap-2">
                     <div class="relative flex-1 min-w-[160px]">
                       <input id="assign-pic-search-${scope}" type="text" value="${escapeHtml(state.roomAssignSearch || '')}"
-                        placeholder="Cari nama lintas semua folder/gen..."
+                        placeholder="Cari di ${escapeHtml(currentFolder.label || 'folder ini')}..."
                         data-assign-search="${scope}"
                         class="w-full px-3 py-1.5 rounded-lg bg-canvas border border-line focus:border-brand focus:outline-none text-xs text-white placeholder-slate-500" />
                     </div>
@@ -870,7 +870,7 @@ function renderAssignPicWidget(container, scope = 'room') {
                   </div>
                   <div class="flex items-center justify-between gap-2 text-[11px] text-slate-400">
                     <span class="truncate font-semibold text-slate-300">
-                      ${isCrossSearch ? `Pencarian Lintas Folder (${displayedPics.length} hasil)` : escapeHtml(currentFolder.label)}
+                      ${isSearching ? `${escapeHtml(currentFolder.label)} (${displayedPics.length} hasil)` : escapeHtml(currentFolder.label)}
                     </span>
                     <span class="font-mono shrink-0">${displayedPics.filter((p) => selectedIds.has(p.id)).length}/${displayedPics.length}</span>
                   </div>
@@ -879,7 +879,7 @@ function renderAssignPicWidget(container, scope = 'room') {
                 <div id="assign-pic-list-${scope}" class="flex-1 overflow-y-auto p-2 space-y-1.5 max-h-[15rem]">
                   ${displayedPics.length === 0 ? `
                     <div class="py-6 text-center text-xs text-slate-400">
-                      ${isCrossSearch ? `Tidak ada personel dengan kata kunci "${escapeHtml(state.roomAssignSearch)}".` : 'Belum ada personel di folder ini.'}
+                      ${isSearching ? `Tidak ada personel dengan kata kunci "${escapeHtml(state.roomAssignSearch)}" di folder ${escapeHtml(currentFolder.label)}.` : 'Belum ada personel di folder ini.'}
                     </div>
                   ` : displayedPics.map((p) => {
                     const checked = selectedIds.has(p.id);

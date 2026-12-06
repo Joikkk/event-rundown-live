@@ -352,6 +352,7 @@ function purgeProtectedDOM() {
   state.picBulkRows = [];
   state.picBulkSourceName = '';
   state.jadwalCalendarOpen = false;
+  state.jadwalGenFilter = 'Gen 14';
   state.picOverrideDraft = null;
   state.editingFeeLateTarget = null;
   state.memberProfileEditMode = false;
