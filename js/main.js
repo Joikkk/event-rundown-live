@@ -47,6 +47,7 @@ import {
   isMasterUser,
   isMemberUser,
   logAccountActivity,
+  normalizeGensList,
   normalizePermissions,
   resolveAccountRole,
   sanitizePublicLabel
@@ -492,6 +493,8 @@ function resetSessionState({
   state.accountRole = 'guest';
   state.accountStatus = accountStatus;
   state.accountLabel = '';
+  state.accountGens = [];
+  callIfLoaded('attendance', 'unsubscribeUangKasData');
   state.linkedPicId = null;
   state.permissions = {};
   state.geminiApiKey = '';
@@ -825,6 +828,7 @@ onAuthStateChanged(auth, async (user) => {
       state.accountRole = resolvedRole === 'Ex-BPH' ? 'ex-bph' : 'member';
       state.accountStatus = 'active';
       state.accountLabel = sanitizePublicLabel(accVal?.label, resolvedRole === 'Ex-BPH' ? 'Ex-BPH' : 'Member');
+      state.accountGens = normalizeGensList(accVal?.gens);
       state.linkedPicId = String(accVal?.linkedPicId || '').trim() || null;
       state.permissions = { roomsRead: true };
       state.authResolved = true;
@@ -852,13 +856,19 @@ onAuthStateChanged(auth, async (user) => {
             forceLogoutDeactivatedAccount(user);
             return;
           }
-          if (liveAcc && resolveAccountRole(liveAcc, user.uid) !== 'Member') {
+          const liveRole = liveAcc ? resolveAccountRole(liveAcc, user.uid) : resolvedRole;
+          if (liveAcc && liveRole !== 'Member' && liveRole !== 'Ex-BPH') {
             showToast('Role akun Anda diperbarui oleh Master. Memuat ulang sesi...', 'info');
             setTimeout(() => window.location.reload(), 600);
             return;
           }
+          const nextGens = normalizeGensList(liveAcc?.gens);
+          if (JSON.stringify(nextGens) !== JSON.stringify(state.accountGens || [])) {
+            state.accountGens = nextGens;
+            scheduleRender();
+          }
           if (liveAcc && typeof liveAcc.label === 'string') {
-            const nextLabel = sanitizePublicLabel(liveAcc.label, 'Member');
+            const nextLabel = sanitizePublicLabel(liveAcc.label, liveRole === 'Ex-BPH' ? 'Ex-BPH' : 'Member');
             if (nextLabel !== state.accountLabel) {
               state.accountLabel = nextLabel;
               updateAuthUI();
@@ -914,6 +924,7 @@ onAuthStateChanged(auth, async (user) => {
       accVal?.label,
       isCaBphAccount ? 'Ca-BPH' : (isBphAccount ? 'BPH' : getDefaultLegacyLabel(user.uid))
     );
+    state.accountGens = normalizeGensList(accVal?.gens);
     state.linkedPicId = String(accVal?.linkedPicId || '').trim() || null;
     state.permissions = permVal
       ? normalizePermissions(permVal, user.uid)
@@ -2743,7 +2754,8 @@ document.addEventListener('click', (e) => {
     action.startsWith('picfee-') ||
     action.startsWith('member-att-') ||
     action.startsWith('room-evg-') ||
-    action.startsWith('assign-')
+    action.startsWith('assign-') ||
+    action.startsWith('kas-')
   ) {
     loadMod('attendance').then((m) => m.handleAttendanceAction(action, actionEl));
     return;

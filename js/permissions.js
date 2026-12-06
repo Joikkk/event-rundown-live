@@ -309,6 +309,17 @@ function isMemberUser() {
   );
 }
 
+function isExBphUser() {
+  return Boolean(
+    state.isMember &&
+    !state.isMaster &&
+    !state.isAdmin &&
+    state.accountRole === 'ex-bph' &&
+    state.user &&
+    state.accountStatus === 'active'
+  );
+}
+
 function canAccessSelfPortal() {
   return isMemberUser() || isCaBphUser() || isBphUser();
 }
@@ -492,6 +503,60 @@ function canEditFeeAndLateness() {
   return hasPermission('picAttendanceWrite');
 }
 
+function getSelfAccountGens() {
+  const accGens = normalizeGensList(state.accountGens || []);
+  const picGens = normalizeGensList(
+    state.memberPic?.gens || (state.linkedPicId ? state.pics?.[state.linkedPicId]?.gens : null) || []
+  );
+  return normalizeGensList([...accGens, ...picGens]);
+}
+
+function canManageUangKas() {
+  return canEditFeeAndLateness();
+}
+
+function canViewUangKasLedger() {
+  if (!state.user || state.accountStatus === 'deactive') return false;
+  if (isMasterUser()) return true;
+  if (isExBphUser()) return getSelfAccountGens().length > 0;
+  if (state.isAdmin && !isCaBphUser()) return hasPermission('picAttendanceRead');
+  return false;
+}
+
+// Strict guard: BPH/Master/Admin/Ex-BPH NEVER submit PIC payment requests; ONLY Member or Ca-BPH linked to a PIC
+function canSubmitOwnUangKasPayment() {
+  if (!state.user || state.accountStatus === 'deactive' || !state.linkedPicId) return false;
+  if (isMasterUser() || isBphUser() || isExBphUser()) return false;
+  if (state.isAdmin && !isCaBphUser()) return false;
+  return isMemberUser() || isCaBphUser();
+}
+
+function parseGenNumber(genTag) {
+  const m = String(genTag || '').match(/^gen\s+(\d+)$/i);
+  return m ? Number(m[1]) : null;
+}
+
+function getAllowedUangKasGens(allGens = [], activeGen = 'Gen 14') {
+  const normActive = normalizeGenTag(activeGen) || 'Gen 14';
+  const merged = normalizeGensList([...(Array.isArray(allGens) ? allGens : []), normActive]);
+  if (isMasterUser() || (state.isAdmin && !isBphUser() && !isCaBphUser())) {
+    return merged;
+  }
+  if (isBphUser()) {
+    const activeNum = parseGenNumber(normActive);
+    return merged.filter((g) => {
+      const n = parseGenNumber(g);
+      return activeNum === null || n === null || n <= activeNum;
+    });
+  }
+  if (isExBphUser()) {
+    return getSelfAccountGens();
+  }
+  const own = getSelfAccountGens();
+  if (own.includes(normActive)) return [normActive];
+  return own.length > 0 ? [own[own.length - 1]] : [normActive];
+}
+
 export {
   GEN_PRESET_OPTIONS,
   PERMISSION_GROUPS,
@@ -512,6 +577,11 @@ export {
   getPrimaryGenSortValue,
   renderGenBadgesHtml,
   canEditFeeAndLateness,
+  getSelfAccountGens,
+  canManageUangKas,
+  canViewUangKasLedger,
+  canSubmitOwnUangKasPayment,
+  getAllowedUangKasGens,
   getLegacyFallbackPermissions,
   normalizePermissions,
   isMasterUser,
@@ -519,6 +589,7 @@ export {
   isKoorUser,
   isCaBphUser,
   isMemberUser,
+  isExBphUser,
   canAccessSelfPortal,
   hasPermission,
   hasAnyPermission,

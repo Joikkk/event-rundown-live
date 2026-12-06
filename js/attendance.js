@@ -12,13 +12,22 @@ import {
 import {
   canAccessSelfPortal,
   canEditFeeAndLateness,
+  canManageUangKas,
+  canSubmitOwnUangKasPayment,
+  canViewUangKasLedger,
   getActorLabel,
+  getAllowedUangKasGens,
+  getAvailableGenOptions,
+  getSelfAccountGens,
   hasPermission,
+  isBphUser,
   isCaBphUser,
+  isExBphUser,
   isMasterUser,
   isMemberUser,
   logAccountActivity,
   normalizeAccountRole,
+  normalizeGenTag,
   normalizeGensList,
   renderRoleBadgeHtml
 } from './permissions.js';
@@ -2078,7 +2087,10 @@ function renderAbsensiView() {
   container.dataset.mounted = '1';
 
   const canWrite = hasPermission('picAttendanceWrite');
-  const activeTab = state.absensiTab === 'pic-fee' ? 'pic-fee' : 'events';
+  const canViewKas = canViewUangKasLedger();
+  const activeTab = state.absensiTab === 'uang-kas' && canViewKas
+    ? 'uang-kas'
+    : (state.absensiTab === 'pic-fee' ? 'pic-fee' : 'events');
   const showRecapLabel = canAccessSelfPortal();
 
   const headerHtml = `
@@ -2086,14 +2098,14 @@ function renderAbsensiView() {
       <div>
         <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold uppercase tracking-wider mb-1.5">
           <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-          ${showRecapLabel ? 'Recap Absen &amp; Event Budget' : 'Absensi &amp; Event Budget'}
+          ${showRecapLabel ? 'Recap Absen, Budget &amp; Kas' : 'Absensi, Budget &amp; Kas'}
         </div>
         <div class="flex items-center gap-2.5 flex-wrap">
           <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">${showRecapLabel ? 'Recap Absen &amp; Budget' : 'Absensi PIC &amp; Budget'}</h1>
           <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-orange-500/15 border border-orange-500/35 text-[10px] font-bold uppercase tracking-wider text-orange-300">Dalam Pengembangan</span>
         </div>
         <p class="text-sm text-slate-400 mt-1">
-          Verifikasi kehadiran PIC/BPH, approval, pantau total budget per Event Group, status transfer dana ke BPH, dan pembayaran fee per PIC.
+          Verifikasi kehadiran PIC/BPH, approval, pantau total budget per Event Group, pembayaran fee PIC, dan buku Uang Kas per Generasi.
         </p>
       </div>
 
@@ -2120,9 +2132,25 @@ function renderAbsensiView() {
           }">
           PIC Fee
         </button>
+        ${canViewKas ? `
+          <button type="button" data-action="absensi-tab" data-tab="uang-kas"
+            class="px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-bold transition-colors ${
+              activeTab === 'uang-kas'
+                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                : 'bg-surface border-line text-slate-300 hover:text-white hover:bg-elevated'
+            }">
+            Uang Kas
+          </button>
+        ` : ''}
       </div>
     </div>
   `;
+
+  if (activeTab === 'uang-kas') {
+    ensureUangKasSubscribed();
+    container.innerHTML = `<div class="space-y-6">${headerHtml}${renderUangKasLedgerHtml({ readOnly: false })}</div>`;
+    return;
+  }
 
   if (activeTab === 'pic-fee') {
     container.innerHTML = `<div class="space-y-6">${headerHtml}${renderPicFeeTabHtml(canWrite)}</div>`;
@@ -2956,8 +2984,14 @@ function renderMemberAttendanceSection(container, pic, subTabsHtml) {
       </div>
     `;
 
+  ensureUangKasSubscribed();
+  const selfUangKasHtml = isExBphUser()
+    ? renderUangKasLedgerHtml({ readOnly: true })
+    : (canSubmitOwnUangKasPayment() ? renderMemberSelfUangKasCardHtml(pic) : '');
+
   container.innerHTML = `
     ${subTabsHtml}
+    ${selfUangKasHtml}
 
     <!-- Summary Counters (Total Fee Disetujui di posisi paling kanan) -->
     <div class="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
@@ -3021,11 +3055,898 @@ function renderMemberAttendanceSection(container, pic, subTabsHtml) {
   `;
 }
 
+// ==================== 9B. UANG KAS PIC (PER-GEN LEDGER, APPROVAL, LATE FEE, BS EDUFAIR) ====================
+const kasState = {
+  activeGen: 'Gen 14',
+  selectedGen: '',
+  ledgers: {},
+  selfTarget: 0,
+  selfMember: null,
+  selfRequests: {},
+  selfGen: '',
+  payFormOpen: false,
+  payAmountInput: '',
+  payNoteInput: '',
+  bsOpen: false,
+  manualLogOpen: false,
+  unsubs: [],
+  subscribedKey: ''
+};
+
+function unsubscribeUangKasData() {
+  kasState.unsubs.forEach((fn) => {
+    if (typeof fn === 'function') {
+      try { fn(); } catch (_) {}
+    }
+  });
+  kasState.unsubs = [];
+  kasState.subscribedKey = '';
+  kasState.ledgers = {};
+  kasState.selfTarget = 0;
+  kasState.selfMember = null;
+  kasState.selfRequests = {};
+  kasState.selfGen = '';
+  kasState.selectedGen = '';
+  kasState.payFormOpen = false;
+  kasState.manualLogOpen = false;
+  kasState.bsOpen = false;
+}
+
+function resolveSelfKasGen() {
+  const allowed = getAllowedUangKasGens([], kasState.activeGen || 'Gen 14');
+  return allowed[0] || kasState.activeGen || 'Gen 14';
+}
+
+function ensureUangKasSubscribed() {
+  if (!state.user || state.accountStatus === 'deactive') return;
+  const selfGens = getSelfAccountGens();
+  const mode = (isMasterUser() || (state.isAdmin && !isCaBphUser() && hasPermission('picAttendanceRead')))
+    ? 'admin'
+    : (isExBphUser() ? 'exbph' : (canSubmitOwnUangKasPayment() ? 'member' : 'none'));
+  if (mode === 'none') return;
+
+  const targetSelfGen = mode === 'member' ? resolveSelfKasGen() : '';
+  const subKey = `${state.user.uid}|${mode}|${state.linkedPicId || ''}|${selfGens.join(',')}|${targetSelfGen}`;
+  if (kasState.subscribedKey === subKey) return;
+
+  unsubscribeUangKasData();
+  kasState.subscribedKey = subKey;
+
+  const track = (unsub) => {
+    if (typeof unsub === 'function') kasState.unsubs.push(unsub);
+  };
+
+  track(onValue(ref(db, 'uangKas/config'), (snap) => {
+    const val = snap.val();
+    const nextActive = normalizeGenTag(val?.activeGen) || 'Gen 14';
+    if (nextActive !== kasState.activeGen) {
+      kasState.activeGen = nextActive;
+      if (mode === 'member') {
+        kasState.subscribedKey = '';
+        ensureUangKasSubscribed();
+      }
+    }
+    scheduleRender();
+  }, () => {}));
+
+  if (mode === 'admin') {
+    track(onValue(ref(db, 'uangKas/ledgers'), (snap) => {
+      kasState.ledgers = snap.val() || {};
+      scheduleRender();
+    }, () => {}));
+  } else if (mode === 'exbph') {
+    selfGens.forEach((gen) => {
+      track(onValue(ref(db, `uangKas/ledgers/${gen}`), (snap) => {
+        kasState.ledgers[gen] = snap.val() || {};
+        scheduleRender();
+      }, () => {}));
+    });
+  } else if (mode === 'member' && state.linkedPicId) {
+    const picId = state.linkedPicId;
+    kasState.selfGen = targetSelfGen;
+    track(onValue(ref(db, `uangKas/ledgers/${targetSelfGen}/targetAmount`), (snap) => {
+      kasState.selfTarget = sanitizeFeeAmount(snap.val() ?? 0);
+      scheduleRender();
+    }, () => {}));
+    track(onValue(ref(db, `uangKas/ledgers/${targetSelfGen}/members/${picId}`), (snap) => {
+      kasState.selfMember = snap.val() || null;
+      scheduleRender();
+    }, () => {}));
+    track(onValue(ref(db, `uangKas/ledgers/${targetSelfGen}/requests/${picId}`), (snap) => {
+      kasState.selfRequests = snap.val() || {};
+      scheduleRender();
+    }, () => {}));
+  }
+}
+
+function computeKasLedgerSummary(ledger = {}, gen = 'Gen 14', picsMap = state.pics) {
+  const safeLedger = ledger && typeof ledger === 'object' ? ledger : {};
+  const targetAmount = sanitizeFeeAmount(safeLedger.targetAmount ?? 0);
+  const membersMap = safeLedger.members && typeof safeLedger.members === 'object' ? safeLedger.members : {};
+
+  const auditLogs = Object.entries(safeLedger.auditLogs || {})
+    .filter(([, l]) => l && typeof l === 'object')
+    .map(([id, l]) => ({
+      id,
+      type: l.type === 'out' ? 'out' : 'in',
+      source: String(l.source || 'manual_in'),
+      amount: sanitizeFeeAmount(l.amount ?? 0),
+      picId: String(l.picId || ''),
+      picName: String(l.picName || ''),
+      note: String(l.note || ''),
+      refId: String(l.refId || ''),
+      createdAt: Number(l.createdAt || 0),
+      createdBy: String(l.createdBy || '')
+    }))
+    .sort((a, b) => b.createdAt - a.createdAt);
+
+  const totalIn = auditLogs.filter((l) => l.type === 'in').reduce((s, l) => s + l.amount, 0);
+  const totalOut = auditLogs.filter((l) => l.type === 'out').reduce((s, l) => s + l.amount, 0);
+  const balance = totalIn - totalOut;
+
+  const pendingRequests = [];
+  Object.entries(safeLedger.requests || {}).forEach(([picId, reqMap]) => {
+    if (!reqMap || typeof reqMap !== 'object') return;
+    Object.entries(reqMap).forEach(([reqId, req]) => {
+      if (!req || typeof req !== 'object' || req.status !== 'waiting_approval') return;
+      pendingRequests.push({
+        reqId,
+        picId,
+        picName: String(req.picName || picsMap?.[picId]?.name || picId),
+        amount: sanitizeFeeAmount(req.amount ?? 0),
+        note: String(req.note || ''),
+        submittedAt: Number(req.submittedAt || 0)
+      });
+    });
+  });
+  pendingRequests.sort((a, b) => a.submittedAt - b.submittedAt);
+
+  const genPics = Object.entries(picsMap || {})
+    .filter(([, p]) => p && typeof p === 'object' && p.active !== false)
+    .map(([picId, p]) => {
+      const gens = normalizeGensList(p.gens || (p.linkedUid ? state.managedAccounts?.[p.linkedUid]?.gens : null));
+      return { picId, name: String(p.name || picId).trim(), gens };
+    })
+    .filter((p) => p.gens.includes(gen))
+    .map((p) => {
+      const paidAmount = sanitizeFeeAmount(membersMap?.[p.picId]?.paidAmount ?? 0);
+      const remaining = Math.max(0, targetAmount - paidAmount);
+      return { ...p, paidAmount, remaining, isPaidOff: targetAmount > 0 && remaining === 0 };
+    })
+    .sort((a, b) => b.remaining - a.remaining || a.name.localeCompare(b.name, 'id'));
+
+  const unpaidPics = genPics.filter((p) => p.remaining > 0);
+  const paidPicsCount = genPics.filter((p) => p.isPaidOff).length;
+
+  const bsEntries = Object.entries(safeLedger.bsEdufair || {})
+    .filter(([, b]) => b && typeof b === 'object')
+    .map(([id, b]) => ({
+      id,
+      title: String(b.title || 'BS Edufair'),
+      tfAmount: sanitizeFeeAmount(b.tfAmount ?? 0),
+      returnAmount: sanitizeFeeAmount(b.returnAmount ?? 0),
+      status: b.status === 'clear' ? 'clear' : 'pending',
+      note: String(b.note || ''),
+      updatedAt: Number(b.updatedAt || 0),
+      updatedBy: String(b.updatedBy || '')
+    }))
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+
+  return {
+    targetAmount,
+    balance,
+    totalIn,
+    totalOut,
+    auditLogs,
+    pendingRequests,
+    genPics,
+    unpaidPics,
+    paidPicsCount,
+    bsEntries
+  };
+}
+
+function collectPendingLateFeeItems(auditLogs = []) {
+  const existingRefIds = new Set(auditLogs.map((l) => l.refId).filter(Boolean));
+  const items = [];
+  Object.entries(state.allPicAttendance || {}).forEach(([picId, recMap]) => {
+    if (!recMap || typeof recMap !== 'object') return;
+    Object.entries(recMap).forEach(([evgId, rec]) => {
+      if (!rec || typeof rec !== 'object' || rec.approvalStatus === 'declined') return;
+      const { lateMinutes, lateDeduction } = computeRecordFeeBreakdown(rec);
+      if (lateDeduction <= 0) return;
+      const refId = `${picId}__${evgId}`;
+      if (rec.lateAddedToKas === true || existingRefIds.has(refId)) return;
+      items.push({
+        picId,
+        evgId,
+        refId,
+        picName: String(rec.picName || state.pics?.[picId]?.name || picId),
+        eventName: String(rec.eventName || 'Event Camvis'),
+        date: String(rec.date || ''),
+        lateMinutes,
+        lateDeduction
+      });
+    });
+  });
+  return items.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+}
+
+function renderUangKasLedgerHtml({ readOnly = false } = {}) {
+  const activeGen = kasState.activeGen || 'Gen 14';
+  const allKnownGens = normalizeGensList([
+    ...getAvailableGenOptions({ pics: state.pics, accounts: state.managedAccounts }),
+    ...Object.keys(kasState.ledgers || {}),
+    activeGen
+  ]);
+  const allowedGens = getAllowedUangKasGens(allKnownGens, activeGen);
+  if (allowedGens.length === 0) {
+    return `<div class="bg-surface border border-line rounded-2xl p-8 text-center text-sm text-slate-400">Belum ada tag Generasi pada akun Anda untuk membuka buku Uang Kas.</div>`;
+  }
+
+  let selectedGen = kasState.selectedGen;
+  if (!selectedGen || !allowedGens.includes(selectedGen)) {
+    selectedGen = allowedGens.includes(activeGen) ? activeGen : allowedGens[allowedGens.length - 1];
+    kasState.selectedGen = selectedGen;
+  }
+
+  const isExBph = isExBphUser();
+  const isHistoricalForBph = isBphUser() && selectedGen !== activeGen;
+  const canEditThisGen = !readOnly && !isExBph && canManageUangKas() && !isHistoricalForBph;
+  const canSwitchActiveGen = !readOnly && !isExBph && canManageUangKas();
+  const ledger = kasState.ledgers?.[selectedGen] || {};
+  const summary = computeKasLedgerSummary(ledger, selectedGen, state.pics);
+  const pendingLateItems = canEditThisGen ? collectPendingLateFeeItems(summary.auditLogs) : [];
+
+  const sourceLabel = (src) => {
+    if (src === 'pic_payment') return 'Bayar PIC';
+    if (src === 'late_fee') return 'Telat Hadir';
+    if (src === 'manual_out') return 'Pengeluaran';
+    return 'Pemasukan';
+  };
+
+  return `
+    <div class="space-y-5">
+      <!-- Period Selector & Active Gen Control -->
+      <div class="bg-surface border border-line rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Buku Kas:</span>
+          ${allowedGens.map((g) => `
+            <button type="button" data-action="kas-select-gen" data-gen="${escapeHtml(g)}"
+              class="px-3 py-1.5 rounded-lg border text-xs font-bold transition-colors ${
+                g === selectedGen
+                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                  : 'bg-canvas border-line text-slate-300 hover:text-white'
+              }">
+              ${escapeHtml(g)}${g === activeGen ? ' (Aktif)' : ''}
+            </button>
+          `).join('')}
+          ${isExBph ? '<span class="px-2 py-0.5 rounded bg-purple-500/15 border border-purple-500/40 text-purple-300 text-[11px] font-bold">Ex-BPH Read-Only</span>' : ''}
+          ${isHistoricalForBph ? '<span class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-500/40 text-sky-300 text-[11px] font-bold">Arsip Gen Sebelumnya</span>' : ''}
+        </div>
+
+        ${canSwitchActiveGen ? `
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <span class="text-slate-400">Gen Aktif:</span>
+            <input id="kas-active-gen-input" type="text" value="${escapeHtml(activeGen)}" placeholder="Gen 14"
+              class="w-24 px-2.5 py-1.5 rounded-lg bg-canvas border border-line-strong text-xs font-bold text-white focus:border-brand focus:outline-none" />
+            <button type="button" data-action="kas-set-active-gen"
+              class="px-3 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-xs font-bold text-brand-soft transition-colors">
+              Set Gen Aktif
+            </button>
+          </div>
+        ` : ''}
+      </div>
+
+      <!-- Summary Counters -->
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+        <div class="bg-surface border border-line rounded-2xl p-4">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Saldo Kas (${escapeHtml(selectedGen)})</div>
+          <div class="font-mono text-2xl font-extrabold text-emerald-300 mt-1 tabular-nums">${escapeHtml(formatRupiah(summary.balance))}</div>
+          <div class="text-[11px] text-slate-400 mt-1">Masuk ${escapeHtml(formatRupiah(summary.totalIn))} • Keluar ${escapeHtml(formatRupiah(summary.totalOut))}</div>
+        </div>
+        <div class="bg-surface border border-line rounded-2xl p-4">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Target Uang Kas / PIC</div>
+          <div class="font-mono text-xl font-extrabold text-white mt-1 tabular-nums">${escapeHtml(formatRupiah(summary.targetAmount))}</div>
+          ${canEditThisGen ? `
+            <div class="flex items-center gap-1.5 mt-2">
+              <input id="kas-target-input" type="number" min="0" step="1000" value="${summary.targetAmount}"
+                class="w-28 px-2 py-1 rounded-lg bg-canvas border border-line text-xs font-mono text-white focus:border-brand focus:outline-none" />
+              <button type="button" data-action="kas-save-target" data-gen="${escapeHtml(selectedGen)}"
+                class="px-2.5 py-1 rounded-lg bg-brand/15 hover:bg-brand/25 border border-brand/40 text-brand-soft text-[11px] font-bold">
+                Simpan
+              </button>
+            </div>
+          ` : ''}
+        </div>
+        <div class="bg-surface border border-line rounded-2xl p-4">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Belum Lunas</div>
+          <div class="font-mono text-2xl font-extrabold ${summary.unpaidPics.length > 0 ? 'text-amber-300' : 'text-emerald-300'} mt-1 tabular-nums">${summary.unpaidPics.length} <span class="text-xs font-semibold text-slate-400">/ ${summary.genPics.length} PIC</span></div>
+          <div class="text-[11px] text-slate-400 mt-1">Lunas: ${summary.paidPicsCount} PIC</div>
+        </div>
+        <div class="bg-surface border border-line rounded-2xl p-4">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Waiting Approval</div>
+          <div class="font-mono text-2xl font-extrabold ${summary.pendingRequests.length > 0 ? 'text-brand-soft' : 'text-slate-300'} mt-1 tabular-nums">${summary.pendingRequests.length}</div>
+          <div class="text-[11px] text-slate-400 mt-1">Pengajuan bayar dari PIC</div>
+        </div>
+      </div>
+
+      ${canEditThisGen && summary.pendingRequests.length > 0 ? `
+        <!-- Approval Queue -->
+        <div class="bg-surface border border-amber-400/40 rounded-2xl overflow-hidden">
+          <div class="px-4 py-3 border-b border-line bg-amber-500/10 flex items-center justify-between gap-2">
+            <h2 class="text-sm font-extrabold text-amber-300">Menunggu Approval Pembayaran PIC (${summary.pendingRequests.length})</h2>
+          </div>
+          <div class="divide-y divide-line/70">
+            ${summary.pendingRequests.map((req) => `
+              <div class="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div class="min-w-0">
+                  <div class="text-sm font-bold text-white">${escapeHtml(req.picName)} <span class="font-mono text-emerald-300 ml-1">${escapeHtml(formatRupiah(req.amount))}</span></div>
+                  <div class="text-[11px] text-slate-400">${req.submittedAt ? escapeHtml(formatDateTimeReadable(req.submittedAt)) : ''}${req.note ? ` • ${escapeHtml(req.note)}` : ''}</div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <button type="button" data-action="kas-approve-request" data-gen="${escapeHtml(selectedGen)}" data-pic-id="${escapeHtml(req.picId)}" data-req-id="${escapeHtml(req.reqId)}"
+                    class="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold">
+                    Approve
+                  </button>
+                  <button type="button" data-action="kas-reject-request" data-gen="${escapeHtml(selectedGen)}" data-pic-id="${escapeHtml(req.picId)}" data-req-id="${escapeHtml(req.reqId)}"
+                    class="px-3 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-red-300 text-xs font-bold">
+                    Tolak
+                  </button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
+
+      ${canEditThisGen && pendingLateItems.length > 0 ? `
+        <!-- Late Attendance Deductions Ready to Add to Kas -->
+        <div class="bg-surface border border-line rounded-2xl overflow-hidden">
+          <div class="px-4 py-3 border-b border-line flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-extrabold text-white">Potongan Telat Hadir (Belum Masuk Kas)</h2>
+              <p class="text-[11px] text-slate-400">Klik "Tambahkan ke Uang Kas" agar nominal potongan masuk ke saldo kas &amp; audit log.</p>
+            </div>
+            <span class="font-mono text-xs px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/40 text-amber-300 font-bold">${pendingLateItems.length}</span>
+          </div>
+          <div class="divide-y divide-line/70 max-h-64 overflow-y-auto">
+            ${pendingLateItems.map((it) => `
+              <div class="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="text-xs font-bold text-white">${escapeHtml(it.picName)} <span class="font-mono text-amber-300 ml-1">${escapeHtml(formatRupiah(it.lateDeduction))}</span></div>
+                  <div class="text-[11px] text-slate-400">${escapeHtml(it.eventName)}${it.date ? ` • ${escapeHtml(formatDateReadable(it.date))}` : ''} • Telat ${it.lateMinutes} menit</div>
+                </div>
+                <button type="button" data-action="kas-add-late-fee" data-gen="${escapeHtml(selectedGen)}" data-pic-id="${escapeHtml(it.picId)}" data-evg-id="${escapeHtml(it.evgId)}"
+                  class="px-3 py-1.5 rounded-lg bg-brand/15 hover:bg-brand/25 border border-brand/40 text-brand-soft text-xs font-bold shrink-0">
+                  Tambahkan ke Uang Kas
+                </button>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
+
+      <!-- Unpaid PICs & Audit Log Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <!-- Unpaid PICs List -->
+        <div class="bg-surface border border-line rounded-2xl overflow-hidden">
+          <div class="px-4 py-3 border-b border-line flex items-center justify-between gap-2">
+            <h2 class="text-sm font-extrabold text-white">PIC Belum Lunas (${escapeHtml(selectedGen)})</h2>
+            <span class="font-mono text-xs text-slate-400">${summary.unpaidPics.length} PIC</span>
+          </div>
+          <div class="divide-y divide-line/70 max-h-80 overflow-y-auto">
+            ${summary.targetAmount === 0
+              ? '<div class="p-6 text-center text-xs text-slate-400">Target Uang Kas belum diatur untuk generasi ini.</div>'
+              : (summary.unpaidPics.length === 0
+                ? '<div class="p-6 text-center text-xs text-emerald-300 font-semibold">Semua PIC pada generasi ini sudah lunas.</div>'
+                : summary.unpaidPics.map((p) => `
+                  <div class="px-4 py-2.5 flex items-center justify-between gap-2 text-xs">
+                    <div class="min-w-0">
+                      <div class="font-bold text-white truncate">${escapeHtml(p.name)}</div>
+                      <div class="text-[11px] text-slate-400">Terbayar: ${escapeHtml(formatRupiah(p.paidAmount))}</div>
+                    </div>
+                    <span class="font-mono font-bold text-amber-300 shrink-0">Sisa ${escapeHtml(formatRupiah(p.remaining))}</span>
+                  </div>
+                `).join(''))}
+          </div>
+        </div>
+
+        <!-- Audit Log -->
+        <div class="bg-surface border border-line rounded-2xl overflow-hidden">
+          <div class="px-4 py-3 border-b border-line flex items-center justify-between gap-2">
+            <h2 class="text-sm font-extrabold text-white">Audit Log Keluar Masuk Kas</h2>
+            ${canEditThisGen ? `
+              <button type="button" data-action="kas-toggle-manual-log"
+                class="px-2.5 py-1 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-[11px] font-bold text-brand-soft">
+                ${kasState.manualLogOpen ? 'Tutup Form' : '+ Catat Transaksi'}
+              </button>
+            ` : `<span class="font-mono text-xs text-slate-400">${summary.auditLogs.length} log</span>`}
+          </div>
+          ${canEditThisGen && kasState.manualLogOpen ? `
+            <div class="p-3.5 border-b border-line bg-canvas/80 space-y-2 text-xs">
+              <div class="grid grid-cols-2 gap-2">
+                <select id="kas-manual-type" class="px-2.5 py-1.5 rounded-lg bg-surface border border-line-strong text-xs text-white">
+                  <option value="in">Pemasukan (+)</option>
+                  <option value="out">Pengeluaran (-)</option>
+                </select>
+                <input id="kas-manual-amount" type="number" min="1000" step="1000" placeholder="Nominal (Rp)"
+                  class="px-2.5 py-1.5 rounded-lg bg-surface border border-line-strong text-xs font-mono text-white" />
+              </div>
+              <input id="kas-manual-note" type="text" maxlength="200" placeholder="Keterangan transaksi..."
+                class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-line-strong text-xs text-white" />
+              <div class="flex justify-end">
+                <button type="button" data-action="kas-save-manual-log" data-gen="${escapeHtml(selectedGen)}"
+                  class="px-3 py-1.5 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold">
+                  Simpan Log Kas
+                </button>
+              </div>
+            </div>
+          ` : ''}
+          <div class="divide-y divide-line/70 max-h-80 overflow-y-auto">
+            ${summary.auditLogs.length === 0
+              ? '<div class="p-6 text-center text-xs text-slate-400">Belum ada transaksi tercatat.</div>'
+              : summary.auditLogs.map((log) => `
+                <div class="px-4 py-2.5 flex items-start justify-between gap-2 text-xs">
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${log.type === 'in' ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/40' : 'bg-red-500/15 text-red-300 border border-red-500/40'}">${escapeHtml(sourceLabel(log.source))}</span>
+                      ${log.picName ? `<span class="font-bold text-white">${escapeHtml(log.picName)}</span>` : ''}
+                    </div>
+                    ${log.note ? `<div class="text-[11px] text-slate-300 mt-0.5">${escapeHtml(log.note)}</div>` : ''}
+                    <div class="text-[10px] text-slate-500 mt-0.5">${log.createdAt ? escapeHtml(formatDateTimeReadable(log.createdAt)) : ''}${log.createdBy ? ` • oleh ${escapeHtml(log.createdBy)}` : ''}</div>
+                  </div>
+                  <span class="font-mono font-bold shrink-0 ${log.type === 'in' ? 'text-emerald-300' : 'text-red-300'}">${log.type === 'in' ? '+' : '-'}${escapeHtml(formatRupiah(log.amount))}</span>
+                </div>
+              `).join('')}
+          </div>
+        </div>
+      </div>
+
+      <!-- Optional Module: BS untuk Edufair -->
+      <div class="bg-surface border border-line rounded-2xl overflow-hidden">
+        <div class="px-4 py-3 border-b border-line flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-extrabold text-white">BS untuk Edufair <span class="text-[11px] font-normal text-slate-400">(Opsional)</span></h2>
+            <p class="text-[11px] text-slate-400">Catatan terpisah untuk nominal TF, nominal balik, dan status transfer ke Ci Siska.</p>
+          </div>
+          ${canEditThisGen ? `
+            <button type="button" data-action="kas-toggle-bs"
+              class="px-3 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-xs font-bold text-brand-soft">
+              ${kasState.bsOpen ? 'Tutup Form BS' : '+ Catat BS Edufair'}
+            </button>
+          ` : ''}
+        </div>
+        ${canEditThisGen && kasState.bsOpen ? `
+          <div class="p-4 border-b border-line bg-canvas/80 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 text-xs">
+            <input id="kas-bs-title" type="text" maxlength="120" placeholder="Keterangan (misal: BS Edufair)"
+              class="px-2.5 py-1.5 rounded-lg bg-surface border border-line-strong text-white" />
+            <input id="kas-bs-tf" type="number" min="0" step="1000" placeholder="Nominal TF (Rp)"
+              class="px-2.5 py-1.5 rounded-lg bg-surface border border-line-strong font-mono text-white" />
+            <input id="kas-bs-return" type="number" min="0" step="1000" placeholder="Nominal Balik (Rp)"
+              class="px-2.5 py-1.5 rounded-lg bg-surface border border-line-strong font-mono text-white" />
+            <select id="kas-bs-status" class="px-2.5 py-1.5 rounded-lg bg-surface border border-line-strong text-white">
+              <option value="pending">Pending (Belum TF ke Ci Siska)</option>
+              <option value="clear">Clear (Selesai)</option>
+            </select>
+            <button type="button" data-action="kas-save-bs" data-gen="${escapeHtml(selectedGen)}"
+              class="px-3 py-1.5 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 font-extrabold">
+              Simpan BS
+            </button>
+          </div>
+        ` : ''}
+        <div class="divide-y divide-line/70">
+          ${summary.bsEntries.length === 0
+            ? '<div class="p-5 text-center text-xs text-slate-400">Belum ada catatan BS untuk Edufair pada generasi ini.</div>'
+            : summary.bsEntries.map((b) => `
+              <div class="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                <div class="min-w-0 space-y-0.5">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="font-bold text-white">${escapeHtml(b.title)}</span>
+                    <span class="px-2 py-0.5 rounded text-[10px] font-bold ${b.status === 'clear' ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300' : 'bg-amber-500/15 border border-amber-400/40 text-amber-300'}">
+                      ${b.status === 'clear' ? 'Clear' : 'Pending (Belum TF ke Ci Siska)'}
+                    </span>
+                  </div>
+                  <div class="text-[11px] text-slate-400 font-mono">
+                    TF: <span class="text-slate-200">${escapeHtml(formatRupiah(b.tfAmount))}</span> • Balik: <span class="text-slate-200">${escapeHtml(formatRupiah(b.returnAmount))}</span>
+                  </div>
+                </div>
+                ${canEditThisGen ? `
+                  <div class="flex items-center gap-2 shrink-0">
+                    <button type="button" data-action="kas-toggle-bs-status" data-gen="${escapeHtml(selectedGen)}" data-bs-id="${escapeHtml(b.id)}" data-next-status="${b.status === 'clear' ? 'pending' : 'clear'}"
+                      class="px-2.5 py-1 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-[11px] font-bold text-slate-200">
+                      ${b.status === 'clear' ? 'Set Pending' : 'Tandai Clear'}
+                    </button>
+                    <button type="button" data-action="kas-delete-bs" data-gen="${escapeHtml(selectedGen)}" data-bs-id="${escapeHtml(b.id)}"
+                      class="px-2.5 py-1 rounded-lg bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-[11px] font-bold text-red-300">
+                      Hapus
+                    </button>
+                  </div>
+                ` : ''}
+              </div>
+            `).join('')}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderMemberSelfUangKasCardHtml(pic) {
+  const gen = kasState.selfGen || resolveSelfKasGen();
+  const target = sanitizeFeeAmount(kasState.selfTarget ?? 0);
+  const paid = sanitizeFeeAmount(kasState.selfMember?.paidAmount ?? 0);
+  const unpaid = Math.max(0, target - paid);
+  const isPaidOff = target > 0 && unpaid === 0;
+  const requests = Object.entries(kasState.selfRequests || {})
+    .filter(([, r]) => r && typeof r === 'object')
+    .map(([id, r]) => ({
+      id,
+      amount: sanitizeFeeAmount(r.amount ?? 0),
+      note: String(r.note || ''),
+      status: String(r.status || 'waiting_approval'),
+      submittedAt: Number(r.submittedAt || 0),
+      rejectReason: String(r.rejectReason || '')
+    }))
+    .sort((a, b) => b.submittedAt - a.submittedAt);
+
+  const presets = [10000, 20000, 25000, 50000];
+  if (unpaid > 0 && !presets.includes(unpaid)) presets.push(unpaid);
+
+  const reqStatusBadge = (st) => {
+    if (st === 'approved') return '<span class="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold">Approved / Lunas</span>';
+    if (st === 'rejected') return '<span class="px-2 py-0.5 rounded bg-red-500/15 border border-red-500/40 text-red-300 text-[10px] font-bold">Ditolak</span>';
+    return '<span class="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[10px] font-bold">Waiting Approval</span>';
+  };
+
+  return `
+    <div class="bg-surface border border-line rounded-2xl p-5 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h2 class="text-base font-extrabold text-white">Uang Kas Saya (${escapeHtml(gen)})</h2>
+            ${isPaidOff ? '<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold uppercase">Lunas</span>' : ''}
+          </div>
+          <p class="text-xs text-slate-400 mt-0.5">Status tagihan pribadi ${escapeHtml(pic?.name || getActorLabel())}. Pembayaran masuk saldo setelah di-Approve BPH.</p>
+        </div>
+        ${!isPaidOff ? `
+          <button type="button" data-action="kas-member-toggle-pay"
+            class="self-start sm:self-auto px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs sm:text-sm font-extrabold transition-colors">
+            ${kasState.payFormOpen ? 'Tutup Form' : 'Bayar Uang Kas'}
+          </button>
+        ` : ''}
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="rounded-xl bg-canvas border border-line p-3.5">
+          <div class="text-[11px] font-semibold uppercase text-slate-400">Target Uang Kas</div>
+          <div class="font-mono text-lg font-extrabold text-white mt-0.5">${escapeHtml(formatRupiah(target))}</div>
+        </div>
+        <div class="rounded-xl bg-canvas border border-line p-3.5">
+          <div class="text-[11px] font-semibold uppercase text-slate-400">Sudah Dibayar</div>
+          <div class="font-mono text-lg font-extrabold text-emerald-300 mt-0.5">${escapeHtml(formatRupiah(paid))}</div>
+        </div>
+        <div class="rounded-xl bg-canvas border border-line p-3.5">
+          <div class="text-[11px] font-semibold uppercase text-slate-400">Belum Dibayar</div>
+          <div class="font-mono text-lg font-extrabold ${unpaid > 0 ? 'text-amber-300' : 'text-emerald-300'} mt-0.5">${escapeHtml(formatRupiah(unpaid))}</div>
+        </div>
+      </div>
+
+      ${kasState.payFormOpen && !isPaidOff ? `
+        <div class="rounded-xl bg-canvas border border-brand/40 p-4 space-y-3">
+          <div class="text-xs font-bold text-slate-200">Pilih Nominal Transfer</div>
+          <div class="flex flex-wrap gap-1.5">
+            ${presets.map((amt) => `
+              <button type="button" data-action="kas-member-preset-amount" data-amount="${amt}"
+                class="px-2.5 py-1.5 rounded-lg bg-elevated hover:bg-brand/20 border border-line-strong text-xs font-mono font-bold text-slate-200">
+                ${amt === unpaid ? `Lunas (${escapeHtml(formatRupiah(amt))})` : escapeHtml(formatRupiah(amt))}
+              </button>
+            `).join('')}
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <input id="kas-member-pay-amount" type="number" min="1000" step="1000" value="${escapeHtml(kasState.payAmountInput || (unpaid > 0 ? String(unpaid) : ''))}" placeholder="Nominal transfer (Rp)"
+              class="px-3 py-2 rounded-lg bg-surface border border-line-strong text-xs font-mono text-white focus:border-brand focus:outline-none" />
+            <input id="kas-member-pay-note" type="text" maxlength="160" value="${escapeHtml(kasState.payNoteInput || '')}" placeholder="Catatan opsional (misal: TF BCA)"
+              class="px-3 py-2 rounded-lg bg-surface border border-line-strong text-xs text-white focus:border-brand focus:outline-none" />
+          </div>
+          <div class="flex justify-end">
+            <button type="button" data-action="kas-member-submit-pay" data-gen="${escapeHtml(gen)}"
+              class="px-4 py-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-extrabold">
+              Ajukan Pembayaran (Waiting Approval)
+            </button>
+          </div>
+        </div>
+      ` : ''}
+
+      ${requests.length > 0 ? `
+        <div class="rounded-xl bg-canvas border border-line overflow-hidden">
+          <div class="px-3.5 py-2 border-b border-line text-[11px] font-bold uppercase tracking-wider text-slate-400">Riwayat Pengajuan Saya</div>
+          <div class="divide-y divide-line/70">
+            ${requests.map((r) => `
+              <div class="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                <div class="min-w-0">
+                  <div class="font-mono font-bold text-white">${escapeHtml(formatRupiah(r.amount))}</div>
+                  <div class="text-[11px] text-slate-400">${r.submittedAt ? escapeHtml(formatDateTimeReadable(r.submittedAt)) : ''}${r.note ? ` • ${escapeHtml(r.note)}` : ''}${r.rejectReason ? ` • Alasan: ${escapeHtml(r.rejectReason)}` : ''}</div>
+                </div>
+                ${reqStatusBadge(r.status)}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
+    </div>
+  `;
+}
+
+async function handleKasAction(action, actionEl) {
+  const gen = normalizeGenTag(actionEl?.dataset?.gen) || kasState.selectedGen || kasState.activeGen || 'Gen 14';
+  const nowTs = serverNow();
+  const actor = getActorLabel();
+
+  try {
+    if (action === 'kas-select-gen') {
+      kasState.selectedGen = gen;
+      scheduleRender();
+      return;
+    }
+
+    if (action === 'kas-set-active-gen') {
+      if (!canManageUangKas()) return;
+      const raw = document.getElementById('kas-active-gen-input')?.value || '';
+      const nextGen = normalizeGenTag(raw);
+      if (!nextGen) {
+        showToast('Format Gen tidak valid (contoh: Gen 14 atau Gen 15).', 'error');
+        return;
+      }
+      await update(ref(db, 'uangKas/config'), { activeGen: nextGen, updatedAt: nowTs, updatedBy: actor });
+      kasState.activeGen = nextGen;
+      kasState.selectedGen = nextGen;
+      showToast(`Gen aktif Uang Kas diubah ke ${nextGen}.`, 'success');
+      scheduleRender();
+      return;
+    }
+
+    if (action === 'kas-save-target') {
+      if (!canManageUangKas()) return;
+      const amt = sanitizeFeeAmount(document.getElementById('kas-target-input')?.value ?? 0);
+      await update(ref(db, `uangKas/ledgers/${gen}`), { targetAmount: amt, updatedAt: nowTs, updatedBy: actor });
+      showToast(`Target Uang Kas ${gen} disimpan: ${formatRupiah(amt)}.`, 'success');
+      return;
+    }
+
+    if (action === 'kas-approve-request') {
+      if (!canManageUangKas()) return;
+      const picId = actionEl.dataset.picId || '';
+      const reqId = actionEl.dataset.reqId || '';
+      const req = kasState.ledgers?.[gen]?.requests?.[picId]?.[reqId];
+      if (!picId || !reqId || !req || req.status !== 'waiting_approval') return;
+      const amount = sanitizeFeeAmount(req.amount);
+      if (amount <= 0) return;
+
+      const prevPaid = sanitizeFeeAmount(kasState.ledgers?.[gen]?.members?.[picId]?.paidAmount ?? 0);
+      const picName = String(req.picName || state.pics?.[picId]?.name || picId);
+      const logId = push(ref(db, `uangKas/ledgers/${gen}/auditLogs`)).key;
+
+      const updates = {};
+      updates[`uangKas/ledgers/${gen}/requests/${picId}/${reqId}/status`] = 'approved';
+      updates[`uangKas/ledgers/${gen}/requests/${picId}/${reqId}/reviewedAt`] = nowTs;
+      updates[`uangKas/ledgers/${gen}/requests/${picId}/${reqId}/reviewedBy`] = actor;
+      updates[`uangKas/ledgers/${gen}/members/${picId}`] = {
+        picName: clampText(picName, 120),
+        paidAmount: prevPaid + amount,
+        updatedAt: nowTs,
+        updatedBy: actor
+      };
+      updates[`uangKas/ledgers/${gen}/auditLogs/${logId}`] = {
+        type: 'in',
+        source: 'pic_payment',
+        amount,
+        picId,
+        picName: clampText(picName, 120),
+        note: clampText(req.note ? `Pembayaran Uang Kas (${req.note})` : 'Pembayaran Uang Kas (Approved)', 240),
+        refId: reqId,
+        createdAt: nowTs,
+        createdBy: actor
+      };
+      await update(ref(db), updates);
+      logAccountActivity({ action: 'kas_approve', category: 'pic', detail: `Approve Uang Kas ${gen}: ${picName} ${formatRupiah(amount)}`, target: picId });
+      showToast(`Pembayaran ${picName} (${formatRupiah(amount)}) disetujui & masuk saldo kas.`, 'success');
+      return;
+    }
+
+    if (action === 'kas-reject-request') {
+      if (!canManageUangKas()) return;
+      const picId = actionEl.dataset.picId || '';
+      const reqId = actionEl.dataset.reqId || '';
+      if (!picId || !reqId) return;
+      await update(ref(db, `uangKas/ledgers/${gen}/requests/${picId}/${reqId}`), {
+        status: 'rejected',
+        reviewedAt: nowTs,
+        reviewedBy: actor
+      });
+      showToast('Pengajuan pembayaran ditolak.', 'info');
+      return;
+    }
+
+    if (action === 'kas-add-late-fee') {
+      if (!canManageUangKas()) return;
+      const picId = actionEl.dataset.picId || '';
+      const evgId = actionEl.dataset.evgId || '';
+      const rec = state.allPicAttendance?.[picId]?.[evgId];
+      if (!picId || !evgId || !rec || rec.lateAddedToKas === true) return;
+      const { lateMinutes, lateDeduction } = computeRecordFeeBreakdown(rec);
+      if (lateDeduction <= 0) return;
+
+      const picName = String(rec.picName || state.pics?.[picId]?.name || picId);
+      const eventName = String(rec.eventName || 'Event Camvis');
+      const logId = push(ref(db, `uangKas/ledgers/${gen}/auditLogs`)).key;
+      const updates = {};
+      updates[`uangKas/ledgers/${gen}/auditLogs/${logId}`] = {
+        type: 'in',
+        source: 'late_fee',
+        amount: lateDeduction,
+        picId,
+        picName: clampText(picName, 120),
+        note: clampText(`Potongan telat hadir (${lateMinutes} menit) - ${eventName}`, 240),
+        refId: `${picId}__${evgId}`,
+        createdAt: nowTs,
+        createdBy: actor
+      };
+      updates[`picAttendance/${picId}/${evgId}/lateAddedToKas`] = true;
+      await update(ref(db), updates);
+      showToast(`Potongan telat ${picName} (${formatRupiah(lateDeduction)}) ditambahkan ke Uang Kas ${gen}.`, 'success');
+      return;
+    }
+
+    if (action === 'kas-toggle-manual-log') {
+      kasState.manualLogOpen = !kasState.manualLogOpen;
+      scheduleRender();
+      return;
+    }
+
+    if (action === 'kas-save-manual-log') {
+      if (!canManageUangKas()) return;
+      const type = document.getElementById('kas-manual-type')?.value === 'out' ? 'out' : 'in';
+      const amount = sanitizeFeeAmount(document.getElementById('kas-manual-amount')?.value ?? 0);
+      const note = clampText(document.getElementById('kas-manual-note')?.value || '', 240);
+      if (amount <= 0) {
+        showToast('Nominal transaksi harus lebih dari 0.', 'error');
+        return;
+      }
+      const logId = push(ref(db, `uangKas/ledgers/${gen}/auditLogs`)).key;
+      await update(ref(db, `uangKas/ledgers/${gen}/auditLogs/${logId}`), {
+        type,
+        source: type === 'out' ? 'manual_out' : 'manual_in',
+        amount,
+        picId: '',
+        picName: '',
+        note: note || (type === 'out' ? 'Pengeluaran Kas' : 'Pemasukan Kas'),
+        refId: '',
+        createdAt: nowTs,
+        createdBy: actor
+      });
+      kasState.manualLogOpen = false;
+      showToast('Transaksi kas tercatat di Audit Log.', 'success');
+      scheduleRender();
+      return;
+    }
+
+    if (action === 'kas-toggle-bs') {
+      kasState.bsOpen = !kasState.bsOpen;
+      scheduleRender();
+      return;
+    }
+
+    if (action === 'kas-save-bs') {
+      if (!canManageUangKas()) return;
+      const title = clampText(document.getElementById('kas-bs-title')?.value || 'BS Edufair', 160) || 'BS Edufair';
+      const tfAmount = sanitizeFeeAmount(document.getElementById('kas-bs-tf')?.value ?? 0);
+      const returnAmount = sanitizeFeeAmount(document.getElementById('kas-bs-return')?.value ?? 0);
+      const status = document.getElementById('kas-bs-status')?.value === 'clear' ? 'clear' : 'pending';
+      const entryId = push(ref(db, `uangKas/ledgers/${gen}/bsEdufair`)).key;
+      await update(ref(db, `uangKas/ledgers/${gen}/bsEdufair/${entryId}`), {
+        title,
+        tfAmount,
+        returnAmount,
+        status,
+        note: '',
+        updatedAt: nowTs,
+        updatedBy: actor
+      });
+      kasState.bsOpen = false;
+      showToast('Catatan BS Edufair disimpan.', 'success');
+      scheduleRender();
+      return;
+    }
+
+    if (action === 'kas-toggle-bs-status') {
+      if (!canManageUangKas()) return;
+      const bsId = actionEl.dataset.bsId || '';
+      const nextStatus = actionEl.dataset.nextStatus === 'clear' ? 'clear' : 'pending';
+      if (!bsId) return;
+      await update(ref(db, `uangKas/ledgers/${gen}/bsEdufair/${bsId}`), {
+        status: nextStatus,
+        updatedAt: nowTs,
+        updatedBy: actor
+      });
+      showToast(`Status BS Edufair diubah ke ${nextStatus === 'clear' ? 'Clear' : 'Pending'}.`, 'success');
+      return;
+    }
+
+    if (action === 'kas-delete-bs') {
+      if (!canManageUangKas()) return;
+      const bsId = actionEl.dataset.bsId || '';
+      if (!bsId) return;
+      const updates = {};
+      updates[`uangKas/ledgers/${gen}/bsEdufair/${bsId}`] = null;
+      await update(ref(db), updates);
+      showToast('Catatan BS Edufair dihapus.', 'info');
+      return;
+    }
+
+    if (action === 'kas-member-toggle-pay') {
+      if (!canSubmitOwnUangKasPayment()) return;
+      kasState.payFormOpen = !kasState.payFormOpen;
+      scheduleRender();
+      return;
+    }
+
+    if (action === 'kas-member-preset-amount') {
+      const amt = sanitizeFeeAmount(actionEl.dataset.amount ?? 0);
+      kasState.payAmountInput = amt > 0 ? String(amt) : '';
+      const inputEl = document.getElementById('kas-member-pay-amount');
+      if (inputEl) inputEl.value = kasState.payAmountInput;
+      return;
+    }
+
+    if (action === 'kas-member-submit-pay') {
+      if (!canSubmitOwnUangKasPayment() || !state.linkedPicId) {
+        showToast('Hanya akun PIC/Member yang dapat mengajukan pembayaran Uang Kas.', 'error');
+        return;
+      }
+      const amount = sanitizeFeeAmount(document.getElementById('kas-member-pay-amount')?.value ?? 0);
+      const note = clampText(document.getElementById('kas-member-pay-note')?.value || '', 200);
+      if (amount <= 0) {
+        showToast('Pilih atau masukkan nominal transfer yang valid.', 'error');
+        return;
+      }
+      const picId = state.linkedPicId;
+      const picName = String(state.memberPic?.name || state.pics?.[picId]?.name || actor);
+      const targetGen = kasState.selfGen || gen;
+      const reqId = push(ref(db, `uangKas/ledgers/${targetGen}/requests/${picId}`)).key;
+      await update(ref(db, `uangKas/ledgers/${targetGen}/requests/${picId}/${reqId}`), {
+        picId,
+        picName: clampText(picName, 120),
+        amount,
+        note,
+        status: 'waiting_approval',
+        submittedAt: nowTs,
+        submittedByUid: state.user.uid,
+        reviewedAt: 0,
+        reviewedBy: '',
+        rejectReason: ''
+      });
+      kasState.payFormOpen = false;
+      kasState.payAmountInput = '';
+      kasState.payNoteInput = '';
+      showToast(`Pengajuan bayar ${formatRupiah(amount)} dikirim (Waiting Approval BPH).`, 'success');
+      scheduleRender();
+    }
+  } catch (err) {
+    handleWriteError(err, 'Gagal memproses transaksi Uang Kas.');
+  }
+}
+
 // ==================== 10. DELEGATED ACTION HANDLER FOR ATTENDANCE MODULE ====================
 function handleAttendanceAction(action, actionEl) {
+  if (action.startsWith('kas-')) {
+    handleKasAction(action, actionEl);
+    return true;
+  }
   switch (action) {
     case 'absensi-tab':
-      state.absensiTab = actionEl.dataset.tab === 'pic-fee' ? 'pic-fee' : 'events';
+      state.absensiTab = actionEl.dataset.tab === 'uang-kas'
+        ? 'uang-kas'
+        : (actionEl.dataset.tab === 'pic-fee' ? 'pic-fee' : 'events');
       state.picFeeSelectedPicId = null;
       state.picFeeSelectMode = false;
       state.picFeeSelectedKeys = [];
@@ -3209,6 +4130,7 @@ export {
   applyEventGroupSelectionToRoomModal,
   checkAndPerformAutoCheckIn,
   cleanupEventGroupAndAttendanceAfterRoomDelete,
+  computeKasLedgerSummary,
   ensureAttendanceSubscribed,
   getEarliestItemStartTime,
   handleAttendanceAction,
@@ -3229,5 +4151,6 @@ export {
   syncEventGroupStartTimeFromRoom,
   unmountAbsensiView,
   unsubscribeAttendanceData,
+  unsubscribeUangKasData,
   updateEditFeeLatePreview
 };
