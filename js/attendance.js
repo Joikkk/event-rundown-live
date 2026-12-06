@@ -118,8 +118,13 @@ function isBphOrKoorRole(role) {
   return r === 'bph' || r === 'koor' || r === 'koordinator';
 }
 
+function isExBphRole(role) {
+  const r = String(role || '').trim().toLowerCase();
+  return r === 'ex-bph' || r === 'exbph' || r === 'ex bph';
+}
+
 function getDefaultFeeForRole(role) {
-  return isBphOrKoorRole(role) ? DEFAULT_FEE_BPH : DEFAULT_FEE_PIC;
+  return (isBphOrKoorRole(role) || isExBphRole(role)) ? DEFAULT_FEE_BPH : DEFAULT_FEE_PIC;
 }
 
 function getLivePicEventRole(picId, picObj = null) {
@@ -138,12 +143,14 @@ function getPicDefaultEventRole(picObj, picId = '') {
   const live = getLivePicEventRole(picId, picObj);
   if (live === 'BPH') return 'BPH';
   if (live === 'Ca-BPH') return 'Ca-BPH';
+  if (live === 'Ex-BPH') return 'Ex-BPH';
   return 'PIC';
 }
 
 function normalizeStoredAssigneeRole(rawRole, picObj = null, picId = '') {
   if (rawRole === 'BPH' || rawRole === 'Koor') return 'BPH';
   if (rawRole === 'Ca-BPH') return 'Ca-BPH';
+  if (rawRole === 'Ex-BPH') return 'Ex-BPH';
   if (rawRole === 'PIC' || rawRole === 'Member') return 'PIC';
   return getPicDefaultEventRole(picObj, picId);
 }
@@ -154,6 +161,9 @@ function renderAssigneeRoleBadge(role) {
   }
   if (role === 'Ca-BPH') {
     return renderRoleBadgeHtml('Ca-BPH');
+  }
+  if (isExBphRole(role)) {
+    return renderRoleBadgeHtml('Ex-BPH');
   }
   return renderRoleBadgeHtml('Member');
 }
@@ -626,6 +636,9 @@ function renderAssignRolePill(liveRole) {
   if (liveRole === 'Ca-BPH') {
     return '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide bg-blue-600/20 text-blue-400 border border-blue-500/40 shrink-0">CA-BPH</span>';
   }
+  if (isExBphRole(liveRole)) {
+    return '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide bg-purple-500/15 text-purple-300 border border-purple-500/40 shrink-0">EX-BPH</span>';
+  }
   return '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide bg-sky-500/15 text-sky-300 border border-sky-500/40 shrink-0">MEMBER</span>';
 }
 
@@ -750,7 +763,8 @@ function renderAssignPicWidget(container, scope = 'room') {
 
   const bphDraft = state.roomAssignDraft.filter((x) => isBphOrKoorRole(x.assigneeRole));
   const caBphDraft = state.roomAssignDraft.filter((x) => x.assigneeRole === 'Ca-BPH');
-  const memberDraft = state.roomAssignDraft.filter((x) => !isBphOrKoorRole(x.assigneeRole) && x.assigneeRole !== 'Ca-BPH');
+  const exBphDraft = state.roomAssignDraft.filter((x) => isExBphRole(x.assigneeRole));
+  const memberDraft = state.roomAssignDraft.filter((x) => !isBphOrKoorRole(x.assigneeRole) && x.assigneeRole !== 'Ca-BPH' && !isExBphRole(x.assigneeRole));
 
   const roleChipGroups = [
     {
@@ -768,6 +782,14 @@ function renderAssignPicWidget(container, scope = 'room') {
       titleCls: 'text-blue-400',
       chipCls: 'bg-blue-600/15 border-blue-500/40 text-blue-100 hover:border-blue-400/70',
       removeCls: 'text-blue-300/80 hover:text-red-300 hover:bg-red-950/70'
+    },
+    {
+      key: 'exbph',
+      title: `EX-BPH (${exBphDraft.length})`,
+      items: exBphDraft,
+      titleCls: 'text-purple-300',
+      chipCls: 'bg-purple-500/10 border-purple-500/35 text-purple-100 hover:border-purple-400/60',
+      removeCls: 'text-purple-300/80 hover:text-red-300 hover:bg-red-950/70'
     },
     {
       key: 'member',
@@ -808,7 +830,7 @@ function renderAssignPicWidget(container, scope = 'room') {
           ` : `
             <div class="flex flex-col md:flex-row min-h-[16rem]">
               <!-- Left Sidebar: Generation / Role Folders -->
-              <div class="w-full md:w-56 shrink-0 border-b md:border-b-0 md:border-r border-line bg-canvas/60 p-2 space-y-1 md:max-h-[19rem] overflow-y-auto">
+              <div id="assign-folder-list-${scope}" class="w-full md:w-56 shrink-0 border-b md:border-b-0 md:border-r border-line bg-canvas/60 p-2 space-y-1 md:max-h-[19rem] overflow-y-auto">
                 <div class="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">Folder Generasi &amp; Role</div>
                 <div class="flex md:flex-col gap-1.5 md:gap-1 overflow-x-auto md:overflow-x-visible pb-1 md:pb-0">
                   ${folders.map((folder) => {
@@ -854,7 +876,7 @@ function renderAssignPicWidget(container, scope = 'room') {
                   </div>
                 </div>
 
-                <div class="flex-1 overflow-y-auto p-2 space-y-1.5 max-h-[15rem]">
+                <div id="assign-pic-list-${scope}" class="flex-1 overflow-y-auto p-2 space-y-1.5 max-h-[15rem]">
                   ${displayedPics.length === 0 ? `
                     <div class="py-6 text-center text-xs text-slate-400">
                       ${isCrossSearch ? `Tidak ada personel dengan kata kunci "${escapeHtml(state.roomAssignSearch)}".` : 'Belum ada personel di folder ini.'}
@@ -941,11 +963,40 @@ function handleAssignPicToggle(picId, scope = 'room') {
 }
 
 function rerenderAssignWidget(scope = 'room') {
+  const listBefore = document.getElementById(`assign-pic-list-${scope}`);
+  const folderBefore = document.getElementById(`assign-folder-list-${scope}`);
+  const containerEl = scope === 'event-modal'
+    ? document.getElementById('edit-event-assign-widget')
+    : document.getElementById('room-assign-pic-section');
+  const outerScrollEl = containerEl ? containerEl.closest('.overflow-y-auto') : null;
+
+  const savedListScroll = listBefore ? listBefore.scrollTop : 0;
+  const savedFolderScroll = folderBefore ? folderBefore.scrollTop : 0;
+  const savedOuterScroll = outerScrollEl ? outerScrollEl.scrollTop : null;
+  const savedWinX = window.scrollX;
+  const savedWinY = window.scrollY;
+
   if (scope === 'event-modal') {
-    const el = document.getElementById('edit-event-assign-widget');
-    if (el) renderAssignPicWidget(el, 'event-modal');
+    if (containerEl) renderAssignPicWidget(containerEl, 'event-modal');
   } else {
     renderRoomEventGroupAndAssignSection();
+  }
+
+  const restoreScroll = () => {
+    const listAfter = document.getElementById(`assign-pic-list-${scope}`);
+    const folderAfter = document.getElementById(`assign-folder-list-${scope}`);
+    if (listAfter) listAfter.scrollTop = savedListScroll;
+    if (folderAfter) folderAfter.scrollTop = savedFolderScroll;
+    if (outerScrollEl && savedOuterScroll !== null) {
+      outerScrollEl.scrollTop = savedOuterScroll;
+    }
+    if (window.scrollY !== savedWinY) {
+      window.scrollTo(savedWinX, savedWinY);
+    }
+  };
+  restoreScroll();
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(restoreScroll);
   }
 }
 

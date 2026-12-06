@@ -1136,11 +1136,11 @@ function ensurePicDataViewMounted() {
             <!-- Sort Dropdown -->
             <div class="relative">
               <select id="pic-data-sort" class="appearance-none pl-4 pr-9 py-2.5 rounded-xl bg-surface border border-line hover:border-line-strong focus:border-brand focus:outline-none text-xs sm:text-sm font-semibold text-slate-200 cursor-pointer">
+                <option value="gen-desc" ${state.picSort === 'gen-desc' ? 'selected' : ''}>Urutkan: Gen Terbaru</option>
+                <option value="gen-asc" ${state.picSort === 'gen-asc' ? 'selected' : ''}>Urutkan: Gen Terlama</option>
                 <option value="az" ${state.picSort === 'az' ? 'selected' : ''}>Urutkan: A – Z</option>
                 <option value="za" ${state.picSort === 'za' ? 'selected' : ''}>Urutkan: Z – A</option>
                 <option value="newest" ${state.picSort === 'newest' ? 'selected' : ''}>Urutkan: Terbaru</option>
-                <option value="gen-desc" ${state.picSort === 'gen-desc' ? 'selected' : ''}>Urutkan: Gen Terbaru</option>
-                <option value="gen-asc" ${state.picSort === 'gen-asc' ? 'selected' : ''}>Urutkan: Gen Terlama</option>
               </select>
               <svg class="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
             </div>

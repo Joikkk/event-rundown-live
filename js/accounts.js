@@ -178,9 +178,9 @@ function getManagedAccountList() {
     })
     .sort((a, b) => {
       if (a.status !== b.status) return a.status === 'active' ? -1 : 1;
-      const rank = { Admin: 0, BPH: 1, 'Ca-BPH': 2, Member: 3 };
-      const ra = rank[a.role] ?? 4;
-      const rb = rank[b.role] ?? 4;
+      const rank = { Admin: 0, BPH: 1, 'Ca-BPH': 2, 'Ex-BPH': 3, Member: 4 };
+      const ra = rank[a.role] ?? 5;
+      const rb = rank[b.role] ?? 5;
       if (ra !== rb) return ra - rb;
       return (a.label || a.email || a.uid).localeCompare(b.label || b.email || b.uid);
     });
@@ -265,6 +265,7 @@ function renderAccountsView() {
 
   const activeCount = allAccounts.filter((a) => a.status === 'active').length;
   const memberCount = allAccounts.filter((a) => a.role === 'Member').length;
+  const exBphCount = allAccounts.filter((a) => a.role === 'Ex-BPH').length;
   const cabphCount = allAccounts.filter((a) => a.role === 'Ca-BPH').length;
   const bphCount = allAccounts.filter((a) => a.role === 'BPH').length;
   const adminCount = allAccounts.filter((a) => a.role === 'Admin').length;
@@ -445,6 +446,7 @@ function renderAccountsView() {
                 { key: 'Admin', label: `Admin (${adminCount})` },
                 { key: 'BPH', label: `BPH (${bphCount})` },
                 { key: 'Ca-BPH', label: `Ca-BPH (${cabphCount})` },
+                { key: 'Ex-BPH', label: `Ex-BPH (${exBphCount})` },
                 { key: 'Member', label: `Member (${memberCount})` }
               ].map((f) => `
                 <button type="button" data-action="accounts-role-filter" data-role="${f.key}"
@@ -670,13 +672,14 @@ function renderAccountDetailView() {
         <div>
           <h2 class="text-base font-extrabold text-white">Kategori Role, Label Publik &amp; Tag Gen</h2>
           <p class="text-xs text-slate-400 mt-0.5">
-            Pilih <strong class="role-text-member">Member (PIC)</strong> (portal terbatas), <strong class="role-text-cabph">Ca-BPH</strong> (portal pribadi + kelola rundown &amp; Assign PIC + lihat Jadwal &amp; List PIC + API AI), <strong class="role-text-bph">BPH</strong> (akses operasional penuh + portal pribadi), atau <strong class="role-text-admin">Admin</strong> (akses penuh). Tag Gen mendukung multi-pilih agar riwayat Gen sebelumnya tetap tersimpan saat naik jabatan.
+            Pilih <strong class="role-text-member">Member (PIC)</strong> (portal terbatas), <strong class="role-text-exbph">Ex-BPH</strong> (akses dasar Member, fee 75rb), <strong class="role-text-cabph">Ca-BPH</strong> (portal pribadi + kelola rundown &amp; Assign PIC + lihat Jadwal &amp; List PIC + API AI), <strong class="role-text-bph">BPH</strong> (akses operasional penuh + portal pribadi), atau <strong class="role-text-admin">Admin</strong> (akses penuh). Tag Gen mendukung multi-pilih agar riwayat Gen sebelumnya tetap tersimpan saat naik jabatan.
           </p>
         </div>
         <form id="form-account-label" data-uid="${escapeHtml(uid)}" class="space-y-3.5">
           <div class="flex flex-col sm:flex-row gap-2.5">
             <select id="input-account-role" class="sm:w-44 px-3.5 py-2.5 rounded-xl bg-canvas border border-line focus:border-amber-400 focus:outline-none text-sm font-semibold text-white">
               <option value="Member" ${currentRole === 'Member' ? 'selected' : ''}>Member (PIC)</option>
+              <option value="Ex-BPH" ${currentRole === 'Ex-BPH' ? 'selected' : ''}>Ex-BPH</option>
               <option value="Ca-BPH" ${currentRole === 'Ca-BPH' ? 'selected' : ''}>Ca-BPH</option>
               <option value="BPH" ${currentRole === 'BPH' ? 'selected' : ''}>BPH</option>
               <option value="Admin" ${currentRole === 'Admin' ? 'selected' : ''}>Admin</option>
@@ -923,6 +926,7 @@ function openAddAccountModal() {
               <select id="add-account-role"
                 class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-line focus:border-amber-400 focus:outline-none text-sm font-semibold text-white">
                 <option value="Member" selected>Member (PIC)</option>
+                <option value="Ex-BPH">Ex-BPH</option>
                 <option value="Ca-BPH">Ca-BPH</option>
                 <option value="BPH">BPH</option>
                 <option value="Admin">Admin</option>
@@ -1011,7 +1015,9 @@ function openAddAccountModal() {
         if (permsTitle) {
           permsTitle.textContent = selectedRole === 'Ca-BPH'
             ? 'Hak Akses Awal — Ca-BPH (Portal Pribadi + Kelola Rundown & Assign PIC + Lihat Jadwal & List PIC + API AI)'
-            : `Hak Akses Awal — ${selectedRole} (Akses Penuh Operasional, dapat dikustomisasi)`;
+            : (selectedRole === 'Ex-BPH'
+              ? 'Hak Akses Awal — Ex-BPH (Default sama seperti Member; dapat dikustomisasi manual oleh Master)'
+              : `Hak Akses Awal — ${selectedRole} (Akses Penuh Operasional, dapat dikustomisasi)`);
         }
       }
     };

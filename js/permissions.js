@@ -169,7 +169,7 @@ function getCaBphDefaultPermissions() {
 
 function getDefaultPermissionsForRole(role) {
   const normalized = normalizeAccountRole(role, 'Member');
-  if (normalized === 'Member') return getMemberDefaultPermissions();
+  if (normalized === 'Member' || normalized === 'Ex-BPH') return getMemberDefaultPermissions();
   if (normalized === 'Ca-BPH') return getCaBphDefaultPermissions();
   // BPH (ex-Koor) & Admin get full operational access by default (customizable via Master switches)
   return getFullPermissions();
@@ -198,6 +198,9 @@ const ROLE_ALIAS_MAP = {
   pic: 'Member',
   'member (pic)': 'Member',
   'pic / member': 'Member',
+  'ex-bph': 'Ex-BPH',
+  exbph: 'Ex-BPH',
+  'ex bph': 'Ex-BPH',
   'ca-bph': 'Ca-BPH',
   cabph: 'Ca-BPH',
   'ca bph': 'Ca-BPH',
@@ -230,6 +233,7 @@ function resolveAccountRole(accObj, uid = '') {
 
 const ROLE_BADGE_MAP = {
   Member: { badge: 'role-badge-member', dot: 'role-dot-member', text: 'Member' },
+  'Ex-BPH': { badge: 'role-badge-exbph', dot: 'role-dot-exbph', text: 'Ex-BPH' },
   'Ca-BPH': { badge: 'role-badge-cabph', dot: 'role-dot-cabph', text: 'Ca-BPH' },
   BPH: { badge: 'role-badge-bph', dot: 'role-dot-bph', text: 'BPH' },
   Admin: { badge: 'role-badge-admin', dot: 'role-dot-admin', text: 'Admin' }
@@ -340,7 +344,7 @@ function getActorLabel() {
   if (!state.user) return 'Admin';
   if (state.user.uid === MASTER_UID) return 'Master';
   const fallback = state.isMember
-    ? 'Member'
+    ? (state.accountRole === 'ex-bph' ? 'Ex-BPH' : 'Member')
     : (state.accountRole === 'ca-bph'
       ? 'Ca-BPH'
       : ((state.accountRole === 'bph' || state.accountRole === 'koor')

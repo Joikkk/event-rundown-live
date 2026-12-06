@@ -88,7 +88,7 @@ const state = {
   accountLogsFilter: 'all', // 'all' | 'auth' | 'account' | 'rundown' | 'pic' | 'secret'
   // PIC Module UI state
   picSearch: '',
-  picSort: 'az', // 'az' | 'za' | 'newest'
+  picSort: 'gen-desc', // 'gen-desc' | 'gen-asc' | 'az' | 'za' | 'newest'
   picMajorFilter: [], // array of selected major codes e.g. ['DKV', 'IF']
   picMajorDropdownOpen: false,
   jadwalDate: _initTodayISO,

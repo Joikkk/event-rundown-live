@@ -54,6 +54,7 @@ import {
 import {
   addDraftRundownRow,
   cascadeDraftFrom,
+  closeRoomForm,
   confirmDeleteRoom,
   openItemModal,
   openRoomModal,
@@ -99,7 +100,6 @@ import {
 
 const STATIC_MODAL_IDS = [
   'modal-login',
-  'modal-room',
   'modal-item',
   'modal-history-detail',
   'modal-import',
@@ -807,8 +807,12 @@ onAuthStateChanged(auth, async (user) => {
       return;
     }
 
-    // ---- PORTAL KHUSUS MEMBER (PIC) — 3 HARI IDLE TIMEOUT ----
-    if (resolvedRole === 'Member') {
+    // ---- PORTAL KHUSUS MEMBER (PIC) & EX-BPH DEFAULT — 3 HARI IDLE TIMEOUT ----
+    const hasCustomAdminPerms = Boolean(
+      permVal && typeof permVal === 'object'
+      && Object.entries(permVal).some(([k, v]) => k !== 'roomsRead' && v === true)
+    );
+    if (resolvedRole === 'Member' || (resolvedRole === 'Ex-BPH' && !hasCustomAdminPerms)) {
       callIfLoaded('history', 'unsubscribeAdminHistory');
       callIfLoaded('pic', 'unsubscribeAdminPics');
       callIfLoaded('attendance', 'unsubscribeAttendanceData');
@@ -817,9 +821,9 @@ onAuthStateChanged(auth, async (user) => {
       state.isMaster = false;
       state.isAdmin = false;
       state.isMember = true;
-      state.accountRole = 'member';
+      state.accountRole = resolvedRole === 'Ex-BPH' ? 'ex-bph' : 'member';
       state.accountStatus = 'active';
-      state.accountLabel = sanitizePublicLabel(accVal?.label, 'Member');
+      state.accountLabel = sanitizePublicLabel(accVal?.label, resolvedRole === 'Ex-BPH' ? 'Ex-BPH' : 'Member');
       state.linkedPicId = String(accVal?.linkedPicId || '').trim() || null;
       state.permissions = { roomsRead: true };
       state.authResolved = true;
@@ -1064,9 +1068,15 @@ function updateAuthUI() {
       modePill.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-500/15 border border-amber-400/50 text-[11px] font-bold tracking-wide uppercase shadow-[0_0_16px_rgba(245,158,11,0.16)]';
       modePill.title = 'Mode Master Aktif (Full Control)';
     } else if (memberActive) {
-      modePill.innerHTML = `<span class="w-2 h-2 rounded-full role-dot-member"></span><span>Member</span>`;
-      modePill.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md role-badge-member text-[11px] font-bold tracking-wide uppercase';
-      modePill.title = `Akun Member (PIC) — ${getActorLabel()}`;
+      if (state.accountRole === 'ex-bph') {
+        modePill.innerHTML = `<span class="w-2 h-2 rounded-full role-dot-exbph"></span><span>Ex-BPH</span>`;
+        modePill.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md role-badge-exbph text-[11px] font-bold tracking-wide uppercase';
+        modePill.title = `Akun Ex-BPH — ${getActorLabel()}`;
+      } else {
+        modePill.innerHTML = `<span class="w-2 h-2 rounded-full role-dot-member"></span><span>Member</span>`;
+        modePill.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md role-badge-member text-[11px] font-bold tracking-wide uppercase';
+        modePill.title = `Akun Member (PIC) — ${getActorLabel()}`;
+      }
     } else if (caBphActive) {
       modePill.innerHTML = `<span class="w-2 h-2 rounded-full role-dot-cabph"></span><span>Ca-BPH</span>`;
       modePill.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md role-badge-cabph text-[11px] font-bold tracking-wide uppercase';
@@ -1774,7 +1784,9 @@ function renderAll() {
   document.getElementById('view-loading').classList.add('d-none');
 
   // Re-verify active route against live auth & data state before touching DOM
-  guardAndResolveRoute({ silentRedirect: true });
+  if (!(state.view === 'room-form' && state.isAdmin && hasPermission('roomsWrite'))) {
+    guardAndResolveRoute({ silentRedirect: true });
+  }
 
   const mobileMode = isMobileOrStandalone();
   const memberActive = isMemberUser();
@@ -1842,9 +1854,10 @@ function renderAll() {
       : 'hidden md:grid grid-cols-3 gap-3 sm:gap-4';
   }
 
-  // Toggle Public Views
+  // Toggle Public Views & Full-Page Room Form
   document.getElementById('view-monitor').classList.toggle('d-none', state.view !== 'monitor');
   document.getElementById('view-room').classList.toggle('d-none', state.view !== 'room');
+  document.getElementById('view-room-form')?.classList.toggle('d-none', !(state.isAdmin && hasPermission('roomsWrite') && state.view === 'room-form'));
 
   // Protected Views: True DOM Mount/Unmount + Lazy Module Loading
   renderWorkspaceView(isWorkspaceActive);
@@ -2262,7 +2275,7 @@ document.getElementById('form-room').addEventListener('submit', async (e) => {
         detail: `Mengubah informasi ruangan "${name}" (${state.roomAssignDraft.length} PIC di-assign)`,
         target: existingId
       });
-      closeModal('modal-room');
+      closeRoomForm();
       showToast('Informasi ruangan & assign PIC diperbarui.', 'success');
     } catch (err) {
       handleWriteError(err, 'Gagal menyimpan ruangan.');
@@ -2355,7 +2368,7 @@ document.getElementById('form-room').addEventListener('submit', async (e) => {
         target: newRef.key
       });
       state.draftItems = [];
-      closeModal('modal-room');
+      closeRoomForm();
       showToast(
         validRows.length > 0
           ? `Ruangan "${name}" dibuat dengan ${validRows.length} sesi rundown.`
@@ -3116,6 +3129,9 @@ document.addEventListener('click', (e) => {
       break;
     case 'move-item-down':
       moveItem(roomId, itemId, 1);
+      break;
+    case 'close-room-form':
+      closeRoomForm();
       break;
     case 'remove-draft-row': {
       const dIdx = Number(actionEl.dataset.draftIdx);
