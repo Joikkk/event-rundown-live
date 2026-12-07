@@ -2616,7 +2616,10 @@ function renderJadwalRegulerSubViewHtml() {
           ${rows.length === 0
             ? '<div class="p-6 text-center text-xs text-slate-400">Belum ada PIC untuk generasi Reguler ini.</div>'
             : rows.map((r) => `
-              <div class="px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs ${r.isNo ? 'bg-red-500/15' : 'bg-emerald-500/15'}">
+              <div class="px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs"
+                style="background:${r.isNo
+                  ? 'linear-gradient(90deg, rgba(239, 68, 68, 0.28) 0%, rgba(239, 68, 68, 0.12) 45%, rgba(239, 68, 68, 0) 85%)'
+                  : 'linear-gradient(90deg, rgba(16, 185, 129, 0.28) 0%, rgba(16, 185, 129, 0.12) 45%, rgba(16, 185, 129, 0) 85%)'}">
                 <div class="flex items-center gap-2 flex-wrap min-w-0">
                   <span class="text-sm font-bold text-white truncate">${escapeHtml(r.name)}</span>
                   ${r.gens?.length > 0 ? renderGenBadgesHtml(r.gens, { compact: true, max: 2 }) : ''}
