@@ -2830,6 +2830,105 @@ html[data-theme="light"] .camvis-sheet-panel {
   border-color: rgba(42, 73, 88, 0.20);
 }
 
+/* ==================== MOBILE UI/UX AUDIT FIXES (< 768PX) ==================== */
+html,
+body {
+  overflow-x: clip;
+}
+
+@media (max-width: 767px) {
+  main {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  /* 1. Dynamic top clearance when #mobile-sub-nav is visible inside fixed top bar */
+  body:has(#mobile-sub-nav:not(.d-none)) {
+    padding-top: 114px;
+  }
+
+  /* 2. Prevent header right-cluster crowding on narrow 360px-390px screens */
+  .camvis-top-bar-inner {
+    padding-left: 10px;
+    padding-right: 10px;
+    gap: 6px;
+  }
+  #header-clock-box {
+    padding: 4px 8px;
+  }
+  #btn-theme-toggle,
+  #btn-master-accounts,
+  #btn-open-login,
+  #btn-logout {
+    min-height: 36px;
+    padding-left: 9px;
+    padding-right: 9px;
+  }
+
+  /* 3. Safe-area clearance above floating capsule mobile bottom nav & toast */
+  body.pb-24 {
+    padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  .camvis-compact-bnav,
+  #mobile-bottom-nav-root > nav {
+    overflow: hidden;
+    left: 10px !important;
+    right: 10px !important;
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  .camvis-compact-bnav-btn,
+  #mobile-bottom-nav-root > nav button {
+    min-height: 48px;
+  }
+  .camvis-compact-bnav-label {
+    font-size: 11px;
+  }
+  #toast-container.bottom-24 {
+    bottom: calc(82px + env(safe-area-inset-bottom, 0px)) !important;
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-width: none;
+  }
+
+  /* 4. Prevent modals & bottom sheet from clipping on short mobile screens */
+  .modal-backdrop {
+    padding: 12px;
+  }
+  .modal-backdrop > * {
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .camvis-sheet-panel {
+    max-height: 85dvh;
+    padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+  .camvis-sheet-row {
+    min-height: 50px;
+  }
+
+  /* 5. Mobile 60fps glass balance & sharp field legibility */
+  html:not([data-theme="light"]) .bg-surface {
+    background-color: rgba(14, 28, 35, 0.74) !important;
+    backdrop-filter: blur(12px) saturate(122%);
+    -webkit-backdrop-filter: blur(12px) saturate(122%);
+  }
+  html[data-theme="light"] .bg-surface {
+    background-color: rgba(250, 248, 244, 0.80) !important;
+    backdrop-filter: blur(12px) saturate(120%);
+    -webkit-backdrop-filter: blur(12px) saturate(120%);
+  }
+  main section[id^="view-"] .bg-surface.rounded-2xl {
+    border-radius: 18px;
+  }
+
+  /* 6. Comfortable touch targets & wrap-safe action pills on mobile sub-pages */
+  main section[id^="view-"] button[data-action] {
+    min-height: 36px;
+  }
+}
+
 /* Respect accessibility preference */
 @media (prefers-reduced-motion: reduce) {
   *,
