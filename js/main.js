@@ -2078,6 +2078,11 @@ function applyTheme(mode, { persist = true, animate = false } = {}) {
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) metaTheme.setAttribute('content', isLight ? '#EDE8DF' : '#11151C');
 
+  const logoSrc = isLight ? './icon-512.png' : './icon-dark.png';
+  document.querySelectorAll('img[data-brand-logo]').forEach((img) => {
+    if (img.getAttribute('src') !== logoSrc) img.setAttribute('src', logoSrc);
+  });
+
   const btn = document.getElementById('btn-theme-toggle');
   const sunIcon = document.getElementById('theme-icon-sun');
   const moonIcon = document.getElementById('theme-icon-moon');
