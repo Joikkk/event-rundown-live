@@ -3633,8 +3633,6 @@ function renderBsEdufairContentHtml({ readOnly = false } = {}) {
   const canEditThisGen = !readOnly && !isExBph && canManageUangKas() && !isHistoricalForBph;
   const ledger = kasState.ledgers?.[selectedGen] || {};
   const summary = computeKasLedgerSummary(ledger, selectedGen, state.pics);
-  const totalTf = summary.bsEntries.reduce((s, b) => s + b.tfAmount, 0);
-  const totalReturn = summary.bsEntries.reduce((s, b) => s + b.returnAmount, 0);
   const inUseCount = summary.bsEntries.filter((b) => b.status === 'in_use').length;
   const pendingCount = summary.bsEntries.filter((b) => b.status === 'pending').length;
   const openCount = inUseCount + pendingCount;
@@ -3675,19 +3673,16 @@ function renderBsEdufairContentHtml({ readOnly = false } = {}) {
         ` : ''}
       </div>
 
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-        <div class="bg-surface border border-line rounded-2xl p-4">
-          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Nominal TF</div>
-          <div class="font-mono text-2xl font-extrabold text-white mt-1 tabular-nums">${escapeHtml(formatRupiah(totalTf))}</div>
-        </div>
-        <div class="bg-surface border border-line rounded-2xl p-4">
-          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Nominal Balik</div>
-          <div class="font-mono text-2xl font-extrabold text-emerald-300 mt-1 tabular-nums">${escapeHtml(formatRupiah(totalReturn))}</div>
-        </div>
-        <div class="bg-surface border border-line rounded-2xl p-4">
+      <div class="bg-surface border border-line rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
           <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Belum Selesai (In Use / Pending)</div>
-          <div class="font-mono text-2xl font-extrabold ${openCount > 0 ? 'text-amber-300' : 'text-emerald-300'} mt-1 tabular-nums">${openCount} <span class="text-xs font-semibold text-slate-400">/ ${summary.bsEntries.length} catatan</span></div>
-          <div class="text-[11px] text-slate-400 mt-1">In Use: ${inUseCount} • Pending: ${pendingCount}</div>
+          <div class="font-mono text-2xl font-extrabold ${openCount > 0 ? 'text-amber-300' : 'text-emerald-300'} mt-0.5 tabular-nums">
+            ${openCount} <span class="text-xs font-semibold text-slate-400">/ ${summary.bsEntries.length} catatan</span>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <span class="px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-500/40 text-sky-300 font-bold">In Use: ${inUseCount}</span>
+          <span class="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-400/40 text-amber-300 font-bold">Pending: ${pendingCount}</span>
         </div>
       </div>
 
@@ -3720,7 +3715,8 @@ function renderBsEdufairContentHtml({ readOnly = false } = {}) {
           ${summary.bsEntries.length === 0
             ? '<div class="p-6 text-center text-xs text-slate-400">Belum ada catatan BS untuk Edufair pada generasi ini.</div>'
             : summary.bsEntries.map((b) => {
-              const isEditingReturn = canEditThisGen && kasState.editingBsReturnId === b.id;
+              const isClear = b.status === 'clear';
+              const isEditingReturn = canEditThisGen && !isClear && kasState.editingBsReturnId === b.id;
               const diffAmount = Math.max(0, b.tfAmount - b.returnAmount);
               const defaultNextStatus = b.status === 'in_use' ? 'pending' : b.status;
               return `
@@ -3731,25 +3727,29 @@ function renderBsEdufairContentHtml({ readOnly = false } = {}) {
                       <span class="font-bold text-white">${escapeHtml(b.title)}</span>
                       ${bsStatusBadge(b.status)}
                     </div>
-                    <div class="text-[11px] text-slate-400 font-mono flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                      <span>TF: <strong class="text-slate-200">${escapeHtml(formatRupiah(b.tfAmount))}</strong></span>
-                      <span>• Balik: <strong class="${b.returnAmount > 0 ? 'text-emerald-300' : 'text-slate-300'}">${escapeHtml(formatRupiah(b.returnAmount))}</strong></span>
-                      <span>• Selisih: <strong class="text-slate-200">${escapeHtml(formatRupiah(diffAmount))}</strong></span>
-                    </div>
+                    ${!isClear ? `
+                      <div class="text-[11px] text-slate-400 font-mono flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <span>TF: <strong class="text-slate-200">${escapeHtml(formatRupiah(b.tfAmount))}</strong></span>
+                        <span>• Balik: <strong class="${b.returnAmount > 0 ? 'text-emerald-300' : 'text-slate-300'}">${escapeHtml(formatRupiah(b.returnAmount))}</strong></span>
+                        <span>• Selisih: <strong class="text-slate-200">${escapeHtml(formatRupiah(diffAmount))}</strong></span>
+                      </div>
+                    ` : ''}
                   </div>
                   ${canEditThisGen ? `
                     <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-                      <button type="button" data-action="kas-toggle-bs-return" data-bs-id="${escapeHtml(b.id)}"
-                        class="px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors ${
-                          isEditingReturn
-                            ? 'bg-brand/20 border-brand/50 text-brand-soft'
-                            : 'bg-sky-500/15 hover:bg-sky-500/20 border-sky-500/40 text-sky-300'
-                        }">
-                        ${isEditingReturn ? 'Tutup' : 'Nominal Balik'}
-                      </button>
-                      <button type="button" data-action="kas-toggle-bs-status" data-gen="${escapeHtml(selectedGen)}" data-bs-id="${escapeHtml(b.id)}" data-next-status="${b.status === 'clear' ? 'pending' : 'clear'}"
+                      ${!isClear ? `
+                        <button type="button" data-action="kas-toggle-bs-return" data-bs-id="${escapeHtml(b.id)}"
+                          class="px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors ${
+                            isEditingReturn
+                              ? 'bg-brand/20 border-brand/50 text-brand-soft'
+                              : 'bg-sky-500/15 hover:bg-sky-500/20 border-sky-500/40 text-sky-300'
+                          }">
+                          ${isEditingReturn ? 'Tutup' : 'Nominal Balik'}
+                        </button>
+                      ` : ''}
+                      <button type="button" data-action="kas-toggle-bs-status" data-gen="${escapeHtml(selectedGen)}" data-bs-id="${escapeHtml(b.id)}" data-next-status="${isClear ? 'pending' : 'clear'}"
                         class="px-2.5 py-1 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-[11px] font-bold text-slate-200">
-                        ${b.status === 'clear' ? 'Set Pending' : 'Tandai Clear'}
+                        ${isClear ? 'Set Pending' : 'Tandai Clear'}
                       </button>
                       <button type="button" data-action="kas-delete-bs" data-gen="${escapeHtml(selectedGen)}" data-bs-id="${escapeHtml(b.id)}"
                         class="px-2.5 py-1 rounded-lg bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-[11px] font-bold text-red-300">
