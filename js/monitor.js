@@ -12,10 +12,12 @@ import {
 } from './main.js';
 import {
   canAccessSelfPortal,
+  canSubmitOwnUangKasPayment,
+  canViewRegulerRecap,
+  canViewUangKasLedger,
   getActorLabel,
   hasPermission,
-  isBphUser,
-  isCaBphUser,
+  isMasterUser,
   isMemberUser,
   logAccountActivity
 } from './permissions.js';
@@ -330,31 +332,97 @@ function closeMobileMenuSheet() {
 }
 
 function openMobileMenuSheet() {
-  if (!(state.isAdmin && isMobileOrStandalone() && (isCaBphUser() || isBphUser()))) return;
+  if (!(state.isAdmin && isMobileOrStandalone())) return;
   const sheetRoot = document.getElementById('mobile-menu-sheet-root');
   if (!sheetRoot) return;
   clearTimeout(mobileMenuSheetCloseTimer);
 
-  const isMyProfileActive = state.view === 'my-profile';
-  const isMyAttendanceActive = state.view === 'my-attendance';
-  const isPicDataActive = state.view === 'pic-data' || state.view === 'pic-detail';
+  const canViewKas = canViewUangKasLedger();
+  const hasSelfPortal = canAccessSelfPortal();
+  const menuItems = [];
 
-  const menuItems = [
-    {
-      route: 'my-profile',
-      label: 'Profil Saya',
-      active: isMyProfileActive,
-      // user-round
+  if (canViewKas) {
+    menuItems.push(
+      {
+        route: 'uang-kas',
+        label: 'Uang Kas',
+        active: state.view === 'uang-kas',
+        icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="6" width="20" height="12" rx="2"></rect>
+          <circle cx="12" cy="12" r="2.5"></circle>
+          <path d="M6 12h.01M18 12h.01"></path>
+        </svg>`
+      },
+      {
+        route: 'bs-edufair',
+        label: 'BS Edufair',
+        active: state.view === 'bs-edufair',
+        icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10l-1.3-2.5c-.5-1-1.5-1.5-2.6-1.5H6.9c-1.1 0-2.1.6-2.6 1.5L3 10s-1 .5-1 2v4c0 .6.4 1 1 1h2"></path>
+          <circle cx="7" cy="17" r="2"></circle>
+          <path d="M9 17h6"></path>
+          <circle cx="17" cy="17" r="2"></circle>
+        </svg>`
+      }
+    );
+  }
+
+  if (canViewRegulerRecap()) {
+    menuItems.push({
+      route: 'reguler',
+      label: 'Reguler',
+      active: state.view === 'reguler',
       icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="12" cy="8" r="5"></circle>
-        <path d="M20 21a8 8 0 0 0-16 0"></path>
+        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+        <line x1="16" y1="2" x2="16" y2="6"></line>
+        <line x1="8" y1="2" x2="8" y2="6"></line>
+        <line x1="3" y1="10" x2="21" y2="10"></line>
+        <path d="m9 16 2 2 4-4"></path>
       </svg>`
-    },
-    {
+    });
+  }
+
+  if (hasPermission('picsRead')) {
+    menuItems.push({
+      route: 'pic-data',
+      label: 'Data PIC',
+      active: state.view === 'pic-data' || state.view === 'pic-detail',
+      icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M18 21a8 8 0 0 0-16 0"></path>
+        <circle cx="10" cy="8" r="5"></circle>
+        <path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3"></path>
+      </svg>`
+    });
+  }
+
+  if (hasPermission('historyRead')) {
+    menuItems.push({
+      route: 'history',
+      label: 'History',
+      active: state.view === 'history',
+      icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9"></circle>
+        <polyline points="12 7 12 12 15 15"></polyline>
+      </svg>`
+    });
+  }
+
+  if (isMasterUser()) {
+    menuItems.push({
+      route: 'accounts',
+      label: 'Kelola Akun',
+      active: state.view === 'accounts' || state.view === 'account-detail' || state.view === 'account-logs',
+      icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+      </svg>`
+    });
+  }
+
+  if (hasSelfPortal) {
+    menuItems.push({
       route: 'my-attendance',
-      label: 'Absensi',
-      active: isMyAttendanceActive,
-      // calendar-check
+      label: 'Absensi Saya',
+      active: state.view === 'my-attendance',
       icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <path d="M8 2v4"></path>
         <path d="M16 2v4"></path>
@@ -362,19 +430,26 @@ function openMobileMenuSheet() {
         <path d="M3 10h18"></path>
         <path d="m9 16 2 2 4-4"></path>
       </svg>`
+    });
+    if (canSubmitOwnUangKasPayment()) {
+      menuItems.push({
+        route: 'my-uang-kas',
+        label: 'Uang Kas Saya',
+        active: state.view === 'my-uang-kas',
+        icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="6" width="20" height="12" rx="2"></rect>
+          <circle cx="12" cy="12" r="2.5"></circle>
+          <path d="M6 12h.01M18 12h.01"></path>
+        </svg>`
+      });
     }
-  ];
-
-  if (hasPermission('picsRead')) {
     menuItems.push({
-      route: 'pic-data',
-      label: 'Data PIC',
-      active: isPicDataActive,
-      // users-round
+      route: 'my-profile',
+      label: 'Profil Saya',
+      active: state.view === 'my-profile',
       icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M18 21a8 8 0 0 0-16 0"></path>
-        <circle cx="10" cy="8" r="5"></circle>
-        <path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3"></path>
+        <circle cx="12" cy="8" r="5"></circle>
+        <path d="M20 21a8 8 0 0 0-16 0"></path>
       </svg>`
     });
   }
@@ -492,215 +567,91 @@ function renderMobileBottomNav() {
     toastContainer.classList.add('bottom-24');
   }
 
-  const isMonitorActive = state.view === 'monitor' || state.view === 'room' || state.view === 'history';
+  const isMonitorActive = state.view === 'monitor' || state.view === 'room';
   const isJadwalActive = state.view === 'jadwal';
   const isAbsensiActive = state.view === 'absensi';
-  const isPicDataActive = state.view === 'pic-data' || state.view === 'pic-detail';
-  const isMyProfileActive = state.view === 'my-profile';
-  const isMyAttendanceActive = state.view === 'my-attendance';
-  const hasSelfPortal = canAccessSelfPortal();
-  const isCaBphOrBph = isCaBphUser() || isBphUser();
+  const isMenuActive = [
+    'uang-kas', 'bs-edufair', 'reguler', 'pic-data', 'pic-detail',
+    'history', 'accounts', 'account-detail', 'account-logs',
+    'my-profile', 'my-attendance', 'my-uang-kas'
+  ].includes(state.view);
 
-  // Ca-BPH & BPH mobile 4-tab layout: Monitor | Jadwal | Rekap | Menu (+ Bottom Sheet)
-  if (isCaBphOrBph) {
-    const isMenuActive = isMyProfileActive || isMyAttendanceActive || isPicDataActive;
-    const compactTabs = [
-      {
-        action: 'bottom-nav-monitor',
-        label: 'Monitor',
-        active: isMonitorActive,
-        // monitor-dot
-        icon: `<svg class="camvis-compact-bnav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="10" r="1"></circle>
-          <path d="M22 12v3a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"></path>
-          <path d="M12 17v4"></path>
-          <path d="M8 21h8"></path>
-          <circle cx="19" cy="5" r="2"></circle>
-        </svg>`
-      }
-    ];
-
-    if (hasPermission('picSchedulesRead')) {
-      compactTabs.push({
-        action: 'bottom-nav-jadwal',
-        label: 'Jadwal',
-        active: isJadwalActive,
-        // calendar-days
-        icon: `<svg class="camvis-compact-bnav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M8 2v4"></path>
-          <path d="M16 2v4"></path>
-          <rect width="18" height="18" x="3" y="4" rx="2"></rect>
-          <path d="M3 10h18"></path>
-          <path d="M8 14h.01"></path>
-          <path d="M12 14h.01"></path>
-          <path d="M16 14h.01"></path>
-          <path d="M8 18h.01"></path>
-          <path d="M12 18h.01"></path>
-          <path d="M16 18h.01"></path>
-        </svg>`
-      });
-    }
-
-    if (hasPermission('picAttendanceRead')) {
-      compactTabs.push({
-        action: 'bottom-nav-absensi',
-        label: 'Rekap',
-        active: isAbsensiActive,
-        // clipboard-list
-        icon: `<svg class="camvis-compact-bnav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-          <rect width="8" height="4" x="8" y="2" rx="1" ry="1"></rect>
-          <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path>
-          <path d="M12 11h4"></path>
-          <path d="M12 16h4"></path>
-          <path d="M8 11h.01"></path>
-          <path d="M8 16h.01"></path>
-        </svg>`
-      });
-    }
-
-    compactTabs.push({
-      action: 'mobile-menu-sheet-open',
-      label: 'Menu',
-      active: isMenuActive,
-      // grid-2x2
+  // Unified 4-tab mobile layout for BPH, Ca-BPH, Admin, Master: Monitor | Jadwal | Rekap | Menu (+ Bottom Sheet)
+  const compactTabs = [
+    {
+      action: 'bottom-nav-monitor',
+      label: 'Monitor',
+      active: isMonitorActive,
       icon: `<svg class="camvis-compact-bnav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-        <rect width="7" height="7" x="3" y="3" rx="1"></rect>
-        <rect width="7" height="7" x="14" y="3" rx="1"></rect>
-        <rect width="7" height="7" x="14" y="14" rx="1"></rect>
-        <rect width="7" height="7" x="3" y="14" rx="1"></rect>
+        <circle cx="12" cy="10" r="1"></circle>
+        <path d="M22 12v3a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"></path>
+        <path d="M12 17v4"></path>
+        <path d="M8 21h8"></path>
+        <circle cx="19" cy="5" r="2"></circle>
       </svg>`
-    });
+    }
+  ];
 
-    const compactHtml = compactTabs.map((t) => `
-      <button type="button" data-action="${t.action}" class="camvis-compact-bnav-btn${t.active ? ' is-active' : ''}">
-        ${t.icon}
-        <span class="camvis-compact-bnav-label">${t.label}</span>
-        ${t.active ? '<span class="camvis-compact-bnav-bar"></span>' : ''}
-      </button>
-    `).join('');
-
-    root.innerHTML = `
-      <nav aria-label="Navigasi Bawah" class="camvis-compact-bnav">
-        <div class="camvis-compact-bnav-inner" style="grid-template-columns:repeat(${compactTabs.length},minmax(0,1fr));">
-          ${compactHtml}
-        </div>
-      </nav>
-    `;
-    return;
-  }
-
-  const tabSpecs = [];
-
-  // 1. Monitor (always first)
-  tabSpecs.push({
-    action: 'bottom-nav-monitor',
-    label: 'Monitor',
-    active: isMonitorActive,
-    activeColor: 'text-brand',
-    barColor: 'bg-brand',
-    icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <rect x="2" y="3" width="20" height="14" rx="2"></rect>
-      <polyline points="6 10 9.5 10 11 7 13.5 13 15 10 18 10"></polyline>
-      <line x1="8" y1="21" x2="16" y2="21"></line>
-      <line x1="12" y1="17" x2="12" y2="21"></line>
-    </svg>`
-  });
-
-  // 2. Jadwal PIC (if permitted — including Ca-BPH, BPH, Admin, Master)
   if (hasPermission('picSchedulesRead')) {
-    tabSpecs.push({
+    compactTabs.push({
       action: 'bottom-nav-jadwal',
       label: 'Jadwal',
       active: isJadwalActive,
-      activeColor: 'text-brand',
-      barColor: 'bg-brand',
-      icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-        <line x1="16" y1="2" x2="16" y2="6"></line>
-        <line x1="8" y1="2" x2="8" y2="6"></line>
-        <line x1="3" y1="10" x2="21" y2="10"></line>
-        <path d="M8 14h.01M12 14h.01M16 14h.01"></path>
+      icon: `<svg class="camvis-compact-bnav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M8 2v4"></path>
+        <path d="M16 2v4"></path>
+        <rect width="18" height="18" x="3" y="4" rx="2"></rect>
+        <path d="M3 10h18"></path>
+        <path d="M8 14h.01"></path>
+        <path d="M12 14h.01"></path>
+        <path d="M16 14h.01"></path>
+        <path d="M8 18h.01"></path>
+        <path d="M12 18h.01"></path>
+        <path d="M16 18h.01"></path>
       </svg>`
     });
   }
 
-  // 3. Recap Absen / Absensi PIC Management (if picAttendanceRead)
   if (hasPermission('picAttendanceRead')) {
-    tabSpecs.push({
+    compactTabs.push({
       action: 'bottom-nav-absensi',
-      label: hasSelfPortal ? 'Recap Absen' : 'Absensi',
+      label: 'Rekap',
       active: isAbsensiActive,
-      activeColor: 'text-emerald-400',
-      barColor: 'bg-emerald-400',
-      icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
-        <rect x="9" y="3" width="6" height="4" rx="1"></rect>
-        <polyline points="9 14 11 16 15 12"></polyline>
+      icon: `<svg class="camvis-compact-bnav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect width="8" height="4" x="8" y="2" rx="1" ry="1"></rect>
+        <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path>
+        <path d="M12 11h4"></path>
+        <path d="M12 16h4"></path>
+        <path d="M8 11h.01"></path>
+        <path d="M8 16h.01"></path>
       </svg>`
     });
   }
 
-  // 4. Personal Self-Portal tabs (Profil Saya + Absensi Pribadi) for Ca-BPH & BPH
-  if (hasSelfPortal) {
-    tabSpecs.push({
-      action: 'member-open-attendance',
-      label: 'Absensi',
-      active: isMyAttendanceActive,
-      activeColor: 'text-white',
-      barColor: 'bg-slate-300',
-      icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
-        <rect x="9" y="3" width="6" height="4" rx="1"></rect>
-        <polyline points="9 14 11 16 15 12"></polyline>
-      </svg>`
-    });
-    tabSpecs.push({
-      action: 'member-open-profile',
-      label: 'Profil',
-      active: isMyProfileActive,
-      activeColor: 'text-white',
-      barColor: 'bg-slate-300',
-      icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-        <circle cx="12" cy="7" r="4"></circle>
-      </svg>`
-    });
-  }
+  compactTabs.push({
+    action: 'mobile-menu-sheet-open',
+    label: 'Menu',
+    active: isMenuActive,
+    icon: `<svg class="camvis-compact-bnav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <rect width="7" height="7" x="3" y="3" rx="1"></rect>
+      <rect width="7" height="7" x="14" y="3" rx="1"></rect>
+      <rect width="7" height="7" x="14" y="14" rx="1"></rect>
+      <rect width="7" height="7" x="3" y="14" rx="1"></rect>
+    </svg>`
+  });
 
-  // 5. Data PIC (always last position)
-  if (hasPermission('picsRead')) {
-    tabSpecs.push({
-      action: 'bottom-nav-pic-data',
-      label: 'Data PIC',
-      active: isPicDataActive,
-      activeColor: 'text-brand',
-      barColor: 'bg-brand',
-      icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-        <circle cx="9" cy="7" r="4"></circle>
-        <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-        <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-      </svg>`
-    });
-  }
-
-  const dense = tabSpecs.length >= 5;
-  const labelCls = dense
-    ? 'text-[9.5px] font-bold tracking-tight leading-tight text-center truncate max-w-full px-0.5'
-    : 'text-[11px] font-bold tracking-tight';
-
-  const tabsHtml = tabSpecs.map((t) => `
-    <button type="button" data-action="${t.action}" class="relative flex flex-col items-center justify-center gap-1 min-w-0 transition-colors ${t.active ? t.activeColor : 'text-slate-400 hover:text-slate-200'}">
-      ${t.active ? `<span class="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-[2.5px] rounded-b-full ${t.barColor}"></span>` : ''}
+  const compactHtml = compactTabs.map((t) => `
+    <button type="button" data-action="${t.action}" class="camvis-compact-bnav-btn${t.active ? ' is-active' : ''}">
       ${t.icon}
-      <span class="${labelCls}">${t.label}</span>
+      <span class="camvis-compact-bnav-label">${t.label}</span>
+      ${t.active ? '<span class="camvis-compact-bnav-bar"></span>' : ''}
     </button>
   `).join('');
 
   root.innerHTML = `
-    <nav aria-label="Navigasi Bawah" class="fixed bottom-0 inset-x-0 z-40 bg-[#0B0F15]/95 backdrop-blur-lg border-t border-line shadow-[0_-8px_24px_rgba(0,0,0,0.45)]" style="padding-bottom: env(safe-area-inset-bottom, 0px);">
-      <div class="max-w-lg mx-auto h-16 px-1" style="display:grid;grid-template-columns:repeat(${tabSpecs.length},minmax(0,1fr));">
-        ${tabsHtml}
+    <nav aria-label="Navigasi Bawah" class="camvis-compact-bnav">
+      <div class="camvis-compact-bnav-inner" style="grid-template-columns:repeat(${compactTabs.length},minmax(0,1fr));">
+        ${compactHtml}
       </div>
     </nav>
   `;
