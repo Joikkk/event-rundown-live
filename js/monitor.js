@@ -395,18 +395,6 @@ function openMobileMenuSheet() {
     });
   }
 
-  if (hasPermission('historyRead')) {
-    menuItems.push({
-      route: 'history',
-      label: 'History',
-      active: state.view === 'history',
-      icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="12" cy="12" r="9"></circle>
-        <polyline points="12 7 12 12 15 15"></polyline>
-      </svg>`
-    });
-  }
-
   if (isMasterUser()) {
     menuItems.push({
       route: 'accounts',
@@ -567,12 +555,12 @@ function renderMobileBottomNav() {
     toastContainer.classList.add('bottom-24');
   }
 
-  const isMonitorActive = state.view === 'monitor' || state.view === 'room';
+  const isMonitorActive = state.view === 'monitor' || state.view === 'room' || state.view === 'history';
   const isJadwalActive = state.view === 'jadwal';
   const isAbsensiActive = state.view === 'absensi';
   const isMenuActive = [
     'uang-kas', 'bs-edufair', 'reguler', 'pic-data', 'pic-detail',
-    'history', 'accounts', 'account-detail', 'account-logs',
+    'accounts', 'account-detail', 'account-logs',
     'my-profile', 'my-attendance', 'my-uang-kas'
   ].includes(state.view);
 
