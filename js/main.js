@@ -35,6 +35,7 @@ import {
 } from './monitor.js';
 import {
   canAccessSelfPortal,
+  canViewRegulerRecap,
   canViewUangKasLedger,
   getActorLabel,
   getDefaultLegacyLabel,
@@ -311,7 +312,7 @@ function openLoginModal() {
 
 // Physically wipe all protected DOM containers when unauthorized or logged out
 function purgeProtectedDOM() {
-  ['view-workspace', 'view-history', 'view-jadwal', 'view-pic-data', 'view-pic-detail', 'view-absensi', 'view-uang-kas', 'view-bs-edufair', 'view-accounts', 'view-member-portal'].forEach((id) => {
+  ['view-workspace', 'view-history', 'view-jadwal', 'view-pic-data', 'view-pic-detail', 'view-absensi', 'view-uang-kas', 'view-bs-edufair', 'view-reguler', 'view-accounts', 'view-member-portal'].forEach((id) => {
     const el = document.getElementById(id);
     if (el) {
       el.innerHTML = '';
@@ -496,6 +497,7 @@ function resetSessionState({
   state.accountLabel = '';
   state.accountGens = [];
   callIfLoaded('attendance', 'unsubscribeUangKasData');
+  callIfLoaded('pic', 'unsubscribeRegulerData');
   state.linkedPicId = null;
   state.permissions = {};
   state.geminiApiKey = '';
@@ -1193,6 +1195,7 @@ function updateAuthUI() {
     const canViewKas = canViewUangKasLedger();
     toggleByPerm('nav-uang-kas', canViewKas);
     toggleByPerm('nav-bs-edufair', canViewKas);
+    toggleByPerm('nav-reguler', canViewRegulerRecap());
     toggleByPerm('btn-toggle-apikey', canSecretsWrite);
     if (!canSecretsWrite) {
       const apiKeyPanel = document.getElementById('import-apikey-panel');
@@ -1239,6 +1242,12 @@ const ADMIN_ROUTE_PERMS = {
     requireKasLedger: true,
     deniedMsg: 'Akun Anda tidak memiliki izin untuk mengakses halaman BS Edufair.',
     navDeniedMsg: 'Akun Anda tidak memiliki izin untuk melihat BS Edufair.'
+  },
+  reguler: {
+    perm: 'picSchedulesRead',
+    requireRegulerRecap: true,
+    deniedMsg: 'Akun Anda tidak memiliki izin untuk mengakses halaman Reguler.',
+    navDeniedMsg: 'Akun Anda tidak memiliki izin untuk melihat Reguler.'
   }
 };
 function isMobileOrStandalone() {
@@ -1544,7 +1553,11 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
 
   const routePermCfg = ADMIN_ROUTE_PERMS[route];
   if (routePermCfg) {
-    if (!hasPermission(routePermCfg.perm) || (routePermCfg.requireKasLedger && !canViewUangKasLedger())) {
+    if (
+      !hasPermission(routePermCfg.perm) ||
+      (routePermCfg.requireKasLedger && !canViewUangKasLedger()) ||
+      (routePermCfg.requireRegulerRecap && !canViewRegulerRecap())
+    ) {
       redirectAdminToSafeLanding(mobileMode, {
         silentRedirect,
         toastMsg: routePermCfg.deniedMsg
@@ -1639,7 +1652,7 @@ function navigateTo(view, idParam = null) {
   const mobileMode = isMobileOrStandalone();
   const memberActive = isMemberUser();
   const selfPortalActive = canAccessSelfPortal();
-  const adminOnlyViews = ['workspace', 'history', 'jadwal', 'pic-data', 'pic-detail', 'absensi', 'uang-kas', 'bs-edufair', 'accounts', 'account-detail', 'account-logs'];
+  const adminOnlyViews = ['workspace', 'history', 'jadwal', 'pic-data', 'pic-detail', 'absensi', 'uang-kas', 'bs-edufair', 'reguler', 'accounts', 'account-detail', 'account-logs'];
   const memberOnlyViews = ['my-profile', 'my-attendance', 'my-uang-kas'];
   const masterOnlyViews = ['accounts', 'account-detail', 'account-logs'];
 
@@ -1763,6 +1776,8 @@ function navigateTo(view, idParam = null) {
       if (state.isAdmin && state.view === 'bs-edufair') m.ensureAttendanceSubscribed();
     });
     window.location.hash = '#bs-edufair';
+  } else if (view === 'reguler') {
+    window.location.hash = '#reguler';
   } else {
     window.location.hash = '#monitor';
   }
@@ -1843,6 +1858,7 @@ function renderAll() {
   const isAbsensiActive = state.isAdmin && hasPermission('picAttendanceRead') && state.view === 'absensi';
   const isUangKasActive = state.isAdmin && canViewUangKasLedger() && state.view === 'uang-kas';
   const isBsEdufairActive = state.isAdmin && canViewUangKasLedger() && state.view === 'bs-edufair';
+  const isRegulerActive = state.isAdmin && canViewRegulerRecap() && state.view === 'reguler';
   const isAccountsListActive = isMasterUser() && state.view === 'accounts';
   const isAccountDetailActive = isMasterUser() && state.view === 'account-detail';
   const isAccountLogsActive = isMasterUser() && state.view === 'account-logs';
@@ -1888,6 +1904,7 @@ function renderAll() {
   setNavBtnStyle('nav-absensi', isAbsensiActive);
   setNavBtnStyle('nav-uang-kas', isUangKasActive);
   setNavBtnStyle('nav-bs-edufair', isBsEdufairActive);
+  setNavBtnStyle('nav-reguler', isRegulerActive);
   setNavBtnStyle('nav-member-profile', isMemberProfileActive);
   setNavBtnStyle('nav-member-attendance', isMemberAttendanceActive);
   setNavBtnStyle('nav-member-uang-kas', isMemberUangKasActive);
@@ -1959,6 +1976,13 @@ function renderAll() {
     else loadMod('attendance').then(() => scheduleRender());
   } else {
     unmountProtectedView('view-bs-edufair');
+  }
+
+  if (isRegulerActive) {
+    if (modCache.pic) modCache.pic.renderRegulerAdminView();
+    else loadMod('pic').then(() => scheduleRender());
+  } else {
+    unmountProtectedView('view-reguler');
   }
 
   if (isAccountsModule) {
@@ -2049,6 +2073,7 @@ document.getElementById('nav-pic-data').addEventListener('click', () => navigate
 document.getElementById('nav-absensi')?.addEventListener('click', () => navigateTo('absensi'));
 document.getElementById('nav-uang-kas')?.addEventListener('click', () => navigateTo('uang-kas'));
 document.getElementById('nav-bs-edufair')?.addEventListener('click', () => navigateTo('bs-edufair'));
+document.getElementById('nav-reguler')?.addEventListener('click', () => navigateTo('reguler'));
 document.getElementById('nav-member-profile')?.addEventListener('click', () => navigateTo('my-profile'));
 document.getElementById('nav-member-attendance')?.addEventListener('click', () => navigateTo('my-attendance'));
 document.getElementById('nav-member-uang-kas')?.addEventListener('click', () => navigateTo('my-uang-kas'));
@@ -2813,6 +2838,11 @@ document.addEventListener('click', (e) => {
     action.startsWith('kas-')
   ) {
     loadMod('attendance').then((m) => m.handleAttendanceAction(action, actionEl));
+    return;
+  }
+
+  if (action.startsWith('reguler-')) {
+    loadMod('pic').then((m) => m.handleRegulerAction(action, actionEl));
     return;
   }
 

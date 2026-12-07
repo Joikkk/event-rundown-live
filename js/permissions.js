@@ -557,6 +557,20 @@ function getAllowedUangKasGens(allGens = [], activeGen = 'Gen 14') {
   return own.length > 0 ? [own[own.length - 1]] : [normActive];
 }
 
+function canManageReguler() {
+  if (!state.isAdmin || !state.user || state.accountStatus === 'deactive') return false;
+  if (isMasterUser()) return true;
+  if (isCaBphUser() || isMemberUser() || isExBphUser()) return false;
+  return hasPermission('picSchedulesWrite');
+}
+
+function canViewRegulerRecap() {
+  if (!state.isAdmin || !state.user || state.accountStatus === 'deactive') return false;
+  if (isMasterUser()) return true;
+  if (isCaBphUser() || isMemberUser() || isExBphUser()) return false;
+  return hasPermission('picSchedulesRead');
+}
+
 export {
   GEN_PRESET_OPTIONS,
   PERMISSION_GROUPS,
@@ -582,6 +596,8 @@ export {
   canViewUangKasLedger,
   canSubmitOwnUangKasPayment,
   getAllowedUangKasGens,
+  canManageReguler,
+  canViewRegulerRecap,
   getLegacyFallbackPermissions,
   normalizePermissions,
   isMasterUser,

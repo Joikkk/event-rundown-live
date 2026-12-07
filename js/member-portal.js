@@ -27,9 +27,11 @@ import {
 import {
   PIC_DAYS,
   PIC_MAJORS,
+  ensureRegulerSubscribed,
   getPicMajorMeta,
   normalizeDaySlots,
   normalizePicPhoneForStorage,
+  renderMemberRegulerSectionHtml,
   renderPicScheduleOverridesSection,
   renderWeeklyTimetableGrid,
   resolvePicMajorCode,
@@ -627,6 +629,7 @@ function renderMemberPortalView() {
     theme: 'emerald'
   });
 
+  ensureRegulerSubscribed();
   container.innerHTML = `
     ${subTabsHtml}
 
@@ -653,6 +656,8 @@ function renderMemberPortalView() {
         </button>
       </div>
     </div>
+
+    ${renderMemberRegulerSectionHtml(pic)}
 
     <!-- Default Weekly Schedule Card -->
     <div class="bg-surface border border-line rounded-2xl p-5 sm:p-6 space-y-5">

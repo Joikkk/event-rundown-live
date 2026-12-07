@@ -17,6 +17,8 @@ import {
 import {
   GEN_PRESET_OPTIONS,
   canAccessSelfPortal,
+  canManageReguler,
+  canViewRegulerRecap,
   encodeEmailIndexKey,
   getActorLabel,
   getAvailableGenOptions,
@@ -2360,6 +2362,431 @@ function renderPicScheduleOverridesSection(picId, scheduleObj, canEdit = false, 
   `;
 }
 
+// ==================== 7E. JADWAL REGULER (RANGE CONFIG, EDIT SWITCH, YES/NO MAX 5, BPH RECAP) ====================
+const REGULER_MAX_NO_DAYS = 5;
+const regulerState = {
+  config: { startDate: '', endDate: '', editOpen: false, updatedAt: 0, updatedBy: '' },
+  responses: {},
+  selfResponse: null,
+  unsubs: [],
+  subscribedKey: ''
+};
+
+function unsubscribeRegulerData() {
+  regulerState.unsubs.forEach((fn) => {
+    if (typeof fn === 'function') {
+      try { fn(); } catch (_) {}
+    }
+  });
+  regulerState.unsubs = [];
+  regulerState.subscribedKey = '';
+  regulerState.config = { startDate: '', endDate: '', editOpen: false, updatedAt: 0, updatedBy: '' };
+  regulerState.responses = {};
+  regulerState.selfResponse = null;
+}
+
+function ensureRegulerSubscribed() {
+  if (!state.user || state.accountStatus === 'deactive') return;
+  const isAdminRecap = canViewRegulerRecap();
+  const selfPicId = state.linkedPicId || '';
+  const subKey = `${state.user.uid}|${isAdminRecap ? 'admin' : 'self'}|${selfPicId}`;
+  if (regulerState.subscribedKey === subKey) return;
+
+  unsubscribeRegulerData();
+  regulerState.subscribedKey = subKey;
+
+  const track = (u) => {
+    if (typeof u === 'function') regulerState.unsubs.push(u);
+  };
+
+  track(onValue(ref(db, 'regulerSchedule/config'), (snap) => {
+    const val = snap.val() || {};
+    regulerState.config = {
+      startDate: /^\d{4}-\d{2}-\d{2}$/.test(String(val.startDate || '')) ? String(val.startDate) : '',
+      endDate: /^\d{4}-\d{2}-\d{2}$/.test(String(val.endDate || '')) ? String(val.endDate) : '',
+      editOpen: val.editOpen === true,
+      updatedAt: Number(val.updatedAt || 0),
+      updatedBy: String(val.updatedBy || '')
+    };
+    scheduleRender();
+  }, () => {}));
+
+  if (isAdminRecap) {
+    track(onValue(ref(db, 'regulerSchedule/responses'), (snap) => {
+      regulerState.responses = snap.val() || {};
+      scheduleRender();
+    }, () => {}));
+  } else if (selfPicId) {
+    track(onValue(ref(db, `regulerSchedule/responses/${selfPicId}`), (snap) => {
+      regulerState.selfResponse = snap.val() || null;
+      scheduleRender();
+    }, () => {}));
+  }
+}
+
+function getPicRegulerSummary(noDatesObj = {}, startDate = '', endDate = '') {
+  const dates = (startDate && endDate && endDate >= startDate)
+    ? enumerateIsoDatesInRange(startDate, endDate, 90)
+    : [];
+  const validSet = new Set(dates);
+  const noSet = new Set();
+  if (noDatesObj && typeof noDatesObj === 'object') {
+    Object.entries(noDatesObj).forEach(([d, flag]) => {
+      if (flag === true && validSet.has(d)) noSet.add(d);
+    });
+  }
+  const noDates = dates.filter((d) => noSet.has(d));
+  const yesDates = dates.filter((d) => !noSet.has(d));
+  return {
+    dates,
+    noSet,
+    noDates,
+    yesDates,
+    noCount: noDates.length,
+    maxNo: REGULER_MAX_NO_DAYS,
+    isLimitReached: noDates.length >= REGULER_MAX_NO_DAYS
+  };
+}
+
+function renderRegulerCalendarMonthsHtml({ dates, noSet, canEdit, isLimitReached }) {
+  if (!dates || dates.length === 0) return '';
+  const monthNames = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  const byMonth = new Map();
+  dates.forEach((iso) => {
+    const ym = iso.slice(0, 7);
+    if (!byMonth.has(ym)) byMonth.set(ym, []);
+    byMonth.get(ym).push(iso);
+  });
+
+  return Array.from(byMonth.entries()).map(([ym, monthDates]) => {
+    const [y, m] = ym.split('-').map(Number);
+    const firstDate = new Date(y, m - 1, Number(monthDates[0].slice(8, 10)));
+    const leadingBlanks = (firstDate.getDay() + 6) % 7; // Monday = 0
+    const cells = [];
+    for (let i = 0; i < leadingBlanks; i += 1) {
+      cells.push('<div class="h-10"></div>');
+    }
+    monthDates.forEach((iso) => {
+      const dayNum = Number(iso.slice(8, 10));
+      const isNo = noSet.has(iso);
+      const blockedByLimit = !isNo && isLimitReached;
+      const clickable = canEdit && !blockedByLimit;
+      const cls = isNo
+        ? 'bg-red-500/20 border-red-500/60 text-red-200 hover:bg-red-500/30'
+        : (blockedByLimit
+          ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300/60 cursor-not-allowed'
+          : 'bg-emerald-500/15 border-emerald-500/45 text-emerald-200 hover:bg-emerald-500/25');
+      cells.push(`
+        <button type="button" ${clickable ? `data-action="reguler-toggle-date" data-date="${escapeHtml(iso)}"` : 'disabled'}
+          class="h-11 rounded-xl border flex flex-col items-center justify-center leading-tight transition-colors ${cls} ${!canEdit ? 'cursor-default' : ''}"
+          title="${escapeHtml(formatDateReadable(iso))} — ${isNo ? 'No (Tidak Bisa)' : 'Yes (Bisa)'}">
+          <span class="font-mono text-xs font-extrabold">${dayNum}</span>
+          <span class="text-[9px] font-bold uppercase">${isNo ? 'No' : 'Yes'}</span>
+        </button>
+      `);
+    });
+
+    return `
+      <div class="rounded-xl bg-canvas border border-line p-3.5 space-y-2.5">
+        <div class="text-xs font-extrabold text-white">${monthNames[m - 1]} ${y}</div>
+        <div class="gap-1.5 text-center text-[10px] font-bold uppercase text-slate-500" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));">
+          <span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span><span>Min</span>
+        </div>
+        <div class="gap-1.5" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));">
+          ${cells.join('')}
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderMemberRegulerSectionHtml(pic) {
+  const cfg = regulerState.config || {};
+  if (!cfg.startDate || !cfg.endDate || cfg.endDate < cfg.startDate) return '';
+
+  const picId = state.linkedPicId || '';
+  const resp = regulerState.responses?.[picId] || regulerState.selfResponse || {};
+  const summary = getPicRegulerSummary(resp.noDates, cfg.startDate, cfg.endDate);
+  if (summary.dates.length === 0) return '';
+
+  const canEdit = cfg.editOpen === true && Boolean(picId);
+  const rangeLabel = formatOverrideRangeLabel(cfg.startDate, cfg.endDate);
+
+  return `
+    <div class="bg-surface border border-line rounded-2xl p-5 sm:p-6 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h2 class="text-lg font-extrabold text-white">Jadwal Reguler Saya</h2>
+            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${canEdit ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300' : 'bg-slate-700/60 border border-slate-600 text-slate-300'}">
+              ${canEdit ? 'Akses Edit Dibuka' : 'Read-Only (Edit Ditutup BPH)'}
+            </span>
+          </div>
+          <p class="text-xs sm:text-sm text-slate-400 mt-0.5">
+            Periode: <strong class="text-slate-200">${escapeHtml(rangeLabel)}</strong> (${summary.dates.length} hari). Default semua tanggal <span class="text-emerald-300 font-bold">Hijau (Yes)</span>; klik tanggal untuk menandai <span class="text-red-300 font-bold">Merah (No)</span>.
+          </p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0 text-xs">
+          <span class="px-3 py-1.5 rounded-xl bg-canvas border border-line font-mono font-bold ${summary.isLimitReached ? 'text-red-300 border-red-500/50' : 'text-slate-200'}">
+            Tidak Bisa (No): ${summary.noCount} / ${summary.maxNo}
+          </span>
+        </div>
+      </div>
+
+      ${summary.isLimitReached ? `
+        <div class="rounded-xl bg-amber-500/15 border border-amber-400/40 px-4 py-3 text-xs text-amber-200 font-semibold">
+          Batas maksimal pilihan <strong>No (5 hari)</strong> sudah tercapai. Jika berhalangan lebih dari 5 hari, silakan hubungi BPH.
+        </div>
+      ` : ''}
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+        ${renderRegulerCalendarMonthsHtml({
+          dates: summary.dates,
+          noSet: summary.noSet,
+          canEdit,
+          isLimitReached: summary.isLimitReached
+        })}
+      </div>
+    </div>
+  `;
+}
+
+function renderRegulerAdminView() {
+  const container = document.getElementById('view-reguler');
+  if (!container) return;
+  if (!state.isAdmin || !canViewRegulerRecap()) {
+    unmountProtectedView('view-reguler');
+    return;
+  }
+
+  ensureRegulerSubscribed();
+  container.classList.remove('d-none');
+  container.dataset.mounted = '1';
+
+  const canManage = canManageReguler();
+  const cfg = regulerState.config || {};
+  const hasRange = Boolean(cfg.startDate && cfg.endDate && cfg.endDate >= cfg.startDate);
+  const allPics = getPicListSorted('', 'gen-desc');
+  const rangeDates = hasRange ? enumerateIsoDatesInRange(cfg.startDate, cfg.endDate, 90) : [];
+  const rangeLabel = hasRange ? formatOverrideRangeLabel(cfg.startDate, cfg.endDate) : 'Belum diatur';
+
+  const recapRows = allPics.map((p) => {
+    const resp = regulerState.responses?.[p.id] || {};
+    const summary = getPicRegulerSummary(resp.noDates, cfg.startDate, cfg.endDate);
+    return { ...p, summary, updatedAt: Number(resp.updatedAt || 0) };
+  });
+
+  container.innerHTML = `
+    <div class="space-y-6">
+      <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+        <div>
+          <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-brand/15 border border-brand/40 text-brand-soft text-[11px] font-bold uppercase tracking-wider mb-1.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-brand"></span>
+            Jadwal Reguler PIC
+          </div>
+          <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">Reguler</h1>
+          <p class="text-sm text-slate-400 mt-1">Atur rentang tanggal pengisian jadwal reguler, kontrol akses edit PIC, dan pantau rekap Yes/No tiap PIC.</p>
+        </div>
+      </div>
+
+      <!-- Range Config & Access Switch Card -->
+      <div class="bg-surface border border-line rounded-2xl p-5 space-y-4">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div class="flex flex-wrap items-end gap-3">
+            <div>
+              <label for="reguler-start-date" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Tanggal Mulai</label>
+              <input id="reguler-start-date" type="date" value="${escapeHtml(cfg.startDate || todayISO())}" ${!canManage ? 'disabled' : ''}
+                class="px-3 py-2 rounded-xl bg-canvas border border-line-strong text-xs font-mono text-white focus:border-brand focus:outline-none disabled:opacity-50" />
+            </div>
+            <div>
+              <label for="reguler-end-date" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Tanggal Selesai</label>
+              <input id="reguler-end-date" type="date" value="${escapeHtml(cfg.endDate || cfg.startDate || todayISO())}" ${!canManage ? 'disabled' : ''}
+                class="px-3 py-2 rounded-xl bg-canvas border border-line-strong text-xs font-mono text-white focus:border-brand focus:outline-none disabled:opacity-50" />
+            </div>
+            ${canManage ? `
+              <button type="button" data-action="reguler-save-range"
+                class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">
+                Simpan Range
+              </button>
+              ${hasRange ? `
+                <button type="button" data-action="reguler-clear-range"
+                  class="px-3 py-2 rounded-xl bg-elevated hover:bg-red-950/70 border border-line-strong hover:border-red-500/40 text-xs font-bold text-slate-300 hover:text-red-200 transition-colors">
+                  Hapus Range
+                </button>
+              ` : ''}
+            ` : ''}
+          </div>
+
+          <div class="flex items-center gap-3 p-3 rounded-xl bg-canvas border border-line">
+            <div class="text-xs">
+              <div class="font-bold text-white">Akses Edit PIC</div>
+              <div class="text-[11px] ${cfg.editOpen ? 'text-emerald-300' : 'text-slate-400'}">
+                ${cfg.editOpen ? 'ON — PIC bisa mengisi & mengubah' : 'OFF — Read-only (PIC hanya melihat)'}
+              </div>
+            </div>
+            ${canManage ? `
+              <button type="button" data-action="reguler-toggle-edit"
+                class="px-3.5 py-2 rounded-xl border text-xs font-extrabold transition-colors ${
+                  cfg.editOpen
+                    ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300 hover:bg-emerald-500/30'
+                    : 'bg-elevated border-line-strong text-slate-300 hover:text-white'
+                }">
+                ${cfg.editOpen ? 'ON (Tutup Akses)' : 'OFF (Buka Akses)'}
+              </button>
+            ` : ''}
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 text-xs text-slate-400 pt-1 border-t border-line/70">
+          <span>Range Aktif: <strong class="text-slate-200">${escapeHtml(rangeLabel)}</strong></span>
+          ${hasRange ? `<span>• <strong class="text-slate-200">${rangeDates.length} hari</strong></span>` : '<span>• Tampilan Reguler belum muncul di POV PIC sampai range disimpan.</span>'}
+        </div>
+      </div>
+
+      <!-- Rekap Hasil Pengisian PIC -->
+      <div class="bg-surface border border-line rounded-2xl overflow-hidden">
+        <div class="px-5 py-4 border-b border-line flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-extrabold text-white">Rekap Pengisian Jadwal Reguler PIC</h2>
+            <p class="text-xs text-slate-400 mt-0.5">Default hijau (Yes / Bisa). Tanggal merah menandakan PIC berhalangan (No, maks. 5 hari).</p>
+          </div>
+          <span class="font-mono text-xs px-2.5 py-1 rounded-lg bg-elevated border border-line text-slate-300">${recapRows.length} PIC</span>
+        </div>
+
+        ${!hasRange ? `
+          <div class="p-8 text-center text-sm text-slate-400">Tetapkan Tanggal Mulai &amp; Tanggal Selesai terlebih dahulu untuk membuka pengisian dan melihat rekap PIC.</div>
+        ` : (recapRows.length === 0 ? `
+          <div class="p-8 text-center text-sm text-slate-400">Belum ada data PIC aktif.</div>
+        ` : `
+          <div class="divide-y divide-line/70">
+            ${recapRows.map((row) => `
+              <div class="px-5 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div class="min-w-0 space-y-1">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="text-sm font-bold text-white">${escapeHtml(row.name)}</span>
+                    ${row.gens?.length > 0 ? renderGenBadgesHtml(row.gens, { compact: true, max: 2 }) : ''}
+                    <span class="px-2 py-0.5 rounded font-mono text-[11px] font-bold ${row.summary.noCount > 0 ? 'bg-red-500/15 border border-red-500/40 text-red-300' : 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300'}">
+                      No: ${row.summary.noCount} / ${REGULER_MAX_NO_DAYS}
+                    </span>
+                    <span class="px-2 py-0.5 rounded font-mono text-[11px] font-bold bg-emerald-500/15 border border-emerald-500/35 text-emerald-300">
+                      Yes: ${row.summary.yesDates.length} hari
+                    </span>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    ${row.summary.noDates.length === 0
+                      ? '<span class="text-emerald-300/90 font-semibold">Bisa semua tanggal (Full Yes)</span>'
+                      : row.summary.noDates.map((d) => `<span class="px-2 py-0.5 rounded bg-red-500/15 border border-red-500/40 text-red-200 font-mono font-bold">${escapeHtml(formatDateReadable(d))}</span>`).join('')
+                    }
+                  </div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `)}
+      </div>
+    </div>
+  `;
+}
+
+async function handleRegulerAction(action, actionEl) {
+  const nowTs = Date.now();
+  const actor = getActorLabel();
+
+  try {
+    if (action === 'reguler-save-range') {
+      if (!canManageReguler()) {
+        showToast('Hanya BPH, Admin, atau Master yang dapat mengatur range Reguler.', 'error');
+        return;
+      }
+      const startDate = String(document.getElementById('reguler-start-date')?.value || '').trim();
+      const endDate = String(document.getElementById('reguler-end-date')?.value || '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate) || endDate < startDate) {
+        showToast('Rentang tanggal tidak valid. Pastikan Tanggal Selesai >= Tanggal Mulai.', 'error');
+        return;
+      }
+      if (countIsoDateSpanDays(startDate, endDate) > 90) {
+        showToast('Rentang tanggal maksimal 90 hari.', 'error');
+        return;
+      }
+      await update(ref(db, 'regulerSchedule/config'), {
+        startDate,
+        endDate,
+        editOpen: regulerState.config.editOpen === true,
+        updatedAt: nowTs,
+        updatedBy: actor
+      });
+      showToast(`Range Reguler disimpan: ${formatOverrideRangeLabel(startDate, endDate)}.`, 'success');
+      return;
+    }
+
+    if (action === 'reguler-clear-range') {
+      if (!canManageReguler()) return;
+      await update(ref(db, 'regulerSchedule/config'), {
+        startDate: '',
+        endDate: '',
+        editOpen: false,
+        updatedAt: nowTs,
+        updatedBy: actor
+      });
+      showToast('Range Reguler dihapus. Tampilan Reguler disembunyikan dari POV PIC.', 'info');
+      return;
+    }
+
+    if (action === 'reguler-toggle-edit') {
+      if (!canManageReguler()) {
+        showToast('Hanya BPH, Admin, atau Master yang dapat mengubah akses edit Reguler.', 'error');
+        return;
+      }
+      const nextOpen = !(regulerState.config.editOpen === true);
+      await update(ref(db, 'regulerSchedule/config'), {
+        startDate: regulerState.config.startDate || '',
+        endDate: regulerState.config.endDate || '',
+        editOpen: nextOpen,
+        updatedAt: nowTs,
+        updatedBy: actor
+      });
+      showToast(nextOpen ? 'Akses edit Jadwal Reguler PIC DIBUKA.' : 'Akses edit Jadwal Reguler PIC DITUTUP (Read-Only).', 'success');
+      return;
+    }
+
+    if (action === 'reguler-toggle-date') {
+      const dateStr = String(actionEl?.dataset?.date || '').trim();
+      const cfg = regulerState.config || {};
+      const picId = state.linkedPicId || '';
+      if (!picId || !cfg.startDate || !cfg.endDate || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return;
+      if (cfg.editOpen !== true) {
+        showToast('Akses edit Jadwal Reguler sedang ditutup oleh BPH.', 'warning');
+        return;
+      }
+      const resp = regulerState.responses?.[picId] || regulerState.selfResponse || {};
+      const summary = getPicRegulerSummary(resp.noDates, cfg.startDate, cfg.endDate);
+      if (!summary.dates.includes(dateStr)) return;
+
+      const nextNoDates = {};
+      summary.noDates.forEach((d) => { nextNoDates[d] = true; });
+      if (nextNoDates[dateStr]) {
+        delete nextNoDates[dateStr];
+      } else {
+        if (summary.noCount >= REGULER_MAX_NO_DAYS) {
+          showToast('Maksimal 5 hari No. Jika berhalangan lebih dari 5 hari, silakan hubungi BPH.', 'warning');
+          return;
+        }
+        nextNoDates[dateStr] = true;
+      }
+
+      const picName = String(state.memberPic?.name || state.pics?.[picId]?.name || actor);
+      await update(ref(db, `regulerSchedule/responses/${picId}`), {
+        picName: clampText(picName, 120),
+        noDates: nextNoDates,
+        updatedAt: nowTs,
+        updatedBy: actor
+      });
+    }
+  } catch (err) {
+    handleWriteError(err, 'Gagal menyimpan perubahan Jadwal Reguler.');
+  }
+}
+
 export {
   PIC_DAYS,
   PIC_MAJORS,
@@ -2367,12 +2794,15 @@ export {
   confirmDeletePic,
   countIsoDateSpanDays,
   ensurePicListProfilesLoaded,
+  ensureRegulerSubscribed,
   enumerateIsoDatesInRange,
   fetchAllAccountEmailToUidMap,
   formatOverrideRangeLabel,
   getDayMetaFromISO,
   getPicMajorFullName,
   getPicMajorMeta,
+  getPicRegulerSummary,
+  handleRegulerAction,
   loadPicPhotoOnDemand,
   loadPicProfileOnDemand,
   minutesToHHMM,
@@ -2381,11 +2811,13 @@ export {
   normalizePicPhoneForStorage,
   openPicFormModal,
   renderJadwalPicView,
+  renderMemberRegulerSectionHtml,
   renderPicDataView,
   renderPicDetailView,
   renderPicFormModal,
   renderPicMajorFilterUI,
   renderPicScheduleOverridesSection,
+  renderRegulerAdminView,
   renderWeeklyTimetableGrid,
   resolvePicMajorCode,
   resolveUidByStudentEmail,
@@ -2395,5 +2827,6 @@ export {
   subscribeAdminPics,
   syncPicDraftFromDom,
   timeToMinutes,
-  unsubscribeAdminPics
+  unsubscribeAdminPics,
+  unsubscribeRegulerData
 };
