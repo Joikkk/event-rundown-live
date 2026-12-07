@@ -2927,6 +2927,66 @@ body {
   main section[id^="view-"] button[data-action] {
     min-height: 36px;
   }
+
+  /* 7. Mobile Jadwal PIC cards (.jtb-row) — fix dark #0f1623 leak in White Mode & glassify Dark Mode */
+  .jtb-table-card {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  html:not([data-theme="light"]) .jtb-row {
+    background: rgba(14, 28, 35, 0.74) !important;
+    border-color: rgba(255, 255, 255, 0.13) !important;
+    border-radius: 18px;
+    backdrop-filter: blur(12px) saturate(122%);
+    -webkit-backdrop-filter: blur(12px) saturate(122%);
+  }
+  html[data-theme="light"] .jtb-row {
+    background: rgba(250, 248, 244, 0.84) !important;
+    border-color: rgba(42, 73, 88, 0.18) !important;
+    border-radius: 18px;
+    box-shadow: 0 6px 18px rgba(42, 73, 88, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    backdrop-filter: blur(12px) saturate(120%);
+    -webkit-backdrop-filter: blur(12px) saturate(120%);
+  }
+  html[data-theme="light"] .jtb-row:first-child {
+    border-top-color: rgba(42, 73, 88, 0.18) !important;
+  }
+  html[data-theme="light"] .jtb-time-mobile-label {
+    color: var(--cm-ink-muted) !important;
+  }
+  html[data-theme="light"] .jtb-time-input {
+    background: var(--cm-paper-hi) !important;
+    border-color: var(--cm-line-strong) !important;
+    color: var(--cm-marea-deep) !important;
+  }
+  html[data-theme="light"] .jtb-legend {
+    border-top-color: var(--cm-line) !important;
+  }
+}
+
+/* White Mode sweep: Jadwal PIC legend/sunday banner & Login input text */
+html[data-theme="light"] .jtb-legend-item,
+html[data-theme="light"] .jtb-col-label {
+  color: var(--cm-ink-muted) !important;
+}
+html[data-theme="light"] .jtb-sunday-banner {
+  background: rgba(234, 88, 12, 0.13) !important;
+  border-color: rgba(166, 59, 14, 0.36) !important;
+  color: #A63B0E !important;
+}
+html[data-theme="light"] .camvis-login-input,
+html[data-theme="light"] .camvis-login-input:-webkit-autofill,
+html[data-theme="light"] .camvis-login-input:-webkit-autofill:hover,
+html[data-theme="light"] .camvis-login-input:-webkit-autofill:focus {
+  color: var(--cm-marea-deep) !important;
+  -webkit-text-fill-color: var(--cm-marea-deep) !important;
+}
+html[data-theme="light"] .camvis-login-input::placeholder {
+  color: var(--cm-ink-subtle) !important;
+  -webkit-text-fill-color: var(--cm-ink-subtle) !important;
 }
 
 /* Respect accessibility preference */
