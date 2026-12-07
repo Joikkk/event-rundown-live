@@ -2067,10 +2067,12 @@ function applyTheme(mode, { persist = true, animate = false } = {}) {
   const root = document.documentElement;
   if (animate) {
     root.classList.add('camvis-theme-transition');
+    // Force style flush so starting colors are committed before flipping data-theme
+    void root.offsetWidth;
     clearTimeout(themeTransitionTimer);
     themeTransitionTimer = setTimeout(() => {
       root.classList.remove('camvis-theme-transition');
-    }, 260);
+    }, 380);
   }
   root.dataset.theme = isLight ? 'light' : 'dark';
   root.classList.toggle('dark', !isLight);

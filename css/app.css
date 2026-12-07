@@ -17,10 +17,14 @@ body {
 }
 
 .font-mono,
+#header-clock,
 .jtb-time-input,
 .jtb-axis-tick,
 .jtb-seg {
-  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace !important;
+  font-family: 'DM Sans', 'Plus Jakarta Sans', system-ui, sans-serif !important;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1;
+  letter-spacing: -0.015em;
 }
 
 @media (max-width: 767px) {
@@ -30,7 +34,8 @@ body {
 }
 
 .tabular-nums {
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1;
 }
 
 /* Subtle dark scrollbar */
@@ -2235,19 +2240,19 @@ html[data-theme="light"] .camvis-login-btn:hover:not(:disabled) {
   }
 }
 
-/* Synchronized 220ms color cross-fade ONLY while toggling Dark / White Mode (zero idle overhead) */
+/* Synchronized 320ms cross-fade across ALL pages, sub-pages, modals, and hidden views when toggling Dark / White Mode */
 html.camvis-theme-transition,
 html.camvis-theme-transition *,
 html.camvis-theme-transition *::before,
 html.camvis-theme-transition *::after {
-  transition-property: background-color, border-color, color, fill, stroke, box-shadow !important;
-  transition-duration: 220ms !important;
+  transition-property: background-color, border-color, color, fill, stroke, box-shadow, opacity !important;
+  transition-duration: 320ms !important;
   transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 
 /* Smooth fade-in on view / page switch */
 section[id^="view-"]:not(.d-none) {
-  animation: camvisViewFadeIn 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: camvisViewFadeIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* Smooth fade & subtle pop-in on modals / popups */
@@ -2270,38 +2275,66 @@ textarea,
 .role-badge-bph,
 .role-badge-admin {
   transition:
-    background-color 160ms ease,
-    border-color 160ms ease,
-    color 160ms ease,
-    opacity 160ms ease,
-    box-shadow 160ms ease,
-    transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease,
+    opacity 180ms ease,
+    box-shadow 180ms ease,
+    transform 130ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 button:not(:disabled):active {
   transform: scale(0.985);
 }
 
-/* ==================== OPSI A: FROSTED BROADCAST DECK (SELECTIVE GLASS <= 12PX) ==================== */
+/* ==================== OPSI A+: FROSTED BROADCAST DECK (FULL-APP & SUB-PAGE OVERHAUL) ==================== */
 /* 1. Oceanic Navy + Electric Cyan Dark Mode */
 html:not([data-theme="light"]) {
   --deck-canvas: #07111A;
-  --deck-surface: rgba(14, 27, 40, 0.94);
-  --deck-glass: rgba(12, 24, 38, 0.80);
+  --deck-surface: rgba(13, 25, 39, 0.94);
+  --deck-glass: rgba(11, 22, 36, 0.80);
   --deck-capsule: rgba(17, 34, 52, 0.78);
-  --deck-elevated: rgba(21, 39, 58, 0.90);
+  --deck-elevated: rgba(20, 38, 57, 0.92);
   --deck-line: rgba(56, 189, 248, 0.14);
   --deck-line-strong: rgba(56, 189, 248, 0.28);
   --deck-accent: #38BDF8;
   --deck-accent-soft: #7DD3FC;
 }
 
+/* Separate cross-fading ambient layers so Light <-> Dark background NEVER snaps */
+body {
+  position: relative;
+  z-index: 0;
+}
+body::before,
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  transition: opacity 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+body::before {
+  background:
+    radial-gradient(ellipse 60% 42% at 14% 0%, rgba(56, 189, 248, 0.11) 0%, rgba(7, 17, 26, 0) 70%),
+    radial-gradient(ellipse 52% 38% at 92% 6%, rgba(14, 165, 233, 0.08) 0%, rgba(7, 17, 26, 0) 68%);
+  opacity: 1;
+}
+body::after {
+  background:
+    radial-gradient(ellipse 58% 42% at 88% 0%, rgba(184, 206, 200, 0.42) 0%, rgba(237, 232, 223, 0) 70%),
+    radial-gradient(ellipse 50% 35% at 8% 12%, rgba(174, 180, 171, 0.24) 0%, rgba(237, 232, 223, 0) 68%);
+  opacity: 0;
+}
+html[data-theme="light"] body::before { opacity: 0; }
+html[data-theme="light"] body::after { opacity: 1; }
+
 html:not([data-theme="light"]) body {
   background-color: var(--deck-canvas);
-  background-image:
-    radial-gradient(ellipse 60% 42% at 14% 0%, rgba(56, 189, 248, 0.10) 0%, rgba(7, 17, 26, 0) 70%),
-    radial-gradient(ellipse 52% 38% at 92% 6%, rgba(14, 165, 233, 0.08) 0%, rgba(7, 17, 26, 0) 68%);
-  background-attachment: fixed;
+}
+html[data-theme="light"] body {
+  background-color: var(--cm-shell);
 }
 
 html:not([data-theme="light"]) .bg-canvas {
@@ -2324,13 +2357,18 @@ html:not([data-theme="light"]) .divide-line > :not([hidden]) ~ :not([hidden]),
 html:not([data-theme="light"]) .divide-line\/70 > :not([hidden]) ~ :not([hidden]) {
   border-color: rgba(56, 189, 248, 0.11) !important;
 }
+
+/* Solid background-color on primary CTA so Light <-> Dark transitions smoothly without snapping */
 html:not([data-theme="light"]) .bg-brand {
-  background: linear-gradient(135deg, #38BDF8 0%, #0EA5E9 100%) !important;
+  background-color: #38BDF8 !important;
   color: #04131E !important;
-  box-shadow: 0 4px 14px rgba(56, 189, 248, 0.25);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 4px 14px rgba(56, 189, 248, 0.25);
 }
 html:not([data-theme="light"]) .hover\:bg-brand-hover:hover {
-  background: linear-gradient(135deg, #7DD3FC 0%, #38BDF8 100%) !important;
+  background-color: #7DD3FC !important;
+}
+html[data-theme="light"] .bg-brand {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 4px 14px rgba(42, 73, 88, 0.18);
 }
 html:not([data-theme="light"]) .text-brand {
   color: var(--deck-accent) !important;
@@ -2345,8 +2383,11 @@ html:not([data-theme="light"]) .jtb-table-card {
   border-color: var(--deck-line);
 }
 html:not([data-theme="light"]) .jtb-search-btn {
-  background: linear-gradient(135deg, #38BDF8 0%, #0EA5E9 100%);
+  background-color: #38BDF8;
   color: #04131E;
+}
+html:not([data-theme="light"]) .jtb-search-btn:hover {
+  background-color: #7DD3FC;
 }
 
 /* Harmonized Role Badges in Oceanic Navy Dark Mode */
@@ -2356,20 +2397,11 @@ html:not([data-theme="light"]) .role-badge-exbph { --role-color: #C4B5FD; --role
 html:not([data-theme="light"]) .role-badge-cabph { --role-color: #60A5FA; --role-rgb: 96, 165, 250; --role-bd-alpha: 0.40; }
 html:not([data-theme="light"]) .role-badge-admin { --role-color: #FB7185; --role-rgb: 251, 113, 133; --role-bd-alpha: 0.38; }
 
-/* Subtle Ambient Watery Sheen in Light Mode */
-html[data-theme="light"] body {
-  background-color: var(--cm-shell);
-  background-image:
-    radial-gradient(ellipse 58% 42% at 88% 0%, rgba(184, 206, 200, 0.38) 0%, rgba(237, 232, 223, 0) 70%),
-    radial-gradient(ellipse 50% 35% at 8% 12%, rgba(174, 180, 171, 0.22) 0%, rgba(237, 232, 223, 0) 68%);
-  background-attachment: fixed;
-}
-
 /* 2. Floating Top Utility Bar + Frosted Utility Capsule */
 .camvis-top-bar {
   margin: 8px 10px 0;
   border-radius: 18px;
-  background: var(--deck-glass, rgba(12, 24, 38, 0.80));
+  background: var(--deck-glass, rgba(11, 22, 36, 0.80));
   border: 1px solid var(--deck-line, rgba(56, 189, 248, 0.16));
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -2390,12 +2422,12 @@ html[data-theme="light"] body {
 }
 
 html[data-theme="light"] .camvis-top-bar {
-  background: rgba(250, 248, 244, 0.84);
+  background: rgba(250, 248, 244, 0.86);
   border-color: rgba(42, 73, 88, 0.16);
   box-shadow: 0 8px 24px rgba(42, 73, 88, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.7);
 }
 html[data-theme="light"] .camvis-utility-capsule {
-  background: rgba(237, 232, 223, 0.72);
+  background: rgba(237, 232, 223, 0.74);
   border-color: rgba(42, 73, 88, 0.14);
 }
 
@@ -2407,7 +2439,7 @@ html[data-theme="light"] .camvis-utility-capsule {
     bottom: 14px;
     width: 82px;
     border-radius: 22px;
-    background: var(--deck-glass, rgba(12, 24, 38, 0.80));
+    background: var(--deck-glass, rgba(11, 22, 36, 0.80));
     border: 1px solid var(--deck-line, rgba(56, 189, 248, 0.16));
     box-shadow: 0 14px 34px rgba(2, 8, 16, 0.38), inset 0 1px 0 rgba(125, 211, 252, 0.08);
     padding: 0.75rem 0.42rem;
@@ -2456,24 +2488,94 @@ html[data-theme="light"] .camvis-utility-capsule {
   }
 }
 
-/* 4. Bento KPI Strip (Selective Frosted Glass on KPI Cards only; tables remain crisp) */
+/* 4. Fresh Full-App & Sub-Page Redesign (Cards, Headers, Buttons, Tabs, Tables, Forms) */
+main section[id^="view-"] h1 {
+  letter-spacing: -0.03em;
+}
+
+/* Elevated Bento Cards across ALL pages & sub-pages */
+main section[id^="view-"] .bg-surface.rounded-2xl {
+  border-radius: 22px;
+}
+
 main section[id^="view-"] .grid.md\:grid-cols-4 > .bg-surface,
 main section[id^="view-"] .grid.md\:grid-cols-3 > .bg-surface,
 main section[id^="view-"] .grid.sm\:grid-cols-3 > .rounded-xl {
-  border-radius: 18px;
+  border-radius: 20px;
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  transition: border-color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
 }
 
 html:not([data-theme="light"]) main section[id^="view-"] .grid.md\:grid-cols-4 > .bg-surface,
 html:not([data-theme="light"]) main section[id^="view-"] .grid.md\:grid-cols-3 > .bg-surface {
-  background-color: rgba(14, 28, 44, 0.80) !important;
+  background-color: rgba(14, 28, 44, 0.82) !important;
 }
 
 html[data-theme="light"] main section[id^="view-"] .grid.md\:grid-cols-4 > .bg-surface,
 html[data-theme="light"] main section[id^="view-"] .grid.md\:grid-cols-3 > .bg-surface {
-  background-color: rgba(250, 248, 244, 0.86) !important;
+  background-color: rgba(250, 248, 244, 0.88) !important;
+}
+
+/* Upgraded Pill & Squircle Buttons across ALL Sub-Pages (Jadwal, Reguler, Absensi, Uang Kas, BS Edufair, Accounts, Data PIC, Portal) */
+main section[id^="view-"] button[data-action="absensi-tab"],
+main section[id^="view-"] button[data-action="kas-select-gen"],
+main section[id^="view-"] button[data-action="reguler-jadwal-mode"],
+main section[id^="view-"] button[data-action="jadwal-filter"],
+main section[id^="view-"] button[data-action="picfee-filter"],
+main section[id^="view-"] button[data-action="member-att-filter"],
+main section[id^="view-"] button[data-action="absensi-events-filter"],
+main section[id^="view-"] button[data-action="reguler-jadwal-pick-date"],
+main section[id^="view-"] button[data-action="kas-member-preset-amount"] {
+  border-radius: 9999px !important;
+  padding-left: 0.9rem;
+  padding-right: 0.9rem;
+}
+
+/* Tactile modern squircle geometry for all sub-page action buttons & primary CTAs */
+main section[id^="view-"] button.rounded-lg,
+.modal-backdrop button.rounded-lg {
+  border-radius: 12px !important;
+}
+main section[id^="view-"] button.bg-brand,
+.modal-backdrop button.bg-brand {
+  border-radius: 9999px !important;
+  padding-left: 1.1rem;
+  padding-right: 1.1rem;
+}
+main section[id^="view-"] button.bg-brand:hover:not(:disabled),
+.modal-backdrop button.bg-brand:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+/* Crisp Form Controls with Focus Ring */
+main input:not([type="checkbox"]):not([type="radio"]),
+main select,
+main textarea,
+.modal-backdrop input:not([type="checkbox"]):not([type="radio"]),
+.modal-backdrop select,
+.modal-backdrop textarea {
+  border-radius: 12px;
+}
+html:not([data-theme="light"]) input:focus,
+html:not([data-theme="light"]) select:focus,
+html:not([data-theme="light"]) textarea:focus {
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16);
+}
+html[data-theme="light"] input:focus,
+html[data-theme="light"] select:focus,
+html[data-theme="light"] textarea:focus {
+  box-shadow: 0 0 0 3px rgba(42, 73, 88, 0.15);
+}
+
+/* Cleaner Table Headers & Row Hover across Sub-Pages */
+main table thead th {
+  letter-spacing: 0.06em;
+}
+html:not([data-theme="light"]) main table thead {
+  background-color: rgba(17, 34, 52, 0.72);
+}
+html[data-theme="light"] main table thead {
+  background-color: rgba(184, 206, 200, 0.30);
 }
 
 /* 5. Floating Capsule Mobile Bottom Nav & Frosted Glass Sheet */
