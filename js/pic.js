@@ -2408,9 +2408,15 @@ function renderPicScheduleOverridesSection(picId, scheduleObj, canEdit = false, 
 
 // ==================== 7E. JADWAL REGULER (RANGE CONFIG, EDIT SWITCH, YES/NO MAX 5, BPH RECAP) ====================
 const REGULER_MAX_NO_DAYS = 5;
+const REGULER_ASSIGN_OPTIONS = [
+  { key: 'camvis', label: 'Camvis' },
+  { key: 'edufair', label: 'Edufair' },
+  { key: 'regis_berkas', label: 'Regis Berkas' }
+];
 const regulerState = {
   config: { startDate: '', endDate: '', editOpen: false, targetGen: '', effectiveGen: '', updatedAt: 0, updatedBy: '' },
   responses: {},
+  assignments: {},
   selfResponse: null,
   editingPicId: '',
   jadwalSubMode: '',
@@ -2429,6 +2435,7 @@ function unsubscribeRegulerData() {
   regulerState.subscribedKey = '';
   regulerState.config = { startDate: '', endDate: '', editOpen: false, targetGen: '', effectiveGen: '', updatedAt: 0, updatedBy: '' };
   regulerState.responses = {};
+  regulerState.assignments = {};
   regulerState.selfResponse = null;
   regulerState.editingPicId = '';
   regulerState.jadwalSubMode = '';
@@ -2466,6 +2473,10 @@ function ensureRegulerSubscribed() {
   if (isAdminRecap) {
     track(onValue(ref(db, 'regulerSchedule/responses'), (snap) => {
       regulerState.responses = snap.val() || {};
+      scheduleRender();
+    }, () => {}));
+    track(onValue(ref(db, 'regulerSchedule/assignments'), (snap) => {
+      regulerState.assignments = snap.val() || {};
       scheduleRender();
     }, () => {}));
   } else if (selfPicId) {
@@ -2564,29 +2575,23 @@ function renderJadwalRegulerSubViewHtml() {
     : (dates.includes(todayISO()) ? todayISO() : dates[0]);
   regulerState.jadwalRegulerDate = selectedDate;
 
+  const canAssign = canManageReguler();
+  const dateAssignments = regulerState.assignments?.[selectedDate] || {};
   const pics = getPicListSorted('', 'az').filter((p) => !effectiveGen || (Array.isArray(p.gens) && p.gens.includes(effectiveGen)));
   const rows = pics.map((p) => {
     const resp = regulerState.responses?.[p.id] || {};
     const summary = getPicRegulerSummary(resp.noDates, cfg.startDate, cfg.endDate);
     const isNo = summary.noSet.has(selectedDate);
-    return { ...p, isNo, noCount: summary.noCount };
+    const assigned = typeof dateAssignments[p.id] === 'string' ? dateAssignments[p.id] : '';
+    return { ...p, isNo, assigned };
   }).sort((a, b) => Number(a.isNo) - Number(b.isNo) || a.name.localeCompare(b.name, 'id'));
-
-  const yesCount = rows.filter((r) => !r.isNo).length;
-  const noCount = rows.filter((r) => r.isNo).length;
 
   return `
     <div class="space-y-4">
       <div class="bg-surface border border-line rounded-2xl p-4 sm:p-5 space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="text-xs text-slate-300">
-            Periode Reguler${effectiveGen ? ` <strong class="text-sky-300">${escapeHtml(effectiveGen)}</strong>` : ''}:
-            <strong class="text-white">${escapeHtml(formatOverrideRangeLabel(cfg.startDate, cfg.endDate))}</strong>
-          </div>
-          <div class="flex items-center gap-2 text-xs">
-            <span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-bold">Yes / Bisa: ${yesCount}</span>
-            <span class="px-2.5 py-1 rounded-lg bg-red-500/15 border border-red-500/40 text-red-300 font-bold">No / Tidak Bisa: ${noCount}</span>
-          </div>
+        <div class="text-xs text-slate-300">
+          Periode Reguler${effectiveGen ? ` <strong class="text-sky-300">${escapeHtml(effectiveGen)}</strong>` : ''}:
+          <strong class="text-white">${escapeHtml(formatOverrideRangeLabel(cfg.startDate, cfg.endDate))}</strong>
         </div>
         <div class="flex flex-wrap gap-1.5">
           ${dates.map((d) => `
@@ -2611,19 +2616,32 @@ function renderJadwalRegulerSubViewHtml() {
           ${rows.length === 0
             ? '<div class="p-6 text-center text-xs text-slate-400">Belum ada PIC untuk generasi Reguler ini.</div>'
             : rows.map((r) => `
-              <div class="px-5 py-3 flex items-center justify-between gap-3 text-xs">
+              <div class="px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs ${r.isNo ? 'bg-red-500/15' : 'bg-emerald-500/15'}">
                 <div class="flex items-center gap-2 flex-wrap min-w-0">
                   <span class="text-sm font-bold text-white truncate">${escapeHtml(r.name)}</span>
                   ${r.gens?.length > 0 ? renderGenBadgesHtml(r.gens, { compact: true, max: 2 }) : ''}
-                  <span class="text-[11px] text-slate-400 font-mono">Total No: ${r.noCount}</span>
                 </div>
-                <span class="px-2.5 py-1 rounded-lg border font-bold shrink-0 ${
-                  r.isNo
-                    ? 'bg-red-500/15 border-red-500/40 text-red-300'
-                    : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                }">
-                  ${r.isNo ? 'No (Tidak Bisa)' : 'Yes (Bisa)'}
-                </span>
+                <div class="flex flex-wrap items-center gap-1.5 shrink-0" role="group" aria-label="Penugasan ${escapeHtml(r.name)}">
+                  ${REGULER_ASSIGN_OPTIONS.map((opt) => {
+                    const checked = r.assigned === opt.key;
+                    return `
+                      <button type="button" role="checkbox" aria-checked="${checked ? 'true' : 'false'}"
+                        ${canAssign ? `data-action="reguler-toggle-assign" data-date="${escapeHtml(selectedDate)}" data-pic-id="${escapeHtml(r.id)}" data-assign="${opt.key}"` : 'disabled'}
+                        class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors ${
+                          checked
+                            ? 'bg-brand/20 border-brand text-white'
+                            : 'bg-canvas/70 border-line-strong text-slate-200 hover:border-slate-400'
+                        } ${!canAssign ? 'opacity-60 cursor-not-allowed' : ''}">
+                        <span class="w-3.5 h-3.5 rounded flex items-center justify-center border text-[10px] leading-none ${
+                          checked
+                            ? 'bg-brand border-brand text-slate-950 font-black'
+                            : 'border-slate-400 bg-transparent'
+                        }">${checked ? '✓' : ''}</span>
+                        <span>${opt.label}</span>
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
               </div>
             `).join('')}
         </div>
@@ -2895,6 +2913,22 @@ async function handleRegulerAction(action, actionEl) {
         regulerState.jadwalRegulerDate = picked;
         renderJadwalPicView(true);
       }
+      return;
+    }
+
+    if (action === 'reguler-toggle-assign') {
+      if (!canManageReguler()) return;
+      const dateStr = String(actionEl?.dataset?.date || '').trim();
+      const picId = String(actionEl?.dataset?.picId || '').trim();
+      const assignKey = String(actionEl?.dataset?.assign || '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || !picId) return;
+      if (!REGULER_ASSIGN_OPTIONS.some((o) => o.key === assignKey)) return;
+
+      const currentVal = regulerState.assignments?.[dateStr]?.[picId] || '';
+      const nextVal = currentVal === assignKey ? null : assignKey;
+      await update(ref(db, `regulerSchedule/assignments/${dateStr}`), {
+        [picId]: nextVal
+      });
       return;
     }
 
