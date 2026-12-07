@@ -18,6 +18,7 @@ import {
   getActorLabel,
   getAllowedUangKasGens,
   getAvailableGenOptions,
+  getPrimaryGenSortValue,
   getSelfAccountGens,
   hasPermission,
   isBphUser,
@@ -2395,12 +2396,18 @@ function buildPicFeeList() {
     list.push(computePicFeeSummary(picId, p || { name: picId }));
   });
 
+  const hasAnyWaiting = list.some((x) => x.waitingFee > 0);
+  const genMode = hasAnyWaiting ? 'asc' : 'desc';
+  const getPicGens = (picId) => {
+    const p = state.pics?.[picId];
+    return normalizeGensList(p?.gens || (p?.linkedUid ? state.managedAccounts?.[p.linkedUid]?.gens : null) || []);
+  };
+
   return list.sort((a, b) => {
-    if (b.waitingFee !== a.waitingFee) return b.waitingFee - a.waitingFee;
-    const ra = getAssigneeSortRank(a.role);
-    const rb = getAssigneeSortRank(b.role);
-    if (ra !== rb) return ra - rb;
-    return a.name.localeCompare(b.name);
+    const ga = getPrimaryGenSortValue(getPicGens(a.picId), genMode);
+    const gb = getPrimaryGenSortValue(getPicGens(b.picId), genMode);
+    if (ga !== gb) return genMode === 'asc' ? (ga - gb) : (gb - ga);
+    return a.name.localeCompare(b.name, 'id', { sensitivity: 'base' });
   });
 }
 
@@ -2859,9 +2866,10 @@ function renderMemberAttendanceSection(container, pic, subTabsHtml) {
   const waitingCombinedCount = records.filter((r) => WAITING_BUCKET_KEYS.has(r.displayStatus.key)).length;
   const rejectedCount = records.filter((r) => r.displayStatus.key === 'rejected').length;
 
+  const hideNominal = isMemberUser() || isCaBphUser();
   const filterChips = [
     { key: 'all', label: `Semua (${records.length})` },
-    { key: 'paid', label: `Paid (${paidCount})` },
+    { key: 'paid', label: `${hideNominal ? 'Approved' : 'Paid'} (${paidCount})` },
     { key: 'waiting', label: `Waiting (${waitingCombinedCount})` },
     { key: 'rejected', label: `Rejected (${rejectedCount})` }
   ];
@@ -2878,14 +2886,18 @@ function renderMemberAttendanceSection(container, pic, subTabsHtml) {
         </div>
         <div class="text-sm font-bold text-white">Belum Ada Data Incharge${filter !== 'all' ? ' untuk Status Ini' : ''}</div>
         <p class="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
-          Data incharge dan rincian fee Anda akan tampil otomatis di sini saat Anda di-assign pada sebuah event.
+          ${hideNominal
+            ? 'Data incharge dan status persetujuan Anda akan tampil otomatis di sini saat Anda di-assign pada sebuah event.'
+            : 'Data incharge dan rincian fee Anda akan tampil otomatis di sini saat Anda di-assign pada sebuah event.'}
         </p>
       </div>
     `
     : `
       <div class="divide-y divide-line/70">
         ${filtered.map((rec) => {
-          const st = rec.displayStatus;
+          const st = hideNominal && rec.displayStatus.key === 'paid'
+            ? { ...rec.displayStatus, label: 'Approved' }
+            : rec.displayStatus;
           const dateDisplay = rec.date ? formatDateReadable(rec.date) : 'Tanggal belum diisi';
           return `
             <div class="px-5 py-4 space-y-2 hover:bg-elevated/50 transition-colors">
@@ -2896,25 +2908,27 @@ function renderMemberAttendanceSection(container, pic, subTabsHtml) {
                     ${renderStatusBadge(st)}
                     ${st.showFee && rec.lateMinutes > 0 ? `
                       <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/40">
-                        Telat ${rec.lateMinutes} mnt (-${escapeHtml(formatRupiah(rec.lateDeduction))})
+                        Telat ${rec.lateMinutes} mnt${hideNominal ? '' : ` (-${escapeHtml(formatRupiah(rec.lateDeduction))})`}
                       </span>
                     ` : ''}
                   </div>
                   <div class="text-xs text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span>Event: <strong class="text-slate-300">${escapeHtml(rec.eventName)}</strong></span>
                     ${rec.checkedInAt ? `<span>Check-in: <span class="font-mono text-slate-300">${escapeHtml(formatHHMM(new Date(rec.checkedInAt)))}</span></span>` : ''}
-                    ${st.key === 'paid' && rec.paidAt ? `<span>Ditransfer: <span class="text-emerald-300">${escapeHtml(formatDateTimeReadable(rec.paidAt))}</span></span>` : ''}
+                    ${!hideNominal && st.key === 'paid' && rec.paidAt ? `<span>Ditransfer: <span class="text-emerald-300">${escapeHtml(formatDateTimeReadable(rec.paidAt))}</span></span>` : ''}
                   </div>
                 </div>
-                <div class="shrink-0 text-left sm:text-right">
-                  ${st.showFee
-                    ? `<div class="font-mono text-base font-extrabold text-white tabular-nums">${escapeHtml(formatRupiah(rec.netFee))}</div>${
-                        rec.lateMinutes > 0
-                          ? `<div class="text-[11px] font-mono text-slate-400">Gross <span class="line-through">${escapeHtml(formatRupiah(rec.grossFee))}</span> &minus; ${escapeHtml(formatRupiah(rec.lateDeduction))}</div>`
-                          : ''
-                      }`
-                    : `<div class="text-xs font-semibold text-slate-500 italic">${st.key === 'rejected' ? 'Fee tidak berlaku' : 'Fee menunggu approval'}</div>`}
-                </div>
+                ${hideNominal ? '' : `
+                  <div class="shrink-0 text-left sm:text-right">
+                    ${st.showFee
+                      ? `<div class="font-mono text-base font-extrabold text-white tabular-nums">${escapeHtml(formatRupiah(rec.netFee))}</div>${
+                          rec.lateMinutes > 0
+                            ? `<div class="text-[11px] font-mono text-slate-400">Gross <span class="line-through">${escapeHtml(formatRupiah(rec.grossFee))}</span> &minus; ${escapeHtml(formatRupiah(rec.lateDeduction))}</div>`
+                            : ''
+                        }`
+                      : `<div class="text-xs font-semibold text-slate-500 italic">${st.key === 'rejected' ? 'Fee tidak berlaku' : 'Fee menunggu approval'}</div>`}
+                  </div>
+                `}
               </div>
               ${st.key === 'rejected' && rec.declineReason ? `
                 <div class="rounded-xl bg-red-950/45 border border-red-700/60 px-3.5 py-2.5 text-xs text-red-200 leading-relaxed">
@@ -2927,42 +2941,72 @@ function renderMemberAttendanceSection(container, pic, subTabsHtml) {
       </div>
     `;
 
-  container.innerHTML = `
-    ${subTabsHtml}
-
-    <!-- Summary Counters (Total Fee Disetujui di posisi paling kanan) -->
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
-      <div class="bg-surface border border-line rounded-2xl p-5">
-        <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Incharge Disetujui</div>
-        <div class="font-mono text-2xl sm:text-3xl font-extrabold text-white mt-1.5 tabular-nums">${approvedRecords.length} <span class="text-sm font-semibold text-slate-400">event</span></div>
-      </div>
-      <div class="bg-surface border border-line rounded-2xl p-5">
-        <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Rincian Status Fee</div>
-        <div class="mt-1.5 space-y-1 text-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-emerald-300 font-semibold">Paid (${paidCount})</span>
-            <span class="font-mono font-bold text-emerald-300">${escapeHtml(formatRupiah(paidFee))}</span>
-          </div>
-          <div class="flex items-center justify-between">
-            <span class="text-yellow-300 font-semibold">Waiting (${waitingCombinedCount})</span>
-            <span class="font-mono font-bold text-yellow-300">${escapeHtml(formatRupiah(waitingCombinedFee))}</span>
-          </div>
-          <div class="flex items-center justify-between">
-            <span class="text-red-300 font-semibold">Rejected (${rejectedCount})</span>
-            <span class="font-mono font-bold text-red-300">${rejectedCount} event</span>
+  const summaryGridHtml = hideNominal
+    ? `
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
+        <div class="bg-surface border border-line rounded-2xl p-5">
+          <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Incharge Disetujui</div>
+          <div class="font-mono text-2xl sm:text-3xl font-extrabold text-white mt-1.5 tabular-nums">${approvedRecords.length} <span class="text-sm font-semibold text-slate-400">event</span></div>
+        </div>
+        <div class="bg-surface border border-line rounded-2xl p-5">
+          <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Ringkasan Status Incharge</div>
+          <div class="mt-1.5 space-y-1 text-xs">
+            <div class="flex items-center justify-between">
+              <span class="text-emerald-300 font-semibold">Approved</span>
+              <span class="font-mono font-bold text-emerald-300">${paidCount} event</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-yellow-300 font-semibold">Waiting</span>
+              <span class="font-mono font-bold text-yellow-300">${waitingCombinedCount} event</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-red-300 font-semibold">Rejected</span>
+              <span class="font-mono font-bold text-red-300">${rejectedCount} event</span>
+            </div>
           </div>
         </div>
       </div>
-      <div class="bg-surface border border-line rounded-2xl p-5">
-        <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Fee Disetujui (Net)</div>
-        <div class="font-mono text-2xl sm:text-3xl font-extrabold text-brand-soft mt-1.5 tabular-nums">${escapeHtml(formatRupiah(totalApprovedFee))}</div>
-        ${approvedLateDeduction > 0 ? `
-          <div class="text-[11px] text-amber-300 mt-1">
-            Termasuk potongan telat -${escapeHtml(formatRupiah(approvedLateDeduction))} (${approvedLateMinutes} menit)
+    `
+    : `
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
+        <div class="bg-surface border border-line rounded-2xl p-5">
+          <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Incharge Disetujui</div>
+          <div class="font-mono text-2xl sm:text-3xl font-extrabold text-white mt-1.5 tabular-nums">${approvedRecords.length} <span class="text-sm font-semibold text-slate-400">event</span></div>
+        </div>
+        <div class="bg-surface border border-line rounded-2xl p-5">
+          <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Rincian Status Fee</div>
+          <div class="mt-1.5 space-y-1 text-xs">
+            <div class="flex items-center justify-between">
+              <span class="text-emerald-300 font-semibold">Paid (${paidCount})</span>
+              <span class="font-mono font-bold text-emerald-300">${escapeHtml(formatRupiah(paidFee))}</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-yellow-300 font-semibold">Waiting (${waitingCombinedCount})</span>
+              <span class="font-mono font-bold text-yellow-300">${escapeHtml(formatRupiah(waitingCombinedFee))}</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-red-300 font-semibold">Rejected (${rejectedCount})</span>
+              <span class="font-mono font-bold text-red-300">${rejectedCount} event</span>
+            </div>
           </div>
-        ` : ''}
+        </div>
+        <div class="bg-surface border border-line rounded-2xl p-5">
+          <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Fee Disetujui (Net)</div>
+          <div class="font-mono text-2xl sm:text-3xl font-extrabold text-brand-soft mt-1.5 tabular-nums">${escapeHtml(formatRupiah(totalApprovedFee))}</div>
+          ${approvedLateDeduction > 0 ? `
+            <div class="text-[11px] text-amber-300 mt-1">
+              Termasuk potongan telat -${escapeHtml(formatRupiah(approvedLateDeduction))} (${approvedLateMinutes} menit)
+            </div>
+          ` : ''}
+        </div>
       </div>
-    </div>
+    `;
+
+  container.innerHTML = `
+    ${subTabsHtml}
+
+    <!-- Summary Counters -->
+    ${summaryGridHtml}
 
     <!-- Status Filter Chips -->
     <div class="flex items-center gap-1.5 flex-wrap">
@@ -2978,11 +3022,11 @@ function renderMemberAttendanceSection(container, pic, subTabsHtml) {
       `).join('')}
     </div>
 
-    <!-- Attendance & Fee List -->
+    <!-- Attendance List -->
     <div class="bg-surface border border-line rounded-2xl overflow-hidden">
       <div class="px-5 py-4 border-b border-line flex items-center justify-between gap-2">
         <div>
-          <h2 class="text-base font-extrabold text-white">Daftar Incharge &amp; Rincian Fee Saya</h2>
+          <h2 class="text-base font-extrabold text-white">${hideNominal ? 'Daftar Incharge Saya' : 'Daftar Incharge &amp; Rincian Fee Saya'}</h2>
           <p class="text-xs text-slate-400 mt-0.5">Menampilkan data incharge pribadi milik ${escapeHtml(pic.name)}.</p>
         </div>
         <span class="font-mono text-xs px-2.5 py-1 rounded-lg bg-elevated border border-line text-slate-300">${filtered.length} catatan</span>
@@ -4192,6 +4236,7 @@ function handleAttendanceAction(action, actionEl) {
 
 export {
   applyEventGroupSelectionToRoomModal,
+  buildPicFeeList,
   checkAndPerformAutoCheckIn,
   cleanupEventGroupAndAttendanceAfterRoomDelete,
   computeKasLedgerSummary,

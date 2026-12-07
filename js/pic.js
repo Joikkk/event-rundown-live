@@ -781,6 +781,44 @@ function renderJadwalPicView(forceRender = false) {
   }
 
   container.classList.remove('d-none');
+  ensureRegulerSubscribed();
+  const regCfg = regulerState.config || {};
+  const hasRegulerRange = Boolean(regCfg.startDate && regCfg.endDate && regCfg.endDate >= regCfg.startDate);
+  const activeJadwalMode = hasRegulerRange && regulerState.jadwalSubMode !== 'kuliah' ? 'reguler' : 'kuliah';
+
+  const modeSwitchHtml = hasRegulerRange ? `
+    <div class="flex flex-wrap items-center gap-2 mb-4">
+      <button type="button" data-action="reguler-jadwal-mode" data-mode="reguler"
+        class="px-4 py-2 rounded-xl border text-xs sm:text-sm font-bold transition-colors ${
+          activeJadwalMode === 'reguler'
+            ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-300'
+            : 'bg-surface border-line text-slate-300 hover:text-white hover:bg-elevated'
+        }">
+        Reguler
+      </button>
+      <button type="button" data-action="reguler-jadwal-mode" data-mode="kuliah"
+        class="px-4 py-2 rounded-xl border text-xs sm:text-sm font-bold transition-colors ${
+          activeJadwalMode === 'kuliah'
+            ? 'bg-brand/15 border-brand/45 text-brand-soft'
+            : 'bg-surface border-line text-slate-300 hover:text-white hover:bg-elevated'
+        }">
+        Jadwal Kuliah
+      </button>
+    </div>
+  ` : '';
+
+  if (activeJadwalMode === 'reguler') {
+    container.innerHTML = `
+      <div class="jtb-header">
+        <h1 class="jtb-title">Cek Jadwal PIC</h1>
+        <p class="jtb-subtitle">Pantau ketersediaan PIC pada periode Reguler aktif atau beralih ke Jadwal Kuliah.</p>
+      </div>
+      ${modeSwitchHtml}
+      ${renderJadwalRegulerSubViewHtml()}
+    `;
+    return;
+  }
+
   const dayMeta = getDayMetaFromISO(state.jadwalDate);
   const allPics = getPicListSorted('', 'az');
   const availableGens = getAvailableGenOptions({ pics: state.pics, accounts: state.managedAccounts });
@@ -982,6 +1020,8 @@ function renderJadwalPicView(forceRender = false) {
       <h1 class="jtb-title">Cek Jadwal PIC</h1>
       <p class="jtb-subtitle">Pilih tanggal dan jam acara untuk memantau ketersediaan PIC dalam tampilan time-block.</p>
     </div>
+
+    ${modeSwitchHtml}
 
     ${renderPicRulesAlertBanner()}
 
@@ -2372,6 +2412,9 @@ const regulerState = {
   config: { startDate: '', endDate: '', editOpen: false, targetGen: '', effectiveGen: '', updatedAt: 0, updatedBy: '' },
   responses: {},
   selfResponse: null,
+  editingPicId: '',
+  jadwalSubMode: '',
+  jadwalRegulerDate: '',
   unsubs: [],
   subscribedKey: ''
 };
@@ -2387,6 +2430,9 @@ function unsubscribeRegulerData() {
   regulerState.config = { startDate: '', endDate: '', editOpen: false, targetGen: '', effectiveGen: '', updatedAt: 0, updatedBy: '' };
   regulerState.responses = {};
   regulerState.selfResponse = null;
+  regulerState.editingPicId = '';
+  regulerState.jadwalSubMode = '';
+  regulerState.jadwalRegulerDate = '';
 }
 
 function ensureRegulerSubscribed() {
@@ -2454,7 +2500,7 @@ function getPicRegulerSummary(noDatesObj = {}, startDate = '', endDate = '') {
   };
 }
 
-function renderRegulerCalendarMonthsHtml({ dates, noSet, canEdit, isLimitReached }) {
+function renderRegulerCalendarMonthsHtml({ dates, noSet, canEdit, isLimitReached, targetPicId = '' }) {
   if (!dates || dates.length === 0) return '';
   const monthNames = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
   const byMonth = new Map();
@@ -2477,13 +2523,14 @@ function renderRegulerCalendarMonthsHtml({ dates, noSet, canEdit, isLimitReached
       const isNo = noSet.has(iso);
       const blockedByLimit = !isNo && isLimitReached;
       const clickable = canEdit && !blockedByLimit;
+      const picAttr = targetPicId ? ` data-pic-id="${escapeHtml(targetPicId)}"` : '';
       const cls = isNo
         ? 'bg-red-500/20 border-red-500/60 text-red-200 hover:bg-red-500/30'
         : (blockedByLimit
           ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300/60 cursor-not-allowed'
           : 'bg-emerald-500/15 border-emerald-500/45 text-emerald-200 hover:bg-emerald-500/25');
       cells.push(`
-        <button type="button" ${clickable ? `data-action="reguler-toggle-date" data-date="${escapeHtml(iso)}"` : 'disabled'}
+        <button type="button" ${clickable ? `data-action="reguler-toggle-date" data-date="${escapeHtml(iso)}"${picAttr}` : 'disabled'}
           class="h-11 rounded-xl border flex flex-col items-center justify-center leading-tight transition-colors ${cls} ${!canEdit ? 'cursor-default' : ''}"
           title="${escapeHtml(formatDateReadable(iso))} — ${isNo ? 'No (Tidak Bisa)' : 'Yes (Bisa)'}">
           <span class="font-mono text-xs font-extrabold">${dayNum}</span>
@@ -2504,6 +2551,85 @@ function renderRegulerCalendarMonthsHtml({ dates, noSet, canEdit, isLimitReached
       </div>
     `;
   }).join('');
+}
+
+function renderJadwalRegulerSubViewHtml() {
+  const cfg = regulerState.config || {};
+  const dates = enumerateIsoDatesInRange(cfg.startDate, cfg.endDate, 90);
+  if (dates.length === 0) return '';
+
+  const effectiveGen = resolveRegulerActiveGen(cfg, { pics: state.pics, accounts: state.managedAccounts });
+  const selectedDate = dates.includes(regulerState.jadwalRegulerDate)
+    ? regulerState.jadwalRegulerDate
+    : (dates.includes(todayISO()) ? todayISO() : dates[0]);
+  regulerState.jadwalRegulerDate = selectedDate;
+
+  const pics = getPicListSorted('', 'az').filter((p) => !effectiveGen || (Array.isArray(p.gens) && p.gens.includes(effectiveGen)));
+  const rows = pics.map((p) => {
+    const resp = regulerState.responses?.[p.id] || {};
+    const summary = getPicRegulerSummary(resp.noDates, cfg.startDate, cfg.endDate);
+    const isNo = summary.noSet.has(selectedDate);
+    return { ...p, isNo, noCount: summary.noCount };
+  }).sort((a, b) => Number(a.isNo) - Number(b.isNo) || a.name.localeCompare(b.name, 'id'));
+
+  const yesCount = rows.filter((r) => !r.isNo).length;
+  const noCount = rows.filter((r) => r.isNo).length;
+
+  return `
+    <div class="space-y-4">
+      <div class="bg-surface border border-line rounded-2xl p-4 sm:p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="text-xs text-slate-300">
+            Periode Reguler${effectiveGen ? ` <strong class="text-sky-300">${escapeHtml(effectiveGen)}</strong>` : ''}:
+            <strong class="text-white">${escapeHtml(formatOverrideRangeLabel(cfg.startDate, cfg.endDate))}</strong>
+          </div>
+          <div class="flex items-center gap-2 text-xs">
+            <span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-bold">Yes / Bisa: ${yesCount}</span>
+            <span class="px-2.5 py-1 rounded-lg bg-red-500/15 border border-red-500/40 text-red-300 font-bold">No / Tidak Bisa: ${noCount}</span>
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          ${dates.map((d) => `
+            <button type="button" data-action="reguler-jadwal-pick-date" data-date="${escapeHtml(d)}"
+              class="px-2.5 py-1.5 rounded-lg border font-mono text-[11px] font-bold transition-colors ${
+                d === selectedDate
+                  ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+                  : 'bg-canvas border-line text-slate-300 hover:text-white'
+              }">
+              ${escapeHtml(formatDateReadable(d))}
+            </button>
+          `).join('')}
+        </div>
+      </div>
+
+      <div class="bg-surface border border-line rounded-2xl overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-line flex items-center justify-between gap-2">
+          <h2 class="text-sm sm:text-base font-extrabold text-white">Ketersediaan Reguler — ${escapeHtml(formatDateReadable(selectedDate))}</h2>
+          <span class="font-mono text-xs text-slate-400">${rows.length} PIC</span>
+        </div>
+        <div class="divide-y divide-line/70">
+          ${rows.length === 0
+            ? '<div class="p-6 text-center text-xs text-slate-400">Belum ada PIC untuk generasi Reguler ini.</div>'
+            : rows.map((r) => `
+              <div class="px-5 py-3 flex items-center justify-between gap-3 text-xs">
+                <div class="flex items-center gap-2 flex-wrap min-w-0">
+                  <span class="text-sm font-bold text-white truncate">${escapeHtml(r.name)}</span>
+                  ${r.gens?.length > 0 ? renderGenBadgesHtml(r.gens, { compact: true, max: 2 }) : ''}
+                  <span class="text-[11px] text-slate-400 font-mono">Total No: ${r.noCount}</span>
+                </div>
+                <span class="px-2.5 py-1 rounded-lg border font-bold shrink-0 ${
+                  r.isNo
+                    ? 'bg-red-500/15 border-red-500/40 text-red-300'
+                    : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                }">
+                  ${r.isNo ? 'No (Tidak Bisa)' : 'Yes (Bisa)'}
+                </span>
+              </div>
+            `).join('')}
+        </div>
+      </div>
+    </div>
+  `;
 }
 
 function renderMemberRegulerSectionHtml(pic) {
@@ -2689,28 +2815,57 @@ function renderRegulerAdminView() {
           <div class="p-8 text-center text-sm text-slate-400">Belum ada data PIC aktif untuk ${escapeHtml(effectiveGen || 'generasi ini')}.</div>
         ` : `
           <div class="divide-y divide-line/70">
-            ${recapRows.map((row) => `
-              <div class="px-5 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                <div class="min-w-0 space-y-1">
-                  <div class="flex items-center gap-2 flex-wrap">
-                    <span class="text-sm font-bold text-white">${escapeHtml(row.name)}</span>
-                    ${row.gens?.length > 0 ? renderGenBadgesHtml(row.gens, { compact: true, max: 2 }) : ''}
-                    <span class="px-2 py-0.5 rounded font-mono text-[11px] font-bold ${row.summary.noCount > 0 ? 'bg-red-500/15 border border-red-500/40 text-red-300' : 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300'}">
-                      No: ${row.summary.noCount} / ${REGULER_MAX_NO_DAYS}
-                    </span>
-                    <span class="px-2 py-0.5 rounded font-mono text-[11px] font-bold bg-emerald-500/15 border border-emerald-500/35 text-emerald-300">
-                      Yes: ${row.summary.yesDates.length} hari
-                    </span>
+            ${recapRows.map((row) => {
+              const isEditingThis = canManage && regulerState.editingPicId === row.id;
+              return `
+              <div class="px-5 py-3.5 space-y-3">
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                  <div class="min-w-0 space-y-1">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="text-sm font-bold text-white">${escapeHtml(row.name)}</span>
+                      ${row.gens?.length > 0 ? renderGenBadgesHtml(row.gens, { compact: true, max: 2 }) : ''}
+                      <span class="px-2 py-0.5 rounded font-mono text-[11px] font-bold ${row.summary.noCount > 0 ? 'bg-red-500/15 border border-red-500/40 text-red-300' : 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300'}">
+                        No: ${row.summary.noCount}${row.summary.noCount > REGULER_MAX_NO_DAYS ? ' (>5 BPH)' : ` / ${REGULER_MAX_NO_DAYS}`}
+                      </span>
+                      <span class="px-2 py-0.5 rounded font-mono text-[11px] font-bold bg-emerald-500/15 border border-emerald-500/35 text-emerald-300">
+                        Yes: ${row.summary.yesDates.length} hari
+                      </span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+                      ${row.summary.noDates.length === 0
+                        ? '<span class="text-emerald-300/90 font-semibold">Bisa semua tanggal (Full Yes)</span>'
+                        : row.summary.noDates.map((d) => `<span class="px-2 py-0.5 rounded bg-red-500/15 border border-red-500/40 text-red-200 font-mono font-bold">${escapeHtml(formatDateReadable(d))}</span>`).join('')
+                      }
+                    </div>
                   </div>
-                  <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
-                    ${row.summary.noDates.length === 0
-                      ? '<span class="text-emerald-300/90 font-semibold">Bisa semua tanggal (Full Yes)</span>'
-                      : row.summary.noDates.map((d) => `<span class="px-2 py-0.5 rounded bg-red-500/15 border border-red-500/40 text-red-200 font-mono font-bold">${escapeHtml(formatDateReadable(d))}</span>`).join('')
-                    }
-                  </div>
+                  ${canManage ? `
+                    <button type="button" data-action="reguler-admin-toggle-edit-pic" data-pic-id="${escapeHtml(row.id)}"
+                      class="self-start lg:self-auto px-3 py-1.5 rounded-lg border text-xs font-bold shrink-0 transition-colors ${
+                        isEditingThis
+                          ? 'bg-brand/15 border-brand/50 text-brand-soft'
+                          : 'bg-elevated hover:bg-slate-700 border-line-strong text-slate-200'
+                      }">
+                      ${isEditingThis ? 'Tutup Edit' : 'Edit Jadwal'}
+                    </button>
+                  ` : ''}
                 </div>
+                ${isEditingThis ? `
+                  <div class="pt-2 border-t border-line/60 space-y-2">
+                    <div class="text-[11px] text-slate-400">Mode Edit BPH/Admin/Master: klik tanggal untuk mengubah <span class="text-emerald-300 font-bold">Yes</span> / <span class="text-red-300 font-bold">No</span> (bebas melewati batas 5 hari).</div>
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                      ${renderRegulerCalendarMonthsHtml({
+                        dates: row.summary.dates,
+                        noSet: row.summary.noSet,
+                        canEdit: true,
+                        isLimitReached: false,
+                        targetPicId: row.id
+                      })}
+                    </div>
+                  </div>
+                ` : ''}
               </div>
-            `).join('')}
+            `;
+            }).join('')}
           </div>
         `)}
       </div>
@@ -2728,6 +2883,29 @@ async function handleRegulerAction(action, actionEl) {
     );
 
   try {
+    if (action === 'reguler-jadwal-mode') {
+      regulerState.jadwalSubMode = actionEl?.dataset?.mode === 'kuliah' ? 'kuliah' : 'reguler';
+      renderJadwalPicView(true);
+      return;
+    }
+
+    if (action === 'reguler-jadwal-pick-date') {
+      const picked = String(actionEl?.dataset?.date || '').trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(picked)) {
+        regulerState.jadwalRegulerDate = picked;
+        renderJadwalPicView(true);
+      }
+      return;
+    }
+
+    if (action === 'reguler-admin-toggle-edit-pic') {
+      if (!canManageReguler()) return;
+      const pid = String(actionEl?.dataset?.picId || '').trim();
+      regulerState.editingPicId = regulerState.editingPicId === pid ? '' : pid;
+      scheduleRender();
+      return;
+    }
+
     if (action === 'reguler-save-range') {
       if (!canManageReguler()) {
         showToast('Hanya BPH, Admin, atau Master yang dapat mengatur range Reguler.', 'error');
@@ -2816,19 +2994,25 @@ async function handleRegulerAction(action, actionEl) {
 
     if (action === 'reguler-toggle-date') {
       const dateStr = String(actionEl?.dataset?.date || '').trim();
+      const explicitPicId = String(actionEl?.dataset?.picId || '').trim();
+      const isManagerOverride = Boolean(explicitPicId) && canManageReguler();
       const cfg = regulerState.config || {};
-      const picId = state.linkedPicId || '';
+      const picId = isManagerOverride ? explicitPicId : (state.linkedPicId || '');
       if (!picId || !cfg.startDate || !cfg.endDate || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return;
-      const effectiveGen = resolveRegulerActiveGen(cfg, { pics: state.pics, accounts: state.managedAccounts });
-      if (!effectiveGen || !canAccessMemberReguler(effectiveGen)) {
-        showToast(`Fitur Reguler saat ini khusus untuk ${effectiveGen || 'Gen terbaru'}.`, 'warning');
-        return;
+
+      if (!isManagerOverride) {
+        const effectiveGen = resolveRegulerActiveGen(cfg, { pics: state.pics, accounts: state.managedAccounts });
+        if (!effectiveGen || !canAccessMemberReguler(effectiveGen)) {
+          showToast(`Fitur Reguler saat ini khusus untuk ${effectiveGen || 'Gen terbaru'}.`, 'warning');
+          return;
+        }
+        if (cfg.editOpen !== true) {
+          showToast('Akses edit Jadwal Reguler sedang ditutup oleh BPH.', 'warning');
+          return;
+        }
       }
-      if (cfg.editOpen !== true) {
-        showToast('Akses edit Jadwal Reguler sedang ditutup oleh BPH.', 'warning');
-        return;
-      }
-      const resp = regulerState.responses?.[picId] || regulerState.selfResponse || {};
+
+      const resp = regulerState.responses?.[picId] || (!isManagerOverride ? regulerState.selfResponse : null) || {};
       const summary = getPicRegulerSummary(resp.noDates, cfg.startDate, cfg.endDate);
       if (!summary.dates.includes(dateStr)) return;
 
@@ -2837,14 +3021,14 @@ async function handleRegulerAction(action, actionEl) {
       if (nextNoDates[dateStr]) {
         delete nextNoDates[dateStr];
       } else {
-        if (summary.noCount >= REGULER_MAX_NO_DAYS) {
+        if (!isManagerOverride && summary.noCount >= REGULER_MAX_NO_DAYS) {
           showToast('Maksimal 5 hari No. Jika berhalangan lebih dari 5 hari, silakan hubungi BPH.', 'warning');
           return;
         }
         nextNoDates[dateStr] = true;
       }
 
-      const picName = String(state.memberPic?.name || state.pics?.[picId]?.name || actor);
+      const picName = String(state.pics?.[picId]?.name || state.memberPic?.name || actor);
       await update(ref(db, `regulerSchedule/responses/${picId}`), {
         picName: clampText(picName, 120),
         noDates: nextNoDates,

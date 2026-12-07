@@ -388,7 +388,7 @@ function renderMemberPortalView() {
         </div>
         <div class="flex items-center gap-2.5 flex-wrap">
           <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-            ${isUangKasTab ? 'Uang Kas Saya' : (isAttendanceTab ? 'Absensi &amp; Fee Saya' : 'Profil &amp; Jadwal Saya')}
+            ${isUangKasTab ? 'Uang Kas Saya' : (isAttendanceTab ? (isBph ? 'Absensi &amp; Fee Saya' : 'Absensi Saya') : 'Profil &amp; Jadwal Saya')}
           </h1>
           ${isAttendanceTab ? '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-orange-500/15 border border-orange-500/35 text-[10px] font-bold uppercase tracking-wider text-orange-300">Dalam Pengembangan</span>' : ''}
         </div>
