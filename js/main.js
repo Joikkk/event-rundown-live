@@ -2060,10 +2060,18 @@ function setNavBtnStyle(id, active) {
 
 // Theme manager (Dark Mode / White Mode, persisted in localStorage)
 const THEME_STORAGE_KEY = 'camvis_theme';
+let themeTransitionTimer = null;
 
-function applyTheme(mode, { persist = true } = {}) {
+function applyTheme(mode, { persist = true, animate = false } = {}) {
   const isLight = mode === 'light';
   const root = document.documentElement;
+  if (animate) {
+    root.classList.add('camvis-theme-transition');
+    clearTimeout(themeTransitionTimer);
+    themeTransitionTimer = setTimeout(() => {
+      root.classList.remove('camvis-theme-transition');
+    }, 260);
+  }
   root.dataset.theme = isLight ? 'light' : 'dark';
   root.classList.toggle('dark', !isLight);
 
@@ -2095,12 +2103,12 @@ function applyTheme(mode, { persist = true } = {}) {
     const raw = localStorage.getItem(THEME_STORAGE_KEY);
     if (raw === 'light' || raw === 'dark') saved = raw;
   } catch (_) {}
-  applyTheme(saved, { persist: false });
+  applyTheme(saved, { persist: false, animate: false });
 })();
 
 document.getElementById('btn-theme-toggle')?.addEventListener('click', () => {
   const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
-  applyTheme(next, { persist: true });
+  applyTheme(next, { persist: true, animate: true });
 });
 
 // Navigation buttons

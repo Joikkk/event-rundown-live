@@ -2200,4 +2200,92 @@ html[data-theme="light"] .camvis-login-btn:hover:not(:disabled) {
   background: var(--cm-marea-deep);
 }
 
+/* ==================== SMOOTH TRANSITIONS, FADE ANIMATIONS & REDUCED MOTION ==================== */
+@keyframes camvisViewFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes camvisBackdropFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes camvisModalPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Synchronized 220ms color cross-fade ONLY while toggling Dark / White Mode (zero idle overhead) */
+html.camvis-theme-transition,
+html.camvis-theme-transition *,
+html.camvis-theme-transition *::before,
+html.camvis-theme-transition *::after {
+  transition-property: background-color, border-color, color, fill, stroke, box-shadow !important;
+  transition-duration: 220ms !important;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+/* Smooth fade-in on view / page switch */
+section[id^="view-"]:not(.d-none) {
+  animation: camvisViewFadeIn 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Smooth fade & subtle pop-in on modals / popups */
+.modal-backdrop:not(.d-none) {
+  animation: camvisBackdropFadeIn 180ms ease-out both;
+}
+.modal-backdrop:not(.d-none) > * {
+  animation: camvisModalPopIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Smooth micro-interactions for buttons, inputs, cards, rows, and badges */
+button,
+a,
+input,
+select,
+textarea,
+.role-badge-member,
+.role-badge-exbph,
+.role-badge-cabph,
+.role-badge-bph,
+.role-badge-admin {
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    opacity 160ms ease,
+    box-shadow 160ms ease,
+    transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+button:not(:disabled):active {
+  transform: scale(0.985);
+}
+
+/* Respect accessibility preference */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+
 
