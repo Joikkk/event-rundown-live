@@ -1487,3 +1487,520 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     padding: 0 5px;
   }
 }
+
+/* ==================== THEME POLISH & WHITE MODE (SHELL WHITE / OYSTER BAY / WATERY / MAREA BAJA) ==================== */
+body,
+header,
+.camvis-side-rail,
+.camvis-compact-bnav,
+.camvis-sheet-panel {
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+/* Subtle Dark Mode refinement */
+html:not([data-theme="light"]) .bg-surface {
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.025) inset;
+}
+
+/* White / Light Mode tokens */
+html[data-theme="light"] {
+  color-scheme: light;
+  --cm-shell: #EDE8DF;       /* Shell White SW 8917 — main canvas */
+  --cm-paper: #F7F4EE;       /* Warm Paper — cards & panels */
+  --cm-paper-hi: #FAF8F4;    /* Crisp Paper — inputs, header, modals */
+  --cm-oyster: #AEB4AB;      /* Oyster Bay SW 6206 — neutral border/accents */
+  --cm-oyster-soft: #E3DFD6; /* Soft Oyster — elevated neutral surface */
+  --cm-watery: #B8CEC8;      /* Watery SW 6478 — highlight, hover, secondary accent */
+  --cm-watery-soft: rgba(184, 206, 200, 0.42);
+  --cm-marea: #2A4958;       /* Marea Baja SW 9185 — primary text & primary CTA */
+  --cm-marea-deep: #1D3540;  /* Deep Marea — headings & CTA hover */
+  --cm-ink-muted: #4A6470;
+  --cm-ink-subtle: #647C87;
+  --cm-line: rgba(42, 73, 88, 0.15);
+  --cm-line-strong: rgba(42, 73, 88, 0.28);
+}
+
+html[data-theme="light"] body {
+  background-color: var(--cm-shell);
+  color: var(--cm-marea-deep);
+}
+
+html[data-theme="light"] ::-webkit-scrollbar-track {
+  background: var(--cm-shell);
+}
+html[data-theme="light"] ::-webkit-scrollbar-thumb {
+  background: var(--cm-oyster);
+}
+html[data-theme="light"] ::-webkit-scrollbar-thumb:hover {
+  background: var(--cm-marea);
+}
+
+html[data-theme="light"] input[type="time"]::-webkit-calendar-picker-indicator,
+html[data-theme="light"] input[type="date"]::-webkit-calendar-picker-indicator {
+  filter: none;
+}
+
+/* Surfaces & Backgrounds */
+html[data-theme="light"] .bg-canvas {
+  background-color: var(--cm-shell) !important;
+}
+html[data-theme="light"] .bg-canvas\/80,
+html[data-theme="light"] .bg-canvas\/70,
+html[data-theme="light"] .bg-canvas\/60 {
+  background-color: rgba(237, 232, 223, 0.86) !important;
+}
+html[data-theme="light"] .bg-surface {
+  background-color: var(--cm-paper) !important;
+  box-shadow: 0 1px 2px rgba(42, 73, 88, 0.06);
+}
+html[data-theme="light"] .bg-surface\/95,
+html[data-theme="light"] .bg-surface\/90 {
+  background-color: rgba(250, 248, 244, 0.94) !important;
+}
+html[data-theme="light"] .bg-surface\/80,
+html[data-theme="light"] .bg-surface\/70,
+html[data-theme="light"] .bg-surface\/60 {
+  background-color: rgba(247, 244, 238, 0.85) !important;
+}
+html[data-theme="light"] .bg-elevated {
+  background-color: var(--cm-oyster-soft) !important;
+}
+html[data-theme="light"] .bg-elevated\/60,
+html[data-theme="light"] .bg-elevated\/70,
+html[data-theme="light"] .bg-elevated\/80 {
+  background-color: rgba(227, 223, 214, 0.72) !important;
+}
+html[data-theme="light"] .bg-\[\#0B0F15\]\/95,
+html[data-theme="light"] .bg-\[\#0B0F15\],
+html[data-theme="light"] .bg-\[\#0F141D\],
+html[data-theme="light"] .bg-\[\#05070A\] {
+  background-color: rgba(250, 248, 244, 0.96) !important;
+}
+html[data-theme="light"] .bg-slate-700,
+html[data-theme="light"] .bg-slate-700\/60 {
+  background-color: rgba(174, 180, 171, 0.35) !important;
+}
+
+/* Hover Surfaces -> Watery */
+html[data-theme="light"] .hover\:bg-slate-700:hover,
+html[data-theme="light"] .hover\:bg-elevated:hover,
+html[data-theme="light"] .hover\:bg-elevated\/60:hover {
+  background-color: var(--cm-watery-soft) !important;
+}
+
+/* Borders & Dividers */
+html[data-theme="light"] .border-line,
+html[data-theme="light"] .border-line\/70,
+html[data-theme="light"] .border-line\/60 {
+  border-color: var(--cm-line) !important;
+}
+html[data-theme="light"] .border-line-strong,
+html[data-theme="light"] .border-slate-600 {
+  border-color: var(--cm-line-strong) !important;
+}
+html[data-theme="light"] .divide-line > :not([hidden]) ~ :not([hidden]),
+html[data-theme="light"] .divide-line\/70 > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--cm-line) !important;
+}
+
+/* Typography (Marea Baja ink hierarchy) */
+html[data-theme="light"] .text-white,
+html[data-theme="light"] .text-slate-100 {
+  color: var(--cm-marea-deep) !important;
+}
+html[data-theme="light"] .text-slate-200 {
+  color: var(--cm-marea) !important;
+}
+html[data-theme="light"] .text-slate-300 {
+  color: #395562 !important;
+}
+html[data-theme="light"] .text-slate-400 {
+  color: var(--cm-ink-muted) !important;
+}
+html[data-theme="light"] .text-slate-500,
+html[data-theme="light"] .text-slate-600 {
+  color: var(--cm-ink-subtle) !important;
+}
+html[data-theme="light"] .hover\:text-white:hover,
+html[data-theme="light"] .hover\:text-slate-200:hover {
+  color: var(--cm-marea-deep) !important;
+}
+
+/* Primary Brand Actions -> Marea Baja + Watery Highlights */
+html[data-theme="light"] .bg-brand {
+  background-color: var(--cm-marea) !important;
+  color: var(--cm-paper-hi) !important;
+}
+html[data-theme="light"] .bg-brand.text-slate-950,
+html[data-theme="light"] .bg-brand .text-slate-950 {
+  color: var(--cm-paper-hi) !important;
+}
+html[data-theme="light"] .hover\:bg-brand-hover:hover {
+  background-color: var(--cm-marea-deep) !important;
+}
+html[data-theme="light"] .bg-brand\/15,
+html[data-theme="light"] .bg-brand\/20 {
+  background-color: rgba(184, 206, 200, 0.52) !important;
+}
+html[data-theme="light"] .hover\:bg-brand\/20:hover,
+html[data-theme="light"] .hover\:bg-brand\/25:hover {
+  background-color: rgba(184, 206, 200, 0.75) !important;
+}
+html[data-theme="light"] .text-brand,
+html[data-theme="light"] .text-brand-soft,
+html[data-theme="light"] .hover\:text-brand-soft:hover,
+html[data-theme="light"] .group:hover .group-hover\:text-brand-soft {
+  color: var(--cm-marea) !important;
+}
+html[data-theme="light"] .border-brand,
+html[data-theme="light"] .border-brand\/40,
+html[data-theme="light"] .border-brand\/45,
+html[data-theme="light"] .border-brand\/50,
+html[data-theme="light"] .focus\:border-brand:focus {
+  border-color: rgba(42, 73, 88, 0.45) !important;
+}
+
+/* Solid Destructive / Positive Buttons Keep Crisp White Text */
+html[data-theme="light"] .bg-red-600,
+html[data-theme="light"] .bg-red-600.text-white,
+html[data-theme="light"] .bg-red-500.text-white,
+html[data-theme="light"] .bg-emerald-600,
+html[data-theme="light"] .bg-emerald-600.text-white,
+html[data-theme="light"] .bg-emerald-500.text-white {
+  color: #FFFFFF !important;
+}
+
+/* Semantic Status Colors (High-Contrast on Shell White & Warm Paper) */
+html[data-theme="light"] .text-emerald-100,
+html[data-theme="light"] .text-emerald-200,
+html[data-theme="light"] .text-emerald-300,
+html[data-theme="light"] .text-emerald-400 {
+  color: #0D6E4F !important;
+}
+html[data-theme="light"] .bg-emerald-950,
+html[data-theme="light"] .bg-emerald-500\/15,
+html[data-theme="light"] .bg-emerald-500\/20 {
+  background-color: rgba(16, 185, 129, 0.15) !important;
+}
+html[data-theme="light"] .border-emerald-400,
+html[data-theme="light"] .border-emerald-500,
+html[data-theme="light"] .border-emerald-500\/40,
+html[data-theme="light"] .border-emerald-500\/45,
+html[data-theme="light"] .border-emerald-500\/50 {
+  border-color: rgba(13, 110, 79, 0.38) !important;
+}
+
+html[data-theme="light"] .text-amber-200,
+html[data-theme="light"] .text-amber-300 {
+  color: #924F08 !important;
+}
+html[data-theme="light"] .bg-amber-500\/10,
+html[data-theme="light"] .bg-amber-500\/15 {
+  background-color: rgba(217, 119, 6, 0.13) !important;
+}
+html[data-theme="light"] .border-amber-400\/40,
+html[data-theme="light"] .border-amber-400\/50 {
+  border-color: rgba(146, 79, 8, 0.36) !important;
+}
+
+html[data-theme="light"] .text-orange-100,
+html[data-theme="light"] .text-orange-200,
+html[data-theme="light"] .text-orange-300,
+html[data-theme="light"] .text-orange-400 {
+  color: #B44312 !important;
+}
+html[data-theme="light"] .bg-orange-950 {
+  background-color: rgba(234, 88, 12, 0.13) !important;
+}
+
+html[data-theme="light"] .text-red-100,
+html[data-theme="light"] .text-red-200,
+html[data-theme="light"] .text-red-300,
+html[data-theme="light"] .text-red-400 {
+  color: #B4232C !important;
+}
+html[data-theme="light"] .bg-red-950,
+html[data-theme="light"] .bg-red-950\/60,
+html[data-theme="light"] .bg-red-950\/80,
+html[data-theme="light"] .bg-red-950\/90,
+html[data-theme="light"] .bg-red-900,
+html[data-theme="light"] .bg-red-500\/15,
+html[data-theme="light"] .bg-red-500\/20 {
+  background-color: rgba(220, 38, 38, 0.12) !important;
+}
+html[data-theme="light"] .hover\:bg-red-950\/80:hover,
+html[data-theme="light"] .hover\:bg-red-950\/70:hover,
+html[data-theme="light"] .hover\:bg-red-500\/25:hover {
+  background-color: rgba(220, 38, 38, 0.2) !important;
+}
+html[data-theme="light"] .hover\:text-red-200:hover {
+  color: #991B1B !important;
+}
+
+html[data-theme="light"] .text-sky-100,
+html[data-theme="light"] .text-sky-300 {
+  color: #1B5E82 !important;
+}
+html[data-theme="light"] .bg-sky-500\/15 {
+  background-color: rgba(27, 94, 130, 0.12) !important;
+}
+html[data-theme="light"] .border-sky-500\/40 {
+  border-color: rgba(27, 94, 130, 0.34) !important;
+}
+
+html[data-theme="light"] .text-purple-100,
+html[data-theme="light"] .text-purple-300 {
+  color: #6B21A8 !important;
+}
+html[data-theme="light"] .bg-purple-500\/15 {
+  background-color: rgba(107, 33, 168, 0.11) !important;
+}
+html[data-theme="light"] .border-purple-500\/40 {
+  border-color: rgba(107, 33, 168, 0.32) !important;
+}
+
+/* Inputs, Selects & Textareas */
+html[data-theme="light"] input:not([type="checkbox"]):not([type="radio"]),
+html[data-theme="light"] select,
+html[data-theme="light"] textarea {
+  background-color: var(--cm-paper-hi) !important;
+  color: var(--cm-marea-deep) !important;
+  border-color: var(--cm-line-strong) !important;
+}
+html[data-theme="light"] input::placeholder,
+html[data-theme="light"] textarea::placeholder {
+  color: var(--cm-ink-subtle) !important;
+}
+
+/* Modals & Backdrops */
+html[data-theme="light"] .modal-backdrop {
+  background-color: rgba(29, 53, 64, 0.45);
+}
+
+/* Desktop Side Rail */
+html[data-theme="light"] .camvis-side-rail {
+  background: var(--cm-paper-hi);
+  border-right-color: var(--cm-line);
+}
+html[data-theme="light"] .camvis-rail-item {
+  color: var(--cm-ink-muted);
+}
+html[data-theme="light"] .camvis-rail-item:hover {
+  background: var(--cm-watery-soft);
+  color: var(--cm-marea-deep);
+}
+html[data-theme="light"] .camvis-rail-item.is-active {
+  background: rgba(184, 206, 200, 0.58);
+  color: var(--cm-marea-deep);
+}
+html[data-theme="light"] .camvis-rail-item.is-active::before {
+  background: var(--cm-marea);
+}
+html[data-theme="light"] .camvis-rail-badge {
+  background: var(--cm-marea);
+  color: var(--cm-paper-hi);
+  border-color: var(--cm-paper-hi);
+}
+html[data-theme="light"] .camvis-side-rail.is-grouped-rail .camvis-rail-divider {
+  background: var(--cm-line);
+}
+
+/* Mobile Compact Bottom Nav & Menu Sheet */
+html[data-theme="light"] .camvis-compact-bnav {
+  background: rgba(250, 248, 244, 0.96);
+  border-top-color: var(--cm-line);
+  box-shadow: 0 -6px 20px rgba(42, 73, 88, 0.08);
+}
+html[data-theme="light"] .camvis-compact-bnav-btn {
+  color: var(--cm-ink-muted);
+}
+html[data-theme="light"] .camvis-compact-bnav-btn:hover,
+html[data-theme="light"] .camvis-compact-bnav-btn.is-active {
+  color: var(--cm-marea-deep);
+}
+html[data-theme="light"] .camvis-compact-bnav-bar {
+  background: var(--cm-marea);
+}
+html[data-theme="light"] .camvis-sheet-backdrop {
+  background: rgba(29, 53, 64, 0.42);
+}
+html[data-theme="light"] .camvis-sheet-panel {
+  background: var(--cm-paper-hi);
+  border-color: var(--cm-line-strong);
+  box-shadow: 0 -16px 40px rgba(42, 73, 88, 0.22);
+}
+html[data-theme="light"] .camvis-sheet-header {
+  border-bottom-color: var(--cm-line);
+}
+html[data-theme="light"] .camvis-sheet-handle {
+  background: var(--cm-oyster);
+}
+html[data-theme="light"] .camvis-sheet-title {
+  color: var(--cm-marea-deep);
+}
+html[data-theme="light"] .camvis-sheet-close {
+  color: var(--cm-ink-muted);
+}
+html[data-theme="light"] .camvis-sheet-close:hover {
+  background: var(--cm-watery-soft);
+  color: var(--cm-marea-deep);
+}
+html[data-theme="light"] .camvis-sheet-row {
+  border-top-color: var(--cm-line);
+}
+html[data-theme="light"] .camvis-sheet-row:hover,
+html[data-theme="light"] .camvis-sheet-row:active {
+  background: var(--cm-watery-soft);
+}
+html[data-theme="light"] .camvis-sheet-row.is-active {
+  background: rgba(184, 206, 200, 0.55);
+}
+html[data-theme="light"] .camvis-sheet-icon-box {
+  background: var(--cm-oyster-soft);
+  color: var(--cm-marea);
+}
+html[data-theme="light"] .camvis-sheet-row.is-active .camvis-sheet-icon-box {
+  background: var(--cm-marea);
+  color: var(--cm-paper-hi);
+}
+html[data-theme="light"] .camvis-sheet-row-label {
+  color: var(--cm-marea-deep);
+}
+html[data-theme="light"] .camvis-sheet-chevron {
+  color: var(--cm-ink-subtle);
+}
+
+/* Role Badges in Light Mode */
+html[data-theme="light"] .camvis-role-member { background: rgba(42, 73, 88, 0.10); border-color: rgba(42, 73, 88, 0.28); color: #2A4958; }
+html[data-theme="light"] .camvis-role-exbph { background: rgba(107, 33, 168, 0.11); border-color: rgba(107, 33, 168, 0.34); color: #6B21A8; }
+html[data-theme="light"] .camvis-role-cabph { background: rgba(13, 110, 79, 0.12); border-color: rgba(13, 110, 79, 0.36); color: #0D6E4F; }
+html[data-theme="light"] .camvis-role-bph { background: rgba(27, 94, 130, 0.12); border-color: rgba(27, 94, 130, 0.36); color: #1B5E82; }
+html[data-theme="light"] .camvis-role-admin { background: rgba(146, 79, 8, 0.13); border-color: rgba(146, 79, 8, 0.38); color: #924F08; }
+
+/* Cue Row Highlights in Light Mode */
+html[data-theme="light"] .cue-row-eval-green {
+  background: linear-gradient(90deg, rgba(16, 185, 129, 0.18) 0%, rgba(16, 185, 129, 0.06) 75%, rgba(247, 244, 238, 0) 100%);
+}
+html[data-theme="light"] .cue-row-eval-red {
+  background: linear-gradient(90deg, rgba(220, 38, 38, 0.16) 0%, rgba(220, 38, 38, 0.05) 75%, rgba(247, 244, 238, 0) 100%);
+}
+html[data-theme="light"] .cue-row-active-ok {
+  background: linear-gradient(90deg, rgba(16, 185, 129, 0.20) 0%, rgba(16, 185, 129, 0.06) 70%, rgba(247, 244, 238, 0) 100%);
+  box-shadow: inset 4px 0 0 #0D6E4F;
+}
+html[data-theme="light"] .cue-row-active-mixed {
+  box-shadow: inset 4px 0 0 var(--cm-marea);
+}
+html[data-theme="light"] .cue-row-active-delay {
+  background: linear-gradient(90deg, rgba(220, 38, 38, 0.19) 0%, rgba(220, 38, 38, 0.06) 70%, rgba(247, 244, 238, 0) 100%);
+  box-shadow: inset 4px 0 0 #B4232C;
+}
+
+/* Jadwal PIC Time-Block UI in Light Mode */
+html[data-theme="light"] .jtb-title,
+html[data-theme="light"] .jtb-pic-name {
+  color: var(--cm-marea-deep);
+}
+html[data-theme="light"] .jtb-subtitle,
+html[data-theme="light"] .jtb-time-prefix,
+html[data-theme="light"] .jtb-time-sep,
+html[data-theme="light"] .jtb-axis-tick {
+  color: var(--cm-ink-muted);
+}
+html[data-theme="light"] .jtb-toolbar-card,
+html[data-theme="light"] .jtb-filter-bar,
+html[data-theme="light"] .jtb-table-card {
+  background: var(--cm-paper);
+  border-color: var(--cm-line);
+  box-shadow: 0 1px 2px rgba(42, 73, 88, 0.06);
+}
+html[data-theme="light"] .jtb-table-head {
+  background: rgba(184, 206, 200, 0.28);
+  border-bottom-color: var(--cm-line);
+}
+html[data-theme="light"] .jtb-date-btn,
+html[data-theme="light"] .jtb-time-group {
+  background: var(--cm-paper-hi);
+  border-color: var(--cm-line-strong);
+  color: var(--cm-marea-deep);
+}
+html[data-theme="light"] .jtb-time-input {
+  color: var(--cm-marea-deep);
+  color-scheme: light;
+}
+html[data-theme="light"] .jtb-search-btn {
+  background: var(--cm-marea);
+  color: var(--cm-paper-hi);
+}
+html[data-theme="light"] .jtb-search-btn:hover {
+  background: var(--cm-marea-deep);
+}
+html[data-theme="light"] .jtb-row {
+  border-top-color: var(--cm-line);
+}
+html[data-theme="light"] .jtb-row:hover {
+  background: var(--cm-watery-soft);
+}
+html[data-theme="light"] .jtb-detail-btn {
+  background: var(--cm-oyster-soft);
+  border-color: var(--cm-line-strong);
+  color: var(--cm-marea-deep);
+}
+html[data-theme="light"] .jtb-detail-btn:hover {
+  background: var(--cm-watery);
+}
+html[data-theme="light"] .jtb-status-pill.is-green,
+html[data-theme="light"] .jtb-seg.is-free {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(13, 110, 79, 0.34);
+  color: #0D6E4F;
+}
+html[data-theme="light"] .jtb-status-pill.is-yellow,
+html[data-theme="light"] .jtb-seg.is-busy-yellow {
+  --jtb-bg: rgba(217, 119, 6, 0.15);
+  --jtb-fg: #924F08;
+  --busy-bg: rgba(217, 119, 6, 0.15);
+  --busy-bd: rgba(146, 79, 8, 0.36);
+  --busy-fg: #924F08;
+}
+html[data-theme="light"] .jtb-status-pill.is-orange,
+html[data-theme="light"] .jtb-seg.is-busy-orange {
+  --jtb-bg: rgba(234, 88, 12, 0.15);
+  --jtb-fg: #B44312;
+  --busy-bg: rgba(234, 88, 12, 0.15);
+  --busy-bd: rgba(180, 67, 18, 0.36);
+  --busy-fg: #B44312;
+}
+html[data-theme="light"] .jtb-status-pill.is-red,
+html[data-theme="light"] .jtb-seg.is-busy-red {
+  --jtb-bg: rgba(220, 38, 38, 0.14);
+  --jtb-fg: #B4232C;
+  --busy-bg: rgba(220, 38, 38, 0.14);
+  --busy-bd: rgba(180, 35, 44, 0.36);
+  --busy-fg: #B4232C;
+}
+
+/* Login Overlay in Light Mode */
+html[data-theme="light"] .camvis-login-overlay {
+  background:
+    radial-gradient(ellipse 68% 58% at 28% 54%, rgba(184, 206, 200, 0.55) 0%, rgba(184, 206, 200, 0.15) 45%, rgba(237, 232, 223, 0) 74%),
+    linear-gradient(165deg, #EDE8DF 0%, #E5DFD3 56%, #EDE8DF 100%);
+}
+html[data-theme="light"] .camvis-login-back {
+  background: rgba(250, 248, 244, 0.85);
+  color: var(--cm-marea-deep);
+  border-color: var(--cm-line-strong);
+}
+html[data-theme="light"] .camvis-login-card {
+  background: rgba(250, 248, 244, 0.94);
+  border-color: var(--cm-line-strong);
+  box-shadow: 0 20px 50px rgba(42, 73, 88, 0.14);
+}
+html[data-theme="light"] .camvis-login-btn {
+  background: var(--cm-marea);
+  color: var(--cm-paper-hi);
+}
+html[data-theme="light"] .camvis-login-btn:hover:not(:disabled) {
+  background: var(--cm-marea-deep);
+}
+

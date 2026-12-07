@@ -2058,6 +2058,51 @@ function setNavBtnStyle(id, active) {
 
 // ==================== 11. EVENT LISTENERS ====================
 
+// Theme manager (Dark Mode / White Mode, persisted in localStorage)
+const THEME_STORAGE_KEY = 'camvis_theme';
+
+function applyTheme(mode, { persist = true } = {}) {
+  const isLight = mode === 'light';
+  const root = document.documentElement;
+  root.dataset.theme = isLight ? 'light' : 'dark';
+  root.classList.toggle('dark', !isLight);
+
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) metaTheme.setAttribute('content', isLight ? '#EDE8DF' : '#11151C');
+
+  const btn = document.getElementById('btn-theme-toggle');
+  const sunIcon = document.getElementById('theme-icon-sun');
+  const moonIcon = document.getElementById('theme-icon-moon');
+  const label = document.getElementById('theme-toggle-label');
+  if (sunIcon) sunIcon.classList.toggle('d-none', isLight);
+  if (moonIcon) moonIcon.classList.toggle('d-none', !isLight);
+  if (label) label.textContent = isLight ? 'Dark' : 'White';
+  if (btn) {
+    btn.setAttribute('aria-pressed', isLight ? 'true' : 'false');
+    btn.setAttribute('title', isLight ? 'Beralih ke Dark Mode' : 'Beralih ke White Mode');
+  }
+
+  if (persist) {
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, isLight ? 'light' : 'dark');
+    } catch (_) {}
+  }
+}
+
+(function initTheme() {
+  let saved = 'dark';
+  try {
+    const raw = localStorage.getItem(THEME_STORAGE_KEY);
+    if (raw === 'light' || raw === 'dark') saved = raw;
+  } catch (_) {}
+  applyTheme(saved, { persist: false });
+})();
+
+document.getElementById('btn-theme-toggle')?.addEventListener('click', () => {
+  const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+  applyTheme(next, { persist: true });
+});
+
 // Navigation buttons
 document.getElementById('btn-brand-home').addEventListener('click', () => {
   if (state.isAdmin && !isCaBphUser() && !isMobileOrStandalone()) {
