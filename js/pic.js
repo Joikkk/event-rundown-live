@@ -16,9 +16,11 @@ import {
 } from './main.js';
 import {
   GEN_PRESET_OPTIONS,
+  canAccessMemberReguler,
   canAccessSelfPortal,
   canManageReguler,
   canViewRegulerRecap,
+  detectLatestGenTag,
   encodeEmailIndexKey,
   getActorLabel,
   getAvailableGenOptions,
@@ -30,9 +32,11 @@ import {
   isMemberUser,
   logAccountActivity,
   normalizeEmail,
+  normalizeGenTag,
   normalizeGensList,
   renderGenBadgesHtml,
-  renderRoleBadgeHtml
+  renderRoleBadgeHtml,
+  resolveRegulerActiveGen
 } from './permissions.js';
 import {
   state
@@ -2365,7 +2369,7 @@ function renderPicScheduleOverridesSection(picId, scheduleObj, canEdit = false, 
 // ==================== 7E. JADWAL REGULER (RANGE CONFIG, EDIT SWITCH, YES/NO MAX 5, BPH RECAP) ====================
 const REGULER_MAX_NO_DAYS = 5;
 const regulerState = {
-  config: { startDate: '', endDate: '', editOpen: false, updatedAt: 0, updatedBy: '' },
+  config: { startDate: '', endDate: '', editOpen: false, targetGen: '', effectiveGen: '', updatedAt: 0, updatedBy: '' },
   responses: {},
   selfResponse: null,
   unsubs: [],
@@ -2380,7 +2384,7 @@ function unsubscribeRegulerData() {
   });
   regulerState.unsubs = [];
   regulerState.subscribedKey = '';
-  regulerState.config = { startDate: '', endDate: '', editOpen: false, updatedAt: 0, updatedBy: '' };
+  regulerState.config = { startDate: '', endDate: '', editOpen: false, targetGen: '', effectiveGen: '', updatedAt: 0, updatedBy: '' };
   regulerState.responses = {};
   regulerState.selfResponse = null;
 }
@@ -2405,6 +2409,8 @@ function ensureRegulerSubscribed() {
       startDate: /^\d{4}-\d{2}-\d{2}$/.test(String(val.startDate || '')) ? String(val.startDate) : '',
       endDate: /^\d{4}-\d{2}-\d{2}$/.test(String(val.endDate || '')) ? String(val.endDate) : '',
       editOpen: val.editOpen === true,
+      targetGen: normalizeGenTag(val.targetGen),
+      effectiveGen: normalizeGenTag(val.effectiveGen),
       updatedAt: Number(val.updatedAt || 0),
       updatedBy: String(val.updatedBy || '')
     };
@@ -2504,6 +2510,9 @@ function renderMemberRegulerSectionHtml(pic) {
   const cfg = regulerState.config || {};
   if (!cfg.startDate || !cfg.endDate || cfg.endDate < cfg.startDate) return '';
 
+  const effectiveGen = resolveRegulerActiveGen(cfg, { pics: state.pics, accounts: state.managedAccounts });
+  if (!effectiveGen || !canAccessMemberReguler(effectiveGen)) return '';
+
   const picId = state.linkedPicId || '';
   const resp = regulerState.responses?.[picId] || regulerState.selfResponse || {};
   const summary = getPicRegulerSummary(resp.noDates, cfg.startDate, cfg.endDate);
@@ -2518,6 +2527,7 @@ function renderMemberRegulerSectionHtml(pic) {
         <div>
           <div class="flex items-center gap-2 flex-wrap">
             <h2 class="text-lg font-extrabold text-white">Jadwal Reguler Saya</h2>
+            <span class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-500/40 text-sky-300 text-[10px] font-bold">${escapeHtml(effectiveGen)}</span>
             <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${canEdit ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300' : 'bg-slate-700/60 border border-slate-600 text-slate-300'}">
               ${canEdit ? 'Akses Edit Dibuka' : 'Read-Only (Edit Ditutup BPH)'}
             </span>
@@ -2566,7 +2576,10 @@ function renderRegulerAdminView() {
   const canManage = canManageReguler();
   const cfg = regulerState.config || {};
   const hasRange = Boolean(cfg.startDate && cfg.endDate && cfg.endDate >= cfg.startDate);
-  const allPics = getPicListSorted('', 'gen-desc');
+  const autoLatestGen = detectLatestGenTag({ pics: state.pics, accounts: state.managedAccounts });
+  const effectiveGen = resolveRegulerActiveGen(cfg, { pics: state.pics, accounts: state.managedAccounts });
+  const genOptions = getAvailableGenOptions({ pics: state.pics, accounts: state.managedAccounts });
+  const allPics = getPicListSorted('', 'gen-desc').filter((p) => !effectiveGen || (Array.isArray(p.gens) && p.gens.includes(effectiveGen)));
   const rangeDates = hasRange ? enumerateIsoDatesInRange(cfg.startDate, cfg.endDate, 90) : [];
   const rangeLabel = hasRange ? formatOverrideRangeLabel(cfg.startDate, cfg.endDate) : 'Belum diatur';
 
@@ -2585,11 +2598,11 @@ function renderRegulerAdminView() {
             Jadwal Reguler PIC
           </div>
           <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">Reguler</h1>
-          <p class="text-sm text-slate-400 mt-1">Atur rentang tanggal pengisian jadwal reguler, kontrol akses edit PIC, dan pantau rekap Yes/No tiap PIC.</p>
+          <p class="text-sm text-slate-400 mt-1">Atur rentang tanggal, Gen target Reguler (otomatis Gen terbaru atau manual), akses edit PIC, dan rekap Yes/No.</p>
         </div>
       </div>
 
-      <!-- Range Config & Access Switch Card -->
+      <!-- Range Config, Target Gen & Access Switch Card -->
       <div class="bg-surface border border-line rounded-2xl p-5 space-y-4">
         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div class="flex flex-wrap items-end gap-3">
@@ -2637,9 +2650,26 @@ function renderRegulerAdminView() {
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2 text-xs text-slate-400 pt-1 border-t border-line/70">
-          <span>Range Aktif: <strong class="text-slate-200">${escapeHtml(rangeLabel)}</strong></span>
-          ${hasRange ? `<span>• <strong class="text-slate-200">${rangeDates.length} hari</strong></span>` : '<span>• Tampilan Reguler belum muncul di POV PIC sampai range disimpan.</span>'}
+        <!-- Target Gen (Auto Latest vs Manual Override) -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-line/70">
+          <div class="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+            <span>Range Aktif: <strong class="text-slate-200">${escapeHtml(rangeLabel)}</strong></span>
+            ${hasRange ? `<span>• <strong class="text-slate-200">${rangeDates.length} hari</strong></span>` : '<span>• Belum muncul di POV PIC sampai range disimpan.</span>'}
+            <span>• Target Gen: <strong class="text-sky-300">${escapeHtml(effectiveGen || 'Belum ada data Gen')}</strong> ${cfg.targetGen ? '(Manual)' : '(Otomatis Terbaru)'}</span>
+          </div>
+          ${canManage ? `
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <label for="reguler-target-gen" class="text-slate-400 font-semibold">Gen Reguler:</label>
+              <select id="reguler-target-gen" class="px-2.5 py-1.5 rounded-lg bg-canvas border border-line-strong text-xs font-bold text-white focus:border-brand focus:outline-none">
+                <option value=""${!cfg.targetGen ? ' selected' : ''}>Otomatis Terbaru (${escapeHtml(autoLatestGen || '-')})</option>
+                ${genOptions.map((g) => `<option value="${escapeHtml(g)}"${cfg.targetGen === g ? ' selected' : ''}>Manual: ${escapeHtml(g)}</option>`).join('')}
+              </select>
+              <button type="button" data-action="reguler-save-gen"
+                class="px-3 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-xs font-bold text-brand-soft transition-colors">
+                Simpan Gen
+              </button>
+            </div>
+          ` : ''}
         </div>
       </div>
 
@@ -2647,8 +2677,8 @@ function renderRegulerAdminView() {
       <div class="bg-surface border border-line rounded-2xl overflow-hidden">
         <div class="px-5 py-4 border-b border-line flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 class="text-base font-extrabold text-white">Rekap Pengisian Jadwal Reguler PIC</h2>
-            <p class="text-xs text-slate-400 mt-0.5">Default hijau (Yes / Bisa). Tanggal merah menandakan PIC berhalangan (No, maks. 5 hari).</p>
+            <h2 class="text-base font-extrabold text-white">Rekap Pengisian Jadwal Reguler PIC${effectiveGen ? ` (${escapeHtml(effectiveGen)})` : ''}</h2>
+            <p class="text-xs text-slate-400 mt-0.5">Hanya PIC dengan tag ${escapeHtml(effectiveGen || 'Gen terbaru')} yang dapat mengakses &amp; tampil di rekap ini. Default hijau (Yes), merah (No, maks. 5 hari).</p>
           </div>
           <span class="font-mono text-xs px-2.5 py-1 rounded-lg bg-elevated border border-line text-slate-300">${recapRows.length} PIC</span>
         </div>
@@ -2656,7 +2686,7 @@ function renderRegulerAdminView() {
         ${!hasRange ? `
           <div class="p-8 text-center text-sm text-slate-400">Tetapkan Tanggal Mulai &amp; Tanggal Selesai terlebih dahulu untuk membuka pengisian dan melihat rekap PIC.</div>
         ` : (recapRows.length === 0 ? `
-          <div class="p-8 text-center text-sm text-slate-400">Belum ada data PIC aktif.</div>
+          <div class="p-8 text-center text-sm text-slate-400">Belum ada data PIC aktif untuk ${escapeHtml(effectiveGen || 'generasi ini')}.</div>
         ` : `
           <div class="divide-y divide-line/70">
             ${recapRows.map((row) => `
@@ -2691,6 +2721,11 @@ function renderRegulerAdminView() {
 async function handleRegulerAction(action, actionEl) {
   const nowTs = Date.now();
   const actor = getActorLabel();
+  const computeEffectiveGen = (manualTargetGen) =>
+    resolveRegulerActiveGen(
+      { targetGen: manualTargetGen, effectiveGen: regulerState.config.effectiveGen },
+      { pics: state.pics, accounts: state.managedAccounts }
+    );
 
   try {
     if (action === 'reguler-save-range') {
@@ -2708,14 +2743,39 @@ async function handleRegulerAction(action, actionEl) {
         showToast('Rentang tanggal maksimal 90 hari.', 'error');
         return;
       }
+      const targetGen = regulerState.config.targetGen || '';
+      const effectiveGen = computeEffectiveGen(targetGen);
       await update(ref(db, 'regulerSchedule/config'), {
         startDate,
         endDate,
         editOpen: regulerState.config.editOpen === true,
+        targetGen,
+        effectiveGen,
         updatedAt: nowTs,
         updatedBy: actor
       });
-      showToast(`Range Reguler disimpan: ${formatOverrideRangeLabel(startDate, endDate)}.`, 'success');
+      showToast(`Range Reguler disimpan (${effectiveGen || 'Auto'}): ${formatOverrideRangeLabel(startDate, endDate)}.`, 'success');
+      return;
+    }
+
+    if (action === 'reguler-save-gen') {
+      if (!canManageReguler()) {
+        showToast('Hanya BPH, Admin, atau Master yang dapat mengatur Gen Reguler.', 'error');
+        return;
+      }
+      const rawSel = String(document.getElementById('reguler-target-gen')?.value || '').trim();
+      const targetGen = rawSel ? normalizeGenTag(rawSel) : '';
+      const effectiveGen = computeEffectiveGen(targetGen);
+      await update(ref(db, 'regulerSchedule/config'), {
+        startDate: regulerState.config.startDate || '',
+        endDate: regulerState.config.endDate || '',
+        editOpen: regulerState.config.editOpen === true,
+        targetGen,
+        effectiveGen,
+        updatedAt: nowTs,
+        updatedBy: actor
+      });
+      showToast(targetGen ? `Gen Reguler diatur manual ke ${targetGen}.` : `Gen Reguler diatur otomatis (${effectiveGen || '-'}).`, 'success');
       return;
     }
 
@@ -2725,6 +2785,8 @@ async function handleRegulerAction(action, actionEl) {
         startDate: '',
         endDate: '',
         editOpen: false,
+        targetGen: regulerState.config.targetGen || '',
+        effectiveGen: computeEffectiveGen(regulerState.config.targetGen || ''),
         updatedAt: nowTs,
         updatedBy: actor
       });
@@ -2738,10 +2800,13 @@ async function handleRegulerAction(action, actionEl) {
         return;
       }
       const nextOpen = !(regulerState.config.editOpen === true);
+      const targetGen = regulerState.config.targetGen || '';
       await update(ref(db, 'regulerSchedule/config'), {
         startDate: regulerState.config.startDate || '',
         endDate: regulerState.config.endDate || '',
         editOpen: nextOpen,
+        targetGen,
+        effectiveGen: computeEffectiveGen(targetGen),
         updatedAt: nowTs,
         updatedBy: actor
       });
@@ -2754,6 +2819,11 @@ async function handleRegulerAction(action, actionEl) {
       const cfg = regulerState.config || {};
       const picId = state.linkedPicId || '';
       if (!picId || !cfg.startDate || !cfg.endDate || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return;
+      const effectiveGen = resolveRegulerActiveGen(cfg, { pics: state.pics, accounts: state.managedAccounts });
+      if (!effectiveGen || !canAccessMemberReguler(effectiveGen)) {
+        showToast(`Fitur Reguler saat ini khusus untuk ${effectiveGen || 'Gen terbaru'}.`, 'warning');
+        return;
+      }
       if (cfg.editOpen !== true) {
         showToast('Akses edit Jadwal Reguler sedang ditutup oleh BPH.', 'warning');
         return;

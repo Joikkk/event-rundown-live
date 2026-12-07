@@ -571,6 +571,45 @@ function canViewRegulerRecap() {
   return hasPermission('picSchedulesRead');
 }
 
+function detectLatestGenTag(input = {}) {
+  const collected = [];
+  if (Array.isArray(input)) {
+    input.forEach((item) => normalizeGensList(item).forEach((tag) => collected.push(tag)));
+  } else if (input && typeof input === 'object') {
+    Object.values(input.pics || {}).forEach((p) => {
+      if (p && p.active !== false) normalizeGensList(p.gens).forEach((tag) => collected.push(tag));
+    });
+    Object.values(input.accounts || {}).forEach((a) => {
+      if (a && a.status !== 'deactive') normalizeGensList(a.gens).forEach((tag) => collected.push(tag));
+    });
+  }
+  const unique = normalizeGensList(collected);
+  let bestTag = '';
+  let bestNum = -1;
+  unique.forEach((tag) => {
+    const n = parseGenNumber(tag);
+    if (n !== null && n > bestNum) {
+      bestNum = n;
+      bestTag = tag;
+    }
+  });
+  return bestTag || unique[unique.length - 1] || '';
+}
+
+function resolveRegulerActiveGen(config = {}, dataSources = {}) {
+  const manual = normalizeGenTag(config?.targetGen);
+  if (manual) return manual;
+  const autoDetected = detectLatestGenTag(dataSources);
+  if (autoDetected) return autoDetected;
+  return normalizeGenTag(config?.effectiveGen) || '';
+}
+
+function canAccessMemberReguler(activeGen) {
+  const target = normalizeGenTag(activeGen);
+  if (!target || !state.user || state.accountStatus === 'deactive') return false;
+  return getSelfAccountGens().includes(target);
+}
+
 export {
   GEN_PRESET_OPTIONS,
   PERMISSION_GROUPS,
@@ -598,6 +637,9 @@ export {
   getAllowedUangKasGens,
   canManageReguler,
   canViewRegulerRecap,
+  detectLatestGenTag,
+  resolveRegulerActiveGen,
+  canAccessMemberReguler,
   getLegacyFallbackPermissions,
   normalizePermissions,
   isMasterUser,
