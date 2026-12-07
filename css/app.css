@@ -9,11 +9,18 @@ html, body {
 }
 
 body {
-  background-color: #090B0E;
-  color: #F8FAFC;
-  font-family: 'Inter', system-ui, sans-serif;
+  background-color: #07111A;
+  color: #F1F5F9;
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+.font-mono,
+.jtb-time-input,
+.jtb-axis-tick,
+.jtb-seg {
+  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace !important;
 }
 
 @media (max-width: 767px) {
@@ -2273,6 +2280,262 @@ textarea,
 
 button:not(:disabled):active {
   transform: scale(0.985);
+}
+
+/* ==================== OPSI A: FROSTED BROADCAST DECK (SELECTIVE GLASS <= 12PX) ==================== */
+/* 1. Oceanic Navy + Electric Cyan Dark Mode */
+html:not([data-theme="light"]) {
+  --deck-canvas: #07111A;
+  --deck-surface: rgba(14, 27, 40, 0.94);
+  --deck-glass: rgba(12, 24, 38, 0.80);
+  --deck-capsule: rgba(17, 34, 52, 0.78);
+  --deck-elevated: rgba(21, 39, 58, 0.90);
+  --deck-line: rgba(56, 189, 248, 0.14);
+  --deck-line-strong: rgba(56, 189, 248, 0.28);
+  --deck-accent: #38BDF8;
+  --deck-accent-soft: #7DD3FC;
+}
+
+html:not([data-theme="light"]) body {
+  background-color: var(--deck-canvas);
+  background-image:
+    radial-gradient(ellipse 60% 42% at 14% 0%, rgba(56, 189, 248, 0.10) 0%, rgba(7, 17, 26, 0) 70%),
+    radial-gradient(ellipse 52% 38% at 92% 6%, rgba(14, 165, 233, 0.08) 0%, rgba(7, 17, 26, 0) 68%);
+  background-attachment: fixed;
+}
+
+html:not([data-theme="light"]) .bg-canvas {
+  background-color: var(--deck-canvas) !important;
+}
+html:not([data-theme="light"]) .bg-surface {
+  background-color: var(--deck-surface) !important;
+  box-shadow: inset 0 1px 0 rgba(125, 211, 252, 0.06), 0 8px 24px rgba(2, 8, 16, 0.28);
+}
+html:not([data-theme="light"]) .bg-elevated {
+  background-color: var(--deck-elevated) !important;
+}
+html:not([data-theme="light"]) .border-line {
+  border-color: var(--deck-line) !important;
+}
+html:not([data-theme="light"]) .border-line-strong {
+  border-color: var(--deck-line-strong) !important;
+}
+html:not([data-theme="light"]) .divide-line > :not([hidden]) ~ :not([hidden]),
+html:not([data-theme="light"]) .divide-line\/70 > :not([hidden]) ~ :not([hidden]) {
+  border-color: rgba(56, 189, 248, 0.11) !important;
+}
+html:not([data-theme="light"]) .bg-brand {
+  background: linear-gradient(135deg, #38BDF8 0%, #0EA5E9 100%) !important;
+  color: #04131E !important;
+  box-shadow: 0 4px 14px rgba(56, 189, 248, 0.25);
+}
+html:not([data-theme="light"]) .hover\:bg-brand-hover:hover {
+  background: linear-gradient(135deg, #7DD3FC 0%, #38BDF8 100%) !important;
+}
+html:not([data-theme="light"]) .text-brand {
+  color: var(--deck-accent) !important;
+}
+html:not([data-theme="light"]) .text-brand-soft {
+  color: var(--deck-accent-soft) !important;
+}
+html:not([data-theme="light"]) .jtb-toolbar-card,
+html:not([data-theme="light"]) .jtb-filter-bar,
+html:not([data-theme="light"]) .jtb-table-card {
+  background: var(--deck-surface);
+  border-color: var(--deck-line);
+}
+html:not([data-theme="light"]) .jtb-search-btn {
+  background: linear-gradient(135deg, #38BDF8 0%, #0EA5E9 100%);
+  color: #04131E;
+}
+
+/* Harmonized Role Badges in Oceanic Navy Dark Mode */
+html:not([data-theme="light"]) .role-badge-member { --role-color: #7DD3FC; --role-rgb: 56, 189, 248; --role-bd-alpha: 0.36; }
+html:not([data-theme="light"]) .role-badge-bph { --role-color: #34D399; --role-rgb: 16, 185, 129; --role-bd-alpha: 0.38; }
+html:not([data-theme="light"]) .role-badge-exbph { --role-color: #C4B5FD; --role-rgb: 167, 139, 250; --role-bd-alpha: 0.38; }
+html:not([data-theme="light"]) .role-badge-cabph { --role-color: #60A5FA; --role-rgb: 96, 165, 250; --role-bd-alpha: 0.40; }
+html:not([data-theme="light"]) .role-badge-admin { --role-color: #FB7185; --role-rgb: 251, 113, 133; --role-bd-alpha: 0.38; }
+
+/* Subtle Ambient Watery Sheen in Light Mode */
+html[data-theme="light"] body {
+  background-color: var(--cm-shell);
+  background-image:
+    radial-gradient(ellipse 58% 42% at 88% 0%, rgba(184, 206, 200, 0.38) 0%, rgba(237, 232, 223, 0) 70%),
+    radial-gradient(ellipse 50% 35% at 8% 12%, rgba(174, 180, 171, 0.22) 0%, rgba(237, 232, 223, 0) 68%);
+  background-attachment: fixed;
+}
+
+/* 2. Floating Top Utility Bar + Frosted Utility Capsule */
+.camvis-top-bar {
+  margin: 8px 10px 0;
+  border-radius: 18px;
+  background: var(--deck-glass, rgba(12, 24, 38, 0.80));
+  border: 1px solid var(--deck-line, rgba(56, 189, 248, 0.16));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 10px 28px rgba(2, 8, 16, 0.34), inset 0 1px 0 rgba(125, 211, 252, 0.08);
+}
+
+@media (min-width: 768px) {
+  .camvis-top-bar {
+    margin: 10px 14px 0;
+    border-radius: 20px;
+  }
+  .camvis-utility-capsule {
+    padding: 4px 6px;
+    border-radius: 15px;
+    background: var(--deck-capsule, rgba(17, 34, 52, 0.72));
+    border: 1px solid rgba(56, 189, 248, 0.15);
+  }
+}
+
+html[data-theme="light"] .camvis-top-bar {
+  background: rgba(250, 248, 244, 0.84);
+  border-color: rgba(42, 73, 88, 0.16);
+  box-shadow: 0 8px 24px rgba(42, 73, 88, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+html[data-theme="light"] .camvis-utility-capsule {
+  background: rgba(237, 232, 223, 0.72);
+  border-color: rgba(42, 73, 88, 0.14);
+}
+
+/* 3. Floating Rounded Left Dock (Desktop >= 768px) */
+@media (min-width: 768px) {
+  .camvis-side-rail {
+    top: 5.5rem;
+    left: 14px;
+    bottom: 14px;
+    width: 82px;
+    border-radius: 22px;
+    background: var(--deck-glass, rgba(12, 24, 38, 0.80));
+    border: 1px solid var(--deck-line, rgba(56, 189, 248, 0.16));
+    box-shadow: 0 14px 34px rgba(2, 8, 16, 0.38), inset 0 1px 0 rgba(125, 211, 252, 0.08);
+    padding: 0.75rem 0.42rem;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+
+  .camvis-rail-item {
+    border-radius: 14px;
+  }
+
+  .camvis-rail-item.is-active {
+    color: #38BDF8;
+    background: rgba(56, 189, 248, 0.14);
+    border-color: rgba(56, 189, 248, 0.34);
+    box-shadow: 0 4px 12px rgba(56, 189, 248, 0.12);
+  }
+
+  .camvis-rail-item.is-active::before {
+    left: -2px;
+    width: 3px;
+    background: #38BDF8;
+  }
+
+  .camvis-side-rail.is-grouped-rail .camvis-rail-group {
+    border-radius: 16px;
+    border-color: rgba(56, 189, 248, 0.14);
+    background: rgba(15, 31, 48, 0.55);
+  }
+
+  html[data-theme="light"] .camvis-side-rail {
+    background: rgba(250, 248, 244, 0.86);
+    border: 1px solid rgba(42, 73, 88, 0.16);
+    box-shadow: 0 12px 28px rgba(42, 73, 88, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  }
+
+  html[data-theme="light"] .camvis-side-rail.is-grouped-rail .camvis-rail-group {
+    border-color: rgba(42, 73, 88, 0.12);
+    background: rgba(237, 232, 223, 0.65);
+  }
+
+  body.has-desktop-rail main,
+  body.has-desktop-rail #app-footer,
+  body.has-desktop-rail #global-alert {
+    padding-left: calc(82px + 2.25rem);
+  }
+}
+
+/* 4. Bento KPI Strip (Selective Frosted Glass on KPI Cards only; tables remain crisp) */
+main section[id^="view-"] .grid.md\:grid-cols-4 > .bg-surface,
+main section[id^="view-"] .grid.md\:grid-cols-3 > .bg-surface,
+main section[id^="view-"] .grid.sm\:grid-cols-3 > .rounded-xl {
+  border-radius: 18px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: border-color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
+}
+
+html:not([data-theme="light"]) main section[id^="view-"] .grid.md\:grid-cols-4 > .bg-surface,
+html:not([data-theme="light"]) main section[id^="view-"] .grid.md\:grid-cols-3 > .bg-surface {
+  background-color: rgba(14, 28, 44, 0.80) !important;
+}
+
+html[data-theme="light"] main section[id^="view-"] .grid.md\:grid-cols-4 > .bg-surface,
+html[data-theme="light"] main section[id^="view-"] .grid.md\:grid-cols-3 > .bg-surface {
+  background-color: rgba(250, 248, 244, 0.86) !important;
+}
+
+/* 5. Floating Capsule Mobile Bottom Nav & Frosted Glass Sheet */
+.camvis-compact-bnav,
+#mobile-bottom-nav-root > nav {
+  left: 12px !important;
+  right: 12px !important;
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+  padding-bottom: 0 !important;
+  border-radius: 22px;
+  border: 1px solid rgba(56, 189, 248, 0.18) !important;
+  background: rgba(11, 23, 37, 0.84) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 12px 32px rgba(2, 8, 16, 0.52), inset 0 1px 0 rgba(125, 211, 252, 0.09) !important;
+}
+
+.camvis-compact-bnav-inner {
+  height: 60px;
+  padding: 0 6px;
+}
+
+.camvis-compact-bnav-btn {
+  border-radius: 14px;
+  margin: 4px 2px;
+  padding: 4px 4px 7px;
+}
+
+.camvis-compact-bnav-btn.is-active {
+  color: #38BDF8;
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.camvis-compact-bnav-bar {
+  background: #38BDF8;
+  bottom: 2px;
+}
+
+html[data-theme="light"] .camvis-compact-bnav,
+html[data-theme="light"] #mobile-bottom-nav-root > nav {
+  background: rgba(250, 248, 244, 0.88) !important;
+  border-color: rgba(42, 73, 88, 0.18) !important;
+  box-shadow: 0 10px 28px rgba(42, 73, 88, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.78) !important;
+}
+
+html[data-theme="light"] .camvis-compact-bnav-btn.is-active {
+  color: var(--cm-marea-deep);
+  background: rgba(184, 206, 200, 0.55);
+}
+
+.camvis-sheet-panel {
+  border-top-left-radius: 24px;
+  border-top-right-radius: 24px;
+  background: rgba(12, 24, 38, 0.90);
+  border-color: rgba(56, 189, 248, 0.22);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+html[data-theme="light"] .camvis-sheet-panel {
+  background: rgba(250, 248, 244, 0.92);
+  border-color: rgba(42, 73, 88, 0.20);
 }
 
 /* Respect accessibility preference */

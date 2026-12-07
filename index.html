@@ -10,7 +10,7 @@
 
   <!-- PWA Manifest & Theme -->
   <link rel="manifest" href="./manifest.json" />
-  <meta name="theme-color" content="#11151C" />
+  <meta name="theme-color" content="#07111A" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
 
   <!-- iOS Safari & Mobile Web App Support -->
@@ -20,10 +20,10 @@
   <meta name="apple-mobile-web-app-title" content="Camvis" />
   <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png" />
 
-  <!-- Fonts: Inter + JetBrains Mono for high-contrast broadcast legibility -->
+  <!-- Fonts: Plus Jakarta Sans + IBM Plex Mono for modern broadcast legibility -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 
   <!-- Preload critical stylesheets (SheetJS is lazy-loaded only when Import Excel modal opens) -->
   <link rel="preload" href="./css/tailwind.css" as="style" />
@@ -35,16 +35,16 @@
 </head>
 <body class="min-h-screen bg-canvas text-slate-100 flex flex-col selection:bg-brand selection:text-slate-950">
 
-  <!-- ==================== STICKY HEADER / NAVBAR ==================== -->
-  <header class="sticky top-0 z-40 bg-surface/95 backdrop-blur-md border-b border-line">
-    <div class="max-w-[1440px] mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-3">
+  <!-- ==================== FLOATING TOP UTILITY BAR ==================== -->
+  <header class="camvis-top-bar sticky top-0 z-40">
+    <div class="camvis-top-bar-inner max-w-[1440px] mx-auto px-3 sm:px-5 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-3">
 
       <!-- Left: Brand -->
       <div class="flex items-center gap-2.5 sm:gap-4 min-w-0">
         <button id="btn-brand-home" type="button" class="flex items-center gap-2.5 sm:gap-3 text-left group focus:outline-none min-w-0" title="Beranda Camvis">
           <span class="relative inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 shrink-0">
-            <span aria-hidden="true" class="pointer-events-none absolute -inset-2 rounded-full blur-[5px] opacity-80 group-hover:opacity-100 transition-opacity" style="background: radial-gradient(circle, rgba(2,195,249,0.20) 0%, rgba(2,195,249,0.07) 48%, rgba(2,195,249,0) 74%);"></span>
-            <img src="./icon-dark.png" data-brand-logo alt="Logo Camvis" class="relative z-10 w-9 h-9 sm:w-10 sm:h-10 object-contain group-hover:scale-105 transition-transform" style="filter: drop-shadow(0 0 8px rgba(2,195,249,0.28));" />
+            <span aria-hidden="true" class="pointer-events-none absolute -inset-2 rounded-full blur-[5px] opacity-80 group-hover:opacity-100 transition-opacity" style="background: radial-gradient(circle, rgba(56,189,248,0.24) 0%, rgba(56,189,248,0.08) 48%, rgba(56,189,248,0) 74%);"></span>
+            <img src="./icon-dark.png" data-brand-logo alt="Logo Camvis" class="relative z-10 w-9 h-9 sm:w-10 sm:h-10 object-contain group-hover:scale-105 transition-transform" style="filter: drop-shadow(0 0 8px rgba(56,189,248,0.32));" />
           </span>
           <div class="leading-tight min-w-0 flex items-center gap-2">
             <span class="font-extrabold text-base sm:text-lg tracking-tight text-white whitespace-nowrap group-hover:text-brand-soft transition-colors">Camvis</span>
@@ -52,11 +52,11 @@
         </button>
       </div>
 
-      <!-- Right: Mode Status, Sync Status, Live Wall Clock, Auth -->
-      <div class="flex items-center gap-1.5 sm:gap-3 shrink-0">
+      <!-- Right: Floating Frosted Utility Capsule (Accounts, Theme, Mode, Sync, Live Clock, Auth) -->
+      <div class="camvis-utility-capsule flex items-center gap-1.5 sm:gap-2 shrink-0">
 
         <!-- Master-Only Account Management Button (directly left of Mode Master pill) -->
-        <button id="btn-master-accounts" type="button" class="master-only d-none flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-300 hover:text-white text-[11px] sm:text-xs font-bold transition-colors whitespace-nowrap" title="Account Management (Mode Master)">
+        <button id="btn-master-accounts" type="button" class="master-only d-none flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-300 hover:text-white text-[11px] sm:text-xs font-bold transition-colors whitespace-nowrap" title="Account Management (Mode Master)">
           <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
           </svg>
@@ -65,7 +65,7 @@
         </button>
 
         <!-- Theme Toggle Button (Dark / White Mode, directly left of Mode Status pill) -->
-        <button id="btn-theme-toggle" type="button" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line text-[11px] sm:text-xs font-bold text-slate-200 transition-colors whitespace-nowrap" title="Ganti Tema (Dark / White Mode)" aria-label="Ganti Tema (Dark / White Mode)" aria-pressed="false">
+        <button id="btn-theme-toggle" type="button" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-elevated hover:bg-slate-700 border border-line text-[11px] sm:text-xs font-bold text-slate-200 transition-colors whitespace-nowrap" title="Ganti Tema (Dark / White Mode)" aria-label="Ganti Tema (Dark / White Mode)" aria-pressed="false">
           <svg id="theme-icon-sun" class="w-3.5 h-3.5 text-amber-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="4"></circle>
             <path d="M12 2v2"></path><path d="M12 20v2"></path>
@@ -80,19 +80,19 @@
         </button>
 
         <!-- Mode Status Pill (Viewer / Admin / Master) -->
-        <div id="header-mode-pill" class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-elevated border border-line text-[11px] font-bold tracking-wide uppercase text-slate-300" title="Mode Akses Saat Ini">
+        <div id="header-mode-pill" class="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-elevated border border-line text-[11px] font-bold tracking-wide uppercase text-slate-300" title="Mode Akses Saat Ini">
           <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
           <span>Mode Viewer</span>
         </div>
 
         <!-- Connection Indicator -->
-        <div id="sync-indicator" class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-elevated border border-line text-xs font-medium text-slate-300" title="Status Koneksi Server Real-Time">
+        <div id="sync-indicator" class="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-elevated border border-line text-xs font-medium text-slate-300" title="Status Koneksi Server Real-Time">
           <span id="sync-dot" class="w-2 h-2 rounded-full bg-orange-400"></span>
           <span id="sync-text" class="tracking-wide uppercase text-[11px]">CONNECTING</span>
         </div>
 
         <!-- Master Live Clock -->
-        <div id="header-clock-box" class="px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg bg-canvas border border-line flex items-center gap-1.5 sm:gap-2" title="Waktu Aktual Lokal">
+        <div id="header-clock-box" class="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl bg-canvas border border-line flex items-center gap-1.5 sm:gap-2" title="Waktu Aktual Lokal">
           <span class="hidden lg:inline text-[10px] font-bold uppercase tracking-wider text-slate-400">TIME</span>
           <span id="header-clock" class="font-mono font-bold text-xs sm:text-base text-white tabular-nums tracking-tight">--:--:--</span>
         </div>
@@ -100,7 +100,7 @@
         <!-- Auth Controls -->
         <div id="auth-controls" class="flex items-center gap-1.5 sm:gap-2">
           <!-- Public state: Login Button -->
-          <button id="btn-open-login" type="button" class="px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-xs sm:text-sm font-semibold text-white transition-colors flex items-center gap-1.5 sm:gap-2 whitespace-nowrap">
+          <button id="btn-open-login" type="button" class="px-2.5 py-1.5 sm:px-3.5 sm:py-1.5 rounded-xl bg-elevated hover:bg-slate-700 border border-line-strong text-xs sm:text-sm font-semibold text-white transition-colors flex items-center gap-1.5 sm:gap-2 whitespace-nowrap">
             <svg class="w-3.5 h-3.5 sm:w-4 sm:h-4 text-brand shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
               <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
@@ -111,7 +111,7 @@
           <!-- Logged-in Admin state -->
           <div id="admin-user-bar" class="d-none flex items-center gap-1.5 sm:gap-2">
             <span id="admin-email-label" class="text-xs text-slate-400 max-w-[150px] truncate hidden xl:inline"></span>
-            <button id="btn-logout" type="button" class="px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg bg-elevated hover:bg-red-950/80 hover:text-red-200 hover:border-red-800 border border-line text-xs sm:text-sm font-semibold text-slate-200 transition-colors flex items-center gap-1.5" title="Keluar dari Mode Admin">
+            <button id="btn-logout" type="button" class="px-2.5 py-1.5 sm:px-3 sm:py-1.5 rounded-xl bg-elevated hover:bg-red-950/80 hover:text-red-200 hover:border-red-800 border border-line text-xs sm:text-sm font-semibold text-slate-200 transition-colors flex items-center gap-1.5" title="Keluar dari Mode Admin">
               <svg class="w-3.5 h-3.5 sm:w-4 sm:h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
                 <polyline points="16 17 21 12 16 7"></polyline>
@@ -125,12 +125,12 @@
     </div>
 
     <!-- Mobile Sub-Navigation Bar: Rundown Module (Admin Only — History stays here on Mobile) -->
-    <div id="mobile-sub-nav" class="d-none md:hidden border-t border-line bg-surface px-4 py-2 flex items-center gap-2">
-      <button id="nav-monitor-mobile" type="button" class="nav-tab-mobile flex-1 py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-colors">
+    <div id="mobile-sub-nav" class="d-none md:hidden border-t border-line bg-surface/90 px-3 py-2 flex items-center gap-2 rounded-b-2xl">
+      <button id="nav-monitor-mobile" type="button" class="nav-tab-mobile flex-1 py-2 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-colors">
         <span>Rundown Monitor</span>
-        <span id="badge-active-count-mobile" class="font-mono text-[11px] px-1.5 py-0.5 rounded bg-canvas">0</span>
+        <span id="badge-active-count-mobile" class="font-mono text-[11px] px-1.5 py-0.5 rounded-md bg-canvas">0</span>
       </button>
-      <button id="nav-history-mobile" type="button" class="nav-tab-mobile flex-1 py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-colors">
+      <button id="nav-history-mobile" type="button" class="nav-tab-mobile flex-1 py-2 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-colors">
         <span>History</span>
       </button>
     </div>

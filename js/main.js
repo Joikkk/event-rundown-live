@@ -2076,7 +2076,7 @@ function applyTheme(mode, { persist = true, animate = false } = {}) {
   root.classList.toggle('dark', !isLight);
 
   const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) metaTheme.setAttribute('content', isLight ? '#EDE8DF' : '#11151C');
+  if (metaTheme) metaTheme.setAttribute('content', isLight ? '#EDE8DF' : '#07111A');
 
   const logoSrc = isLight ? './icon-512.png' : './icon-dark.png';
   document.querySelectorAll('img[data-brand-logo]').forEach((img) => {
