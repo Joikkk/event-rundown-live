@@ -2397,65 +2397,84 @@ html:not([data-theme="light"]) .role-badge-exbph { --role-color: #C4B5FD; --role
 html:not([data-theme="light"]) .role-badge-cabph { --role-color: #60A5FA; --role-rgb: 96, 165, 250; --role-bd-alpha: 0.40; }
 html:not([data-theme="light"]) .role-badge-admin { --role-color: #FB7185; --role-rgb: 251, 113, 133; --role-bd-alpha: 0.38; }
 
-/* 2. Floating Top Utility Bar + Frosted Utility Capsule */
+/* 2. Fixed Floating Pill Top Bar + Zero Page-Switch Coordinate Shift */
+html {
+  scrollbar-gutter: stable;
+  overflow-y: scroll;
+}
+
+body {
+  padding-top: 72px;
+}
+
 .camvis-top-bar {
-  margin: 8px 10px 0;
-  border-radius: 18px;
-  background: var(--deck-glass, rgba(11, 22, 36, 0.80));
-  border: 1px solid var(--deck-line, rgba(56, 189, 248, 0.16));
+  position: fixed;
+  top: 8px;
+  left: 10px;
+  right: 10px;
+  z-index: 45;
+  margin: 0;
+  border-radius: 22px;
+  background: var(--deck-glass, rgba(11, 22, 36, 0.82));
+  border: 1px solid var(--deck-line, rgba(56, 189, 248, 0.18));
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  box-shadow: 0 10px 28px rgba(2, 8, 16, 0.34), inset 0 1px 0 rgba(125, 211, 252, 0.08);
+  box-shadow: 0 10px 30px rgba(2, 8, 16, 0.36), inset 0 1px 0 rgba(125, 211, 252, 0.10);
 }
 
 @media (min-width: 768px) {
+  body {
+    padding-top: 84px;
+  }
   .camvis-top-bar {
-    margin: 10px 14px 0;
-    border-radius: 20px;
+    top: 10px;
+    left: 14px;
+    right: 14px;
+    border-radius: 9999px;
   }
   .camvis-utility-capsule {
     padding: 4px 6px;
-    border-radius: 15px;
-    background: var(--deck-capsule, rgba(17, 34, 52, 0.72));
-    border: 1px solid rgba(56, 189, 248, 0.15);
+    border-radius: 9999px;
+    background: var(--deck-capsule, rgba(17, 34, 52, 0.74));
+    border: 1px solid rgba(56, 189, 248, 0.16);
   }
 }
 
 html[data-theme="light"] .camvis-top-bar {
-  background: rgba(250, 248, 244, 0.86);
+  background: rgba(250, 248, 244, 0.88);
   border-color: rgba(42, 73, 88, 0.16);
-  box-shadow: 0 8px 24px rgba(42, 73, 88, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  box-shadow: 0 8px 26px rgba(42, 73, 88, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.78);
 }
 html[data-theme="light"] .camvis-utility-capsule {
-  background: rgba(237, 232, 223, 0.74);
+  background: rgba(237, 232, 223, 0.76);
   border-color: rgba(42, 73, 88, 0.14);
 }
 
-/* 3. Floating Rounded Left Dock (Desktop >= 768px) */
+/* 3. Floating Pill Hub Dock (Desktop >= 768px) */
 @media (min-width: 768px) {
   .camvis-side-rail {
-    top: 5.5rem;
+    top: 86px;
     left: 14px;
-    bottom: 14px;
-    width: 82px;
-    border-radius: 22px;
-    background: var(--deck-glass, rgba(11, 22, 36, 0.80));
-    border: 1px solid var(--deck-line, rgba(56, 189, 248, 0.16));
-    box-shadow: 0 14px 34px rgba(2, 8, 16, 0.38), inset 0 1px 0 rgba(125, 211, 252, 0.08);
-    padding: 0.75rem 0.42rem;
+    bottom: 16px;
+    width: 84px;
+    border-radius: 28px;
+    background: var(--deck-glass, rgba(11, 22, 36, 0.82));
+    border: 1px solid var(--deck-line, rgba(56, 189, 248, 0.18));
+    box-shadow: 0 16px 38px rgba(2, 8, 16, 0.40), inset 0 1px 0 rgba(125, 211, 252, 0.10);
+    padding: 0.8rem 0.44rem;
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
   }
 
   .camvis-rail-item {
-    border-radius: 14px;
+    border-radius: 18px;
   }
 
   .camvis-rail-item.is-active {
     color: #38BDF8;
-    background: rgba(56, 189, 248, 0.14);
-    border-color: rgba(56, 189, 248, 0.34);
-    box-shadow: 0 4px 12px rgba(56, 189, 248, 0.12);
+    background: rgba(56, 189, 248, 0.15);
+    border-color: rgba(56, 189, 248, 0.36);
+    box-shadow: 0 4px 14px rgba(56, 189, 248, 0.16);
   }
 
   .camvis-rail-item.is-active::before {
@@ -2465,58 +2484,67 @@ html[data-theme="light"] .camvis-utility-capsule {
   }
 
   .camvis-side-rail.is-grouped-rail .camvis-rail-group {
-    border-radius: 16px;
-    border-color: rgba(56, 189, 248, 0.14);
-    background: rgba(15, 31, 48, 0.55);
+    border-radius: 20px;
+    border-color: rgba(56, 189, 248, 0.15);
+    background: rgba(15, 31, 48, 0.56);
   }
 
   html[data-theme="light"] .camvis-side-rail {
-    background: rgba(250, 248, 244, 0.86);
+    background: rgba(250, 248, 244, 0.88);
     border: 1px solid rgba(42, 73, 88, 0.16);
-    box-shadow: 0 12px 28px rgba(42, 73, 88, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+    box-shadow: 0 12px 30px rgba(42, 73, 88, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.78);
   }
 
   html[data-theme="light"] .camvis-side-rail.is-grouped-rail .camvis-rail-group {
     border-color: rgba(42, 73, 88, 0.12);
-    background: rgba(237, 232, 223, 0.65);
+    background: rgba(237, 232, 223, 0.66);
   }
 
   body.has-desktop-rail main,
   body.has-desktop-rail #app-footer,
   body.has-desktop-rail #global-alert {
-    padding-left: calc(82px + 2.25rem);
+    padding-left: calc(84px + 2.25rem);
   }
 }
 
-/* 4. Fresh Full-App & Sub-Page Redesign (Cards, Headers, Buttons, Tabs, Tables, Forms) */
+/* 4. Modular Bento Grid & Frosted Cards across ALL Pages & Sub-Pages */
 main section[id^="view-"] h1 {
   letter-spacing: -0.03em;
 }
 
-/* Elevated Bento Cards across ALL pages & sub-pages */
 main section[id^="view-"] .bg-surface.rounded-2xl {
   border-radius: 22px;
+}
+
+html:not([data-theme="light"]) main section[id^="view-"] .bg-surface.rounded-2xl:hover {
+  border-color: rgba(56, 189, 248, 0.24) !important;
+}
+
+html[data-theme="light"] main section[id^="view-"] .bg-surface.rounded-2xl:hover {
+  border-color: rgba(42, 73, 88, 0.24) !important;
 }
 
 main section[id^="view-"] .grid.md\:grid-cols-4 > .bg-surface,
 main section[id^="view-"] .grid.md\:grid-cols-3 > .bg-surface,
 main section[id^="view-"] .grid.sm\:grid-cols-3 > .rounded-xl {
-  border-radius: 20px;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  border-radius: 22px;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 html:not([data-theme="light"]) main section[id^="view-"] .grid.md\:grid-cols-4 > .bg-surface,
 html:not([data-theme="light"]) main section[id^="view-"] .grid.md\:grid-cols-3 > .bg-surface {
-  background-color: rgba(14, 28, 44, 0.82) !important;
+  background-color: rgba(14, 28, 44, 0.80) !important;
+  box-shadow: inset 0 1px 0 rgba(125, 211, 252, 0.10), 0 8px 24px rgba(2, 8, 16, 0.26);
 }
 
 html[data-theme="light"] main section[id^="view-"] .grid.md\:grid-cols-4 > .bg-surface,
 html[data-theme="light"] main section[id^="view-"] .grid.md\:grid-cols-3 > .bg-surface {
   background-color: rgba(250, 248, 244, 0.88) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.80), 0 6px 20px rgba(42, 73, 88, 0.07);
 }
 
-/* Upgraded Pill & Squircle Buttons across ALL Sub-Pages (Jadwal, Reguler, Absensi, Uang Kas, BS Edufair, Accounts, Data PIC, Portal) */
+/* Floating Pill Tabs, Filters, & Primary CTAs across ALL Sub-Pages */
 main section[id^="view-"] button[data-action="absensi-tab"],
 main section[id^="view-"] button[data-action="kas-select-gen"],
 main section[id^="view-"] button[data-action="reguler-jadwal-mode"],
@@ -2531,7 +2559,6 @@ main section[id^="view-"] button[data-action="kas-member-preset-amount"] {
   padding-right: 0.9rem;
 }
 
-/* Tactile modern squircle geometry for all sub-page action buttons & primary CTAs */
 main section[id^="view-"] button.rounded-lg,
 .modal-backdrop button.rounded-lg {
   border-radius: 12px !important;
@@ -2539,8 +2566,8 @@ main section[id^="view-"] button.rounded-lg,
 main section[id^="view-"] button.bg-brand,
 .modal-backdrop button.bg-brand {
   border-radius: 9999px !important;
-  padding-left: 1.1rem;
-  padding-right: 1.1rem;
+  padding-left: 1.15rem;
+  padding-right: 1.15rem;
 }
 main section[id^="view-"] button.bg-brand:hover:not(:disabled),
 .modal-backdrop button.bg-brand:hover:not(:disabled) {
@@ -2567,46 +2594,46 @@ html[data-theme="light"] textarea:focus {
   box-shadow: 0 0 0 3px rgba(42, 73, 88, 0.15);
 }
 
-/* Cleaner Table Headers & Row Hover across Sub-Pages */
+/* Elevated Table Headers */
 main table thead th {
   letter-spacing: 0.06em;
 }
 html:not([data-theme="light"]) main table thead {
-  background-color: rgba(17, 34, 52, 0.72);
+  background-color: rgba(17, 34, 52, 0.74);
 }
 html[data-theme="light"] main table thead {
-  background-color: rgba(184, 206, 200, 0.30);
+  background-color: rgba(184, 206, 200, 0.32);
 }
 
-/* 5. Floating Capsule Mobile Bottom Nav & Frosted Glass Sheet */
+/* 5. Floating Pill Capsule Mobile Bottom Hub & Frosted Sheet */
 .camvis-compact-bnav,
 #mobile-bottom-nav-root > nav {
   left: 12px !important;
   right: 12px !important;
   bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important;
   padding-bottom: 0 !important;
-  border-radius: 22px;
-  border: 1px solid rgba(56, 189, 248, 0.18) !important;
-  background: rgba(11, 23, 37, 0.84) !important;
+  border-radius: 9999px;
+  border: 1px solid rgba(56, 189, 248, 0.20) !important;
+  background: rgba(11, 23, 37, 0.86) !important;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  box-shadow: 0 12px 32px rgba(2, 8, 16, 0.52), inset 0 1px 0 rgba(125, 211, 252, 0.09) !important;
+  box-shadow: 0 12px 32px rgba(2, 8, 16, 0.54), inset 0 1px 0 rgba(125, 211, 252, 0.10) !important;
 }
 
 .camvis-compact-bnav-inner {
   height: 60px;
-  padding: 0 6px;
+  padding: 0 8px;
 }
 
 .camvis-compact-bnav-btn {
-  border-radius: 14px;
-  margin: 4px 2px;
-  padding: 4px 4px 7px;
+  border-radius: 9999px;
+  margin: 5px 3px;
+  padding: 4px 6px 6px;
 }
 
 .camvis-compact-bnav-btn.is-active {
   color: #38BDF8;
-  background: rgba(56, 189, 248, 0.12);
+  background: rgba(56, 189, 248, 0.14);
 }
 
 .camvis-compact-bnav-bar {
@@ -2616,19 +2643,19 @@ html[data-theme="light"] main table thead {
 
 html[data-theme="light"] .camvis-compact-bnav,
 html[data-theme="light"] #mobile-bottom-nav-root > nav {
-  background: rgba(250, 248, 244, 0.88) !important;
+  background: rgba(250, 248, 244, 0.90) !important;
   border-color: rgba(42, 73, 88, 0.18) !important;
-  box-shadow: 0 10px 28px rgba(42, 73, 88, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.78) !important;
+  box-shadow: 0 10px 28px rgba(42, 73, 88, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.80) !important;
 }
 
 html[data-theme="light"] .camvis-compact-bnav-btn.is-active {
   color: var(--cm-marea-deep);
-  background: rgba(184, 206, 200, 0.55);
+  background: rgba(184, 206, 200, 0.58);
 }
 
 .camvis-sheet-panel {
-  border-top-left-radius: 24px;
-  border-top-right-radius: 24px;
+  border-top-left-radius: 26px;
+  border-top-right-radius: 26px;
   background: rgba(12, 24, 38, 0.90);
   border-color: rgba(56, 189, 248, 0.22);
   backdrop-filter: blur(12px);
