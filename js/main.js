@@ -2067,21 +2067,18 @@ function applyTheme(mode, { persist = true, animate = false } = {}) {
   const root = document.documentElement;
   if (animate) {
     root.classList.add('camvis-theme-transition');
+    // Force style flush so starting colors are committed before flipping data-theme
+    void root.offsetWidth;
     clearTimeout(themeTransitionTimer);
     themeTransitionTimer = setTimeout(() => {
       root.classList.remove('camvis-theme-transition');
-    }, 260);
+    }, 380);
   }
   root.dataset.theme = isLight ? 'light' : 'dark';
   root.classList.toggle('dark', !isLight);
 
   const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) metaTheme.setAttribute('content', isLight ? '#EDE8DF' : '#11151C');
-
-  const logoSrc = isLight ? './icon-512.png' : './icon-dark.png';
-  document.querySelectorAll('img[data-brand-logo]').forEach((img) => {
-    if (img.getAttribute('src') !== logoSrc) img.setAttribute('src', logoSrc);
-  });
+  if (metaTheme) metaTheme.setAttribute('content', isLight ? '#EDE8DF' : '#081014');
 
   const btn = document.getElementById('btn-theme-toggle');
   const sunIcon = document.getElementById('theme-icon-sun');
