@@ -454,6 +454,7 @@
                 "picId": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 128" },
                 "picName": { ".validate": "newData.isString() && newData.val().length <= 120" },
                 "amount": { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 100000000" },
+                "paymentDate": { ".validate": "newData.isString() && (newData.val() === '' || newData.val().matches(/^\\d{4}-\\d{2}-\\d{2}$/))" },
                 "note": { ".validate": "newData.isString() && newData.val().length <= 200" },
                 "status": { ".validate": "newData.isString() && (newData.val() === 'waiting_approval' || newData.val() === 'approved' || newData.val() === 'rejected')" },
                 "submittedAt": { ".validate": "newData.isNumber() && newData.val() >= 0" },

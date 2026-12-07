@@ -48,6 +48,7 @@ import {
   formatRupiah,
   getSortedItems,
   handleWriteError,
+  openConfirm,
   openModal,
   requirePermission,
   serverNow,
@@ -3047,7 +3048,9 @@ const kasState = {
   selfGen: '',
   payFormOpen: false,
   payAmountInput: '',
+  payDateInput: '',
   payNoteInput: '',
+  selectedPicId: '',
   bsOpen: false,
   manualLogOpen: false,
   unsubs: [],
@@ -3068,7 +3071,11 @@ function unsubscribeUangKasData() {
   kasState.selfRequests = {};
   kasState.selfGen = '';
   kasState.selectedGen = '';
+  kasState.selectedPicId = '';
   kasState.payFormOpen = false;
+  kasState.payAmountInput = '';
+  kasState.payDateInput = '';
+  kasState.payNoteInput = '';
   kasState.manualLogOpen = false;
   kasState.bsOpen = false;
 }
@@ -3175,6 +3182,7 @@ function computeKasLedgerSummary(ledger = {}, gen = 'Gen 14', picsMap = state.pi
         picId,
         picName: String(req.picName || picsMap?.[picId]?.name || picId),
         amount: sanitizeFeeAmount(req.amount ?? 0),
+        paymentDate: /^\d{4}-\d{2}-\d{2}$/.test(String(req.paymentDate || '')) ? String(req.paymentDate) : '',
         note: String(req.note || ''),
         submittedAt: Number(req.submittedAt || 0)
       });
@@ -3281,10 +3289,110 @@ function renderUangKasLedgerHtml({ readOnly = false } = {}) {
 
   const sourceLabel = (src) => {
     if (src === 'pic_payment') return 'Bayar PIC';
+    if (src === 'payment_deleted') return 'Hapus Payment';
     if (src === 'late_fee') return 'Telat Hadir';
     if (src === 'manual_out') return 'Pengeluaran';
     return 'Pemasukan';
   };
+
+  if (kasState.selectedPicId) {
+    const pid = kasState.selectedPicId;
+    const picEntry = summary.genPics.find((p) => p.picId === pid) || {
+      picId: pid,
+      name: String(ledger.members?.[pid]?.picName || state.pics?.[pid]?.name || pid),
+      paidAmount: sanitizeFeeAmount(ledger.members?.[pid]?.paidAmount ?? 0),
+      remaining: Math.max(0, summary.targetAmount - sanitizeFeeAmount(ledger.members?.[pid]?.paidAmount ?? 0))
+    };
+    const picRequests = Object.entries(ledger.requests?.[pid] || {})
+      .filter(([, r]) => r && typeof r === 'object')
+      .map(([reqId, r]) => ({
+        reqId,
+        amount: sanitizeFeeAmount(r.amount ?? 0),
+        paymentDate: /^\d{4}-\d{2}-\d{2}$/.test(String(r.paymentDate || '')) ? String(r.paymentDate) : '',
+        note: String(r.note || ''),
+        status: String(r.status || 'waiting_approval'),
+        submittedAt: Number(r.submittedAt || 0),
+        reviewedAt: Number(r.reviewedAt || 0),
+        reviewedBy: String(r.reviewedBy || '')
+      }))
+      .sort((a, b) => (b.reviewedAt || b.submittedAt) - (a.reviewedAt || a.submittedAt));
+
+    const statusBadge = (st) => {
+      if (st === 'approved') return '<span class="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold">Approved</span>';
+      if (st === 'rejected') return '<span class="px-2 py-0.5 rounded bg-red-500/15 border border-red-500/40 text-red-300 text-[10px] font-bold">Ditolak</span>';
+      return '<span class="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[10px] font-bold">Waiting Approval</span>';
+    };
+
+    return `
+      <div class="space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <button type="button" data-action="kas-close-pic-detail"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface hover:bg-elevated border border-line text-xs font-bold text-slate-200 transition-colors">
+            ← Kembali ke Buku Kas (${escapeHtml(selectedGen)})
+          </button>
+        </div>
+
+        <div class="bg-surface border border-line rounded-2xl p-4 sm:p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-lg font-extrabold text-white">${escapeHtml(picEntry.name)}</h2>
+              <p class="text-xs text-slate-400">Detail Uang Kas • ${escapeHtml(selectedGen)}</p>
+            </div>
+            ${picEntry.remaining === 0 && summary.targetAmount > 0
+              ? '<span class="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-bold">Lunas</span>'
+              : `<span class="px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-xs font-bold font-mono">Sisa ${escapeHtml(formatRupiah(picEntry.remaining))}</span>`}
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="rounded-xl bg-canvas border border-line p-3.5">
+              <div class="text-[11px] font-semibold uppercase text-slate-400">Target Uang Kas</div>
+              <div class="font-mono text-lg font-extrabold text-white mt-0.5">${escapeHtml(formatRupiah(summary.targetAmount))}</div>
+            </div>
+            <div class="rounded-xl bg-canvas border border-line p-3.5">
+              <div class="text-[11px] font-semibold uppercase text-slate-400">Sudah Dibayar</div>
+              <div class="font-mono text-lg font-extrabold text-emerald-300 mt-0.5">${escapeHtml(formatRupiah(picEntry.paidAmount))}</div>
+            </div>
+            <div class="rounded-xl bg-canvas border border-line p-3.5">
+              <div class="text-[11px] font-semibold uppercase text-slate-400">Belum Dibayar</div>
+              <div class="font-mono text-lg font-extrabold ${picEntry.remaining > 0 ? 'text-amber-300' : 'text-emerald-300'} mt-0.5">${escapeHtml(formatRupiah(picEntry.remaining))}</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-surface border border-line rounded-2xl overflow-hidden">
+          <div class="px-4 py-3 border-b border-line flex items-center justify-between gap-2">
+            <h3 class="text-sm font-extrabold text-white">History Pembayaran Uang Kas (${picRequests.length})</h3>
+          </div>
+          <div class="divide-y divide-line/70">
+            ${picRequests.length === 0
+              ? '<div class="p-6 text-center text-xs text-slate-400">Belum ada history pembayaran uang kas untuk PIC ini.</div>'
+              : picRequests.map((r) => `
+                <div class="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+                  <div class="min-w-0 space-y-0.5">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="font-mono text-sm font-extrabold text-white">${escapeHtml(formatRupiah(r.amount))}</span>
+                      ${statusBadge(r.status)}
+                    </div>
+                    <div class="text-[11px] text-slate-300">
+                      Tanggal Payment: <strong class="font-mono text-sky-300">${r.paymentDate ? escapeHtml(formatDateReadable(r.paymentDate)) : '-'}</strong>
+                      ${r.note ? ` • ${escapeHtml(r.note)}` : ''}
+                    </div>
+                    <div class="text-[10px] text-slate-500">
+                      Diajukan: ${r.submittedAt ? escapeHtml(formatDateTimeReadable(r.submittedAt)) : '-'}${r.reviewedAt ? ` • Diproses: ${escapeHtml(formatDateTimeReadable(r.reviewedAt))}${r.reviewedBy ? ` oleh ${escapeHtml(r.reviewedBy)}` : ''}` : ''}
+                    </div>
+                  </div>
+                  ${canEditThisGen && r.status === 'approved' ? `
+                    <button type="button" data-action="kas-delete-payment" data-gen="${escapeHtml(selectedGen)}" data-pic-id="${escapeHtml(pid)}" data-req-id="${escapeHtml(r.reqId)}"
+                      class="self-start sm:self-auto px-3 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-red-300 text-xs font-bold shrink-0">
+                      Hapus Payment
+                    </button>
+                  ` : ''}
+                </div>
+              `).join('')}
+          </div>
+        </div>
+      </div>
+    `;
+  }
 
   return `
     <div class="space-y-5">
@@ -3361,9 +3469,15 @@ function renderUangKasLedgerHtml({ readOnly = false } = {}) {
           <div class="divide-y divide-line/70">
             ${summary.pendingRequests.map((req) => `
               <div class="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                <div class="min-w-0">
+                <div class="min-w-0 flex-1">
                   <div class="text-sm font-bold text-white">${escapeHtml(req.picName)} <span class="font-mono text-emerald-300 ml-1">${escapeHtml(formatRupiah(req.amount))}</span></div>
                   <div class="text-[11px] text-slate-400">${req.submittedAt ? escapeHtml(formatDateTimeReadable(req.submittedAt)) : ''}${req.note ? ` • ${escapeHtml(req.note)}` : ''}</div>
+                </div>
+                <div class="sm:text-center shrink-0">
+                  <div class="inline-flex sm:flex flex-col items-start sm:items-center px-2.5 py-1 rounded-lg bg-canvas border border-line text-[11px]">
+                    <span class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Tanggal Payment</span>
+                    <span class="font-mono font-bold text-sky-300">${req.paymentDate ? escapeHtml(formatDateReadable(req.paymentDate)) : '-'}</span>
+                  </div>
                 </div>
                 <div class="flex items-center gap-2 shrink-0">
                   <button type="button" data-action="kas-approve-request" data-gen="${escapeHtml(selectedGen)}" data-pic-id="${escapeHtml(req.picId)}" data-req-id="${escapeHtml(req.reqId)}"
@@ -3408,28 +3522,35 @@ function renderUangKasLedgerHtml({ readOnly = false } = {}) {
         </div>
       ` : ''}
 
-      <!-- Unpaid PICs & Audit Log Grid -->
+      <!-- Daftar Uang Kas PIC & Audit Log Grid -->
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <!-- Unpaid PICs List -->
+        <!-- Daftar PIC (Clickable to Detail Uang Kas PIC) -->
         <div class="bg-surface border border-line rounded-2xl overflow-hidden">
           <div class="px-4 py-3 border-b border-line flex items-center justify-between gap-2">
-            <h2 class="text-sm font-extrabold text-white">PIC Belum Lunas (${escapeHtml(selectedGen)})</h2>
-            <span class="font-mono text-xs text-slate-400">${summary.unpaidPics.length} PIC</span>
+            <div>
+              <h2 class="text-sm font-extrabold text-white">Daftar Uang Kas PIC (${escapeHtml(selectedGen)})</h2>
+              <p class="text-[11px] text-slate-400">Klik nama PIC untuk lihat &amp; kelola history pembayaran.</p>
+            </div>
+            <span class="font-mono text-xs text-slate-400">${summary.genPics.length} PIC</span>
           </div>
           <div class="divide-y divide-line/70 max-h-80 overflow-y-auto">
-            ${summary.targetAmount === 0
-              ? '<div class="p-6 text-center text-xs text-slate-400">Target Uang Kas belum diatur untuk generasi ini.</div>'
-              : (summary.unpaidPics.length === 0
-                ? '<div class="p-6 text-center text-xs text-emerald-300 font-semibold">Semua PIC pada generasi ini sudah lunas.</div>'
-                : summary.unpaidPics.map((p) => `
-                  <div class="px-4 py-2.5 flex items-center justify-between gap-2 text-xs">
-                    <div class="min-w-0">
-                      <div class="font-bold text-white truncate">${escapeHtml(p.name)}</div>
-                      <div class="text-[11px] text-slate-400">Terbayar: ${escapeHtml(formatRupiah(p.paidAmount))}</div>
-                    </div>
-                    <span class="font-mono font-bold text-amber-300 shrink-0">Sisa ${escapeHtml(formatRupiah(p.remaining))}</span>
+            ${summary.genPics.length === 0
+              ? '<div class="p-6 text-center text-xs text-slate-400">Belum ada PIC terdaftar untuk generasi ini.</div>'
+              : summary.genPics.map((p) => `
+                <button type="button" data-action="kas-open-pic-detail" data-gen="${escapeHtml(selectedGen)}" data-pic-id="${escapeHtml(p.picId)}"
+                  class="w-full text-left px-4 py-2.5 flex items-center justify-between gap-2 text-xs hover:bg-elevated/60 transition-colors">
+                  <div class="min-w-0">
+                    <div class="font-bold text-white truncate">${escapeHtml(p.name)}</div>
+                    <div class="text-[11px] text-slate-400">Terbayar: ${escapeHtml(formatRupiah(p.paidAmount))}</div>
                   </div>
-                `).join(''))}
+                  <div class="flex items-center gap-2 shrink-0">
+                    ${p.isPaidOff
+                      ? '<span class="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-bold text-[11px]">Lunas</span>'
+                      : `<span class="font-mono font-bold text-amber-300">${summary.targetAmount > 0 ? `Sisa ${escapeHtml(formatRupiah(p.remaining))}` : 'Detail'}</span>`}
+                    <span class="text-slate-500">›</span>
+                  </div>
+                </button>
+              `).join('')}
           </div>
         </div>
 
@@ -3690,6 +3811,7 @@ function renderMemberSelfUangKasCardHtml(pic) {
     .map(([id, r]) => ({
       id,
       amount: sanitizeFeeAmount(r.amount ?? 0),
+      paymentDate: /^\d{4}-\d{2}-\d{2}$/.test(String(r.paymentDate || '')) ? String(r.paymentDate) : '',
       note: String(r.note || ''),
       status: String(r.status || 'waiting_approval'),
       submittedAt: Number(r.submittedAt || 0),
@@ -3697,8 +3819,7 @@ function renderMemberSelfUangKasCardHtml(pic) {
     }))
     .sort((a, b) => b.submittedAt - a.submittedAt);
 
-  const presets = [10000, 20000, 25000, 50000];
-  if (unpaid > 0 && !presets.includes(unpaid)) presets.push(unpaid);
+  const presets = [50000, 100000, 150000, 200000];
 
   const reqStatusBadge = (st) => {
     if (st === 'approved') return '<span class="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold">Approved / Lunas</span>';
@@ -3746,15 +3867,26 @@ function renderMemberSelfUangKasCardHtml(pic) {
             ${presets.map((amt) => `
               <button type="button" data-action="kas-member-preset-amount" data-amount="${amt}"
                 class="px-2.5 py-1.5 rounded-lg bg-elevated hover:bg-brand/20 border border-line-strong text-xs font-mono font-bold text-slate-200">
-                ${amt === unpaid ? `Lunas (${escapeHtml(formatRupiah(amt))})` : escapeHtml(formatRupiah(amt))}
+                ${escapeHtml(formatRupiah(amt))}
               </button>
             `).join('')}
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <input id="kas-member-pay-amount" type="number" min="1000" step="1000" value="${escapeHtml(kasState.payAmountInput || (unpaid > 0 ? String(unpaid) : ''))}" placeholder="Nominal transfer (Rp)"
-              class="px-3 py-2 rounded-lg bg-surface border border-line-strong text-xs font-mono text-white focus:border-brand focus:outline-none" />
-            <input id="kas-member-pay-note" type="text" maxlength="160" value="${escapeHtml(kasState.payNoteInput || '')}" placeholder="Catatan opsional (misal: TF BCA)"
-              class="px-3 py-2 rounded-lg bg-surface border border-line-strong text-xs text-white focus:border-brand focus:outline-none" />
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div>
+              <label for="kas-member-pay-amount" class="block text-[11px] font-bold text-slate-400 mb-1">Nominal Transfer (Rp)</label>
+              <input id="kas-member-pay-amount" type="number" min="1000" step="1000" value="${escapeHtml(kasState.payAmountInput || '')}" placeholder="Masukkan nominal (Rp)"
+                class="w-full px-3 py-2 rounded-lg bg-surface border border-line-strong text-xs font-mono text-white focus:border-brand focus:outline-none" />
+            </div>
+            <div>
+              <label for="kas-member-pay-date" class="block text-[11px] font-bold text-slate-400 mb-1">Tanggal Payment</label>
+              <input id="kas-member-pay-date" type="date" value="${escapeHtml(kasState.payDateInput || '')}"
+                class="w-full px-3 py-2 rounded-lg bg-surface border border-line-strong text-xs font-mono text-white focus:border-brand focus:outline-none" />
+            </div>
+            <div>
+              <label for="kas-member-pay-note" class="block text-[11px] font-bold text-slate-400 mb-1">Catatan (Opsional)</label>
+              <input id="kas-member-pay-note" type="text" maxlength="160" value="${escapeHtml(kasState.payNoteInput || '')}" placeholder="Misal: TF BCA"
+                class="w-full px-3 py-2 rounded-lg bg-surface border border-line-strong text-xs text-white focus:border-brand focus:outline-none" />
+            </div>
           </div>
           <div class="flex justify-end">
             <button type="button" data-action="kas-member-submit-pay" data-gen="${escapeHtml(gen)}"
@@ -3773,7 +3905,7 @@ function renderMemberSelfUangKasCardHtml(pic) {
               <div class="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
                 <div class="min-w-0">
                   <div class="font-mono font-bold text-white">${escapeHtml(formatRupiah(r.amount))}</div>
-                  <div class="text-[11px] text-slate-400">${r.submittedAt ? escapeHtml(formatDateTimeReadable(r.submittedAt)) : ''}${r.note ? ` • ${escapeHtml(r.note)}` : ''}${r.rejectReason ? ` • Alasan: ${escapeHtml(r.rejectReason)}` : ''}</div>
+                  <div class="text-[11px] text-slate-400">${r.paymentDate ? `Tgl Payment: <span class="font-mono text-sky-300 font-semibold">${escapeHtml(formatDateReadable(r.paymentDate))}</span> • ` : ''}${r.submittedAt ? escapeHtml(formatDateTimeReadable(r.submittedAt)) : ''}${r.note ? ` • ${escapeHtml(r.note)}` : ''}${r.rejectReason ? ` • Alasan: ${escapeHtml(r.rejectReason)}` : ''}</div>
                 </div>
                 ${reqStatusBadge(r.status)}
               </div>
@@ -3793,7 +3925,83 @@ async function handleKasAction(action, actionEl) {
   try {
     if (action === 'kas-select-gen') {
       kasState.selectedGen = gen;
+      kasState.selectedPicId = '';
       scheduleRender();
+      return;
+    }
+
+    if (action === 'kas-open-pic-detail') {
+      const picId = String(actionEl?.dataset?.picId || '').trim();
+      if (!picId) return;
+      kasState.selectedGen = gen;
+      kasState.selectedPicId = picId;
+      scheduleRender();
+      return;
+    }
+
+    if (action === 'kas-close-pic-detail') {
+      kasState.selectedPicId = '';
+      scheduleRender();
+      return;
+    }
+
+    if (action === 'kas-delete-payment') {
+      if (!canManageUangKas()) return;
+      const picId = String(actionEl?.dataset?.picId || '').trim();
+      const reqId = String(actionEl?.dataset?.reqId || '').trim();
+      const req = kasState.ledgers?.[gen]?.requests?.[picId]?.[reqId];
+      if (!picId || !reqId || !req || req.status !== 'approved') return;
+      const amount = sanitizeFeeAmount(req.amount);
+      if (amount <= 0) return;
+      const picName = String(req.picName || state.pics?.[picId]?.name || picId);
+      const payDateLabel = /^\d{4}-\d{2}-\d{2}$/.test(String(req.paymentDate || ''))
+        ? ` (Tgl Payment: ${formatDateReadable(req.paymentDate)})`
+        : '';
+
+      openConfirm({
+        title: 'Hapus History Payment?',
+        message: `Hapus pembayaran Uang Kas ${picName} sebesar ${formatRupiah(amount)}${payDateLabel}? Nominal sudah dibayar PIC dan saldo kas ${gen} akan dikurangi kembali serta dicatat ke Audit Log.`,
+        okText: 'Ya, Hapus Payment',
+        danger: true,
+        onConfirm: async () => {
+          try {
+            const latestReq = kasState.ledgers?.[gen]?.requests?.[picId]?.[reqId];
+            if (!latestReq || latestReq.status !== 'approved') return;
+            const latestAmount = sanitizeFeeAmount(latestReq.amount);
+            if (latestAmount <= 0) return;
+            const prevPaid = sanitizeFeeAmount(kasState.ledgers?.[gen]?.members?.[picId]?.paidAmount ?? 0);
+            const nextPaid = Math.max(0, prevPaid - latestAmount);
+            const ts = serverNow();
+            const delActor = getActorLabel();
+            const logId = push(ref(db, `uangKas/ledgers/${gen}/auditLogs`)).key;
+
+            const updates = {};
+            updates[`uangKas/ledgers/${gen}/requests/${picId}/${reqId}`] = null;
+            updates[`uangKas/ledgers/${gen}/members/${picId}`] = {
+              picName: clampText(picName, 120),
+              paidAmount: nextPaid,
+              updatedAt: ts,
+              updatedBy: delActor
+            };
+            updates[`uangKas/ledgers/${gen}/auditLogs/${logId}`] = {
+              type: 'out',
+              source: 'payment_deleted',
+              amount: latestAmount,
+              picId,
+              picName: clampText(picName, 120),
+              note: clampText(`Hapus/Batalkan payment Uang Kas${payDateLabel}${latestReq.note ? ` — ${latestReq.note}` : ''}`, 240),
+              refId: reqId,
+              createdAt: ts,
+              createdBy: delActor
+            };
+            await update(ref(db), updates);
+            logAccountActivity({ action: 'kas_delete_payment', category: 'pic', detail: `Hapus payment Uang Kas ${gen}: ${picName} ${formatRupiah(latestAmount)}`, target: picId });
+            showToast(`History payment ${picName} (${formatRupiah(latestAmount)}) dihapus & saldo kas dikoreksi.`, 'success');
+          } catch (err) {
+            handleWriteError(err, 'Gagal menghapus history payment Uang Kas.');
+          }
+        }
+      });
       return;
     }
 
@@ -3808,6 +4016,7 @@ async function handleKasAction(action, actionEl) {
       await update(ref(db, 'uangKas/config'), { activeGen: nextGen, updatedAt: nowTs, updatedBy: actor });
       kasState.activeGen = nextGen;
       kasState.selectedGen = nextGen;
+      kasState.selectedPicId = '';
       showToast(`Gen aktif Uang Kas diubah ke ${nextGen}.`, 'success');
       scheduleRender();
       return;
@@ -3833,6 +4042,9 @@ async function handleKasAction(action, actionEl) {
       const prevPaid = sanitizeFeeAmount(kasState.ledgers?.[gen]?.members?.[picId]?.paidAmount ?? 0);
       const picName = String(req.picName || state.pics?.[picId]?.name || picId);
       const logId = push(ref(db, `uangKas/ledgers/${gen}/auditLogs`)).key;
+      const payDateSuffix = /^\d{4}-\d{2}-\d{2}$/.test(String(req.paymentDate || ''))
+        ? ` • Tgl Payment: ${formatDateReadable(req.paymentDate)}`
+        : '';
 
       const updates = {};
       updates[`uangKas/ledgers/${gen}/requests/${picId}/${reqId}/status`] = 'approved';
@@ -3850,7 +4062,7 @@ async function handleKasAction(action, actionEl) {
         amount,
         picId,
         picName: clampText(picName, 120),
-        note: clampText(req.note ? `Pembayaran Uang Kas (${req.note})` : 'Pembayaran Uang Kas (Approved)', 240),
+        note: clampText(`${req.note ? `Pembayaran Uang Kas (${req.note})` : 'Pembayaran Uang Kas (Approved)'}${payDateSuffix}`, 240),
         refId: reqId,
         createdAt: nowTs,
         createdBy: actor
@@ -3994,6 +4206,11 @@ async function handleKasAction(action, actionEl) {
     if (action === 'kas-member-toggle-pay') {
       if (!canSubmitOwnUangKasPayment()) return;
       kasState.payFormOpen = !kasState.payFormOpen;
+      if (kasState.payFormOpen) {
+        kasState.payAmountInput = '';
+        kasState.payDateInput = '';
+        kasState.payNoteInput = '';
+      }
       scheduleRender();
       return;
     }
@@ -4012,9 +4229,14 @@ async function handleKasAction(action, actionEl) {
         return;
       }
       const amount = sanitizeFeeAmount(document.getElementById('kas-member-pay-amount')?.value ?? 0);
+      const paymentDate = String(document.getElementById('kas-member-pay-date')?.value || '').trim();
       const note = clampText(document.getElementById('kas-member-pay-note')?.value || '', 200);
       if (amount <= 0) {
         showToast('Pilih atau masukkan nominal transfer yang valid.', 'error');
+        return;
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(paymentDate)) {
+        showToast('Pilih Tanggal Payment terlebih dahulu.', 'error');
         return;
       }
       const picId = state.linkedPicId;
@@ -4025,6 +4247,7 @@ async function handleKasAction(action, actionEl) {
         picId,
         picName: clampText(picName, 120),
         amount,
+        paymentDate,
         note,
         status: 'waiting_approval',
         submittedAt: nowTs,
@@ -4035,6 +4258,7 @@ async function handleKasAction(action, actionEl) {
       });
       kasState.payFormOpen = false;
       kasState.payAmountInput = '';
+      kasState.payDateInput = '';
       kasState.payNoteInput = '';
       showToast(`Pengajuan bayar ${formatRupiah(amount)} dikirim (Waiting Approval BPH).`, 'success');
       scheduleRender();
