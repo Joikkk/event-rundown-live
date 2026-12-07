@@ -485,7 +485,7 @@
               "title": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 160" },
               "tfAmount": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000" },
               "returnAmount": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000" },
-              "status": { ".validate": "newData.isString() && (newData.val() === 'pending' || newData.val() === 'clear')" },
+              "status": { ".validate": "newData.isString() && (newData.val() === 'in_use' || newData.val() === 'pending' || newData.val() === 'clear')" },
               "note": { ".validate": "newData.isString() && newData.val().length <= 240" },
               "updatedAt": { ".validate": "newData.isNumber() && newData.val() >= 0" },
               "updatedBy": { ".validate": "newData.isString() && newData.val().length <= 128" }

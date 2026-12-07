@@ -3051,6 +3051,7 @@ const kasState = {
   payDateInput: '',
   payNoteInput: '',
   selectedPicId: '',
+  editingBsReturnId: '',
   bsOpen: false,
   manualLogOpen: false,
   unsubs: [],
@@ -3072,6 +3073,7 @@ function unsubscribeUangKasData() {
   kasState.selfGen = '';
   kasState.selectedGen = '';
   kasState.selectedPicId = '';
+  kasState.editingBsReturnId = '';
   kasState.payFormOpen = false;
   kasState.payAmountInput = '';
   kasState.payDateInput = '';
@@ -3214,7 +3216,7 @@ function computeKasLedgerSummary(ledger = {}, gen = 'Gen 14', picsMap = state.pi
       title: String(b.title || 'BS Edufair'),
       tfAmount: sanitizeFeeAmount(b.tfAmount ?? 0),
       returnAmount: sanitizeFeeAmount(b.returnAmount ?? 0),
-      status: b.status === 'clear' ? 'clear' : 'pending',
+      status: b.status === 'clear' ? 'clear' : (b.status === 'in_use' ? 'in_use' : 'pending'),
       note: String(b.note || ''),
       updatedAt: Number(b.updatedAt || 0),
       updatedBy: String(b.updatedBy || '')
@@ -3633,7 +3635,19 @@ function renderBsEdufairContentHtml({ readOnly = false } = {}) {
   const summary = computeKasLedgerSummary(ledger, selectedGen, state.pics);
   const totalTf = summary.bsEntries.reduce((s, b) => s + b.tfAmount, 0);
   const totalReturn = summary.bsEntries.reduce((s, b) => s + b.returnAmount, 0);
-  const pendingCount = summary.bsEntries.filter((b) => b.status !== 'clear').length;
+  const inUseCount = summary.bsEntries.filter((b) => b.status === 'in_use').length;
+  const pendingCount = summary.bsEntries.filter((b) => b.status === 'pending').length;
+  const openCount = inUseCount + pendingCount;
+
+  const bsStatusBadge = (st) => {
+    if (st === 'clear') {
+      return '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/15 border border-emerald-500/40 text-emerald-300">Clear</span>';
+    }
+    if (st === 'in_use') {
+      return '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-500/15 border border-sky-500/40 text-sky-300">In Use</span>';
+    }
+    return '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 border border-amber-400/40 text-amber-300">Pending</span>';
+  };
 
   return `
     <div class="space-y-5">
@@ -3671,8 +3685,9 @@ function renderBsEdufairContentHtml({ readOnly = false } = {}) {
           <div class="font-mono text-2xl font-extrabold text-emerald-300 mt-1 tabular-nums">${escapeHtml(formatRupiah(totalReturn))}</div>
         </div>
         <div class="bg-surface border border-line rounded-2xl p-4">
-          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Pending (Belum TF ke Ci Siska)</div>
-          <div class="font-mono text-2xl font-extrabold ${pendingCount > 0 ? 'text-amber-300' : 'text-emerald-300'} mt-1 tabular-nums">${pendingCount} <span class="text-xs font-semibold text-slate-400">/ ${summary.bsEntries.length} catatan</span></div>
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Belum Selesai (In Use / Pending)</div>
+          <div class="font-mono text-2xl font-extrabold ${openCount > 0 ? 'text-amber-300' : 'text-emerald-300'} mt-1 tabular-nums">${openCount} <span class="text-xs font-semibold text-slate-400">/ ${summary.bsEntries.length} catatan</span></div>
+          <div class="text-[11px] text-slate-400 mt-1">In Use: ${inUseCount} • Pending: ${pendingCount}</div>
         </div>
       </div>
 
@@ -3680,57 +3695,99 @@ function renderBsEdufairContentHtml({ readOnly = false } = {}) {
         <div class="px-4 py-3 border-b border-line flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 class="text-sm font-extrabold text-white">Daftar BS untuk Edufair (${escapeHtml(selectedGen)})</h2>
-            <p class="text-[11px] text-slate-400">Catatan nominal TF, nominal balik, dan status transfer ke Ci Siska.</p>
+            <p class="text-[11px] text-slate-400">Catat Nominal TF &amp; Keperluan TF (status awal In Use), lalu input Nominal Balik saat pengembalian.</p>
           </div>
         </div>
         ${canEditThisGen && kasState.bsOpen ? `
-          <div class="p-4 border-b border-line bg-canvas/80 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 text-xs">
-            <input id="kas-bs-title" type="text" maxlength="120" placeholder="Keterangan (misal: BS Edufair)"
-              class="px-2.5 py-1.5 rounded-lg bg-surface border border-line-strong text-white" />
-            <input id="kas-bs-tf" type="number" min="0" step="1000" placeholder="Nominal TF (Rp)"
-              class="px-2.5 py-1.5 rounded-lg bg-surface border border-line-strong font-mono text-white" />
-            <input id="kas-bs-return" type="number" min="0" step="1000" placeholder="Nominal Balik (Rp)"
-              class="px-2.5 py-1.5 rounded-lg bg-surface border border-line-strong font-mono text-white" />
-            <select id="kas-bs-status" class="px-2.5 py-1.5 rounded-lg bg-surface border border-line-strong text-white">
-              <option value="pending">Pending (Belum TF ke Ci Siska)</option>
-              <option value="clear">Clear (Selesai)</option>
-            </select>
+          <div class="p-4 border-b border-line bg-canvas/80 grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs items-end">
+            <div>
+              <label for="kas-bs-tf" class="block text-[11px] font-bold text-slate-400 mb-1">Nominal TF (Rp)</label>
+              <input id="kas-bs-tf" type="number" min="1000" step="1000" placeholder="Masukkan Nominal TF"
+                class="w-full px-3 py-2 rounded-lg bg-surface border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
+            </div>
+            <div>
+              <label for="kas-bs-title" class="block text-[11px] font-bold text-slate-400 mb-1">Keperluan TF</label>
+              <input id="kas-bs-title" type="text" maxlength="120" placeholder="Misal: Bensin / Konsumsi Edufair"
+                class="w-full px-3 py-2 rounded-lg bg-surface border border-line-strong text-white focus:border-brand focus:outline-none" />
+            </div>
             <button type="button" data-action="kas-save-bs" data-gen="${escapeHtml(selectedGen)}"
-              class="px-3 py-1.5 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 font-extrabold">
-              Simpan BS
+              class="h-[38px] px-4 py-2 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 font-extrabold">
+              Simpan (In Use)
             </button>
           </div>
         ` : ''}
         <div class="divide-y divide-line/70">
           ${summary.bsEntries.length === 0
             ? '<div class="p-6 text-center text-xs text-slate-400">Belum ada catatan BS untuk Edufair pada generasi ini.</div>'
-            : summary.bsEntries.map((b) => `
-              <div class="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                <div class="min-w-0 space-y-0.5">
-                  <div class="flex items-center gap-2 flex-wrap">
-                    <span class="font-bold text-white">${escapeHtml(b.title)}</span>
-                    <span class="px-2 py-0.5 rounded text-[10px] font-bold ${b.status === 'clear' ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300' : 'bg-amber-500/15 border border-amber-400/40 text-amber-300'}">
-                      ${b.status === 'clear' ? 'Clear' : 'Pending (Belum TF ke Ci Siska)'}
-                    </span>
+            : summary.bsEntries.map((b) => {
+              const isEditingReturn = canEditThisGen && kasState.editingBsReturnId === b.id;
+              const diffAmount = Math.max(0, b.tfAmount - b.returnAmount);
+              const defaultNextStatus = b.status === 'in_use' ? 'pending' : b.status;
+              return `
+              <div class="px-4 py-3 space-y-2.5 text-xs">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div class="min-w-0 space-y-0.5">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="font-bold text-white">${escapeHtml(b.title)}</span>
+                      ${bsStatusBadge(b.status)}
+                    </div>
+                    <div class="text-[11px] text-slate-400 font-mono flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span>TF: <strong class="text-slate-200">${escapeHtml(formatRupiah(b.tfAmount))}</strong></span>
+                      <span>• Balik: <strong class="${b.returnAmount > 0 ? 'text-emerald-300' : 'text-slate-300'}">${escapeHtml(formatRupiah(b.returnAmount))}</strong></span>
+                      <span>• Selisih: <strong class="text-slate-200">${escapeHtml(formatRupiah(diffAmount))}</strong></span>
+                    </div>
                   </div>
-                  <div class="text-[11px] text-slate-400 font-mono">
-                    TF: <span class="text-slate-200">${escapeHtml(formatRupiah(b.tfAmount))}</span> • Balik: <span class="text-slate-200">${escapeHtml(formatRupiah(b.returnAmount))}</span>
-                  </div>
+                  ${canEditThisGen ? `
+                    <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                      <button type="button" data-action="kas-toggle-bs-return" data-bs-id="${escapeHtml(b.id)}"
+                        class="px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors ${
+                          isEditingReturn
+                            ? 'bg-brand/20 border-brand/50 text-brand-soft'
+                            : 'bg-sky-500/15 hover:bg-sky-500/20 border-sky-500/40 text-sky-300'
+                        }">
+                        ${isEditingReturn ? 'Tutup' : 'Nominal Balik'}
+                      </button>
+                      <button type="button" data-action="kas-toggle-bs-status" data-gen="${escapeHtml(selectedGen)}" data-bs-id="${escapeHtml(b.id)}" data-next-status="${b.status === 'clear' ? 'pending' : 'clear'}"
+                        class="px-2.5 py-1 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-[11px] font-bold text-slate-200">
+                        ${b.status === 'clear' ? 'Set Pending' : 'Tandai Clear'}
+                      </button>
+                      <button type="button" data-action="kas-delete-bs" data-gen="${escapeHtml(selectedGen)}" data-bs-id="${escapeHtml(b.id)}"
+                        class="px-2.5 py-1 rounded-lg bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-[11px] font-bold text-red-300">
+                        Hapus
+                      </button>
+                    </div>
+                  ` : ''}
                 </div>
-                ${canEditThisGen ? `
-                  <div class="flex items-center gap-2 shrink-0">
-                    <button type="button" data-action="kas-toggle-bs-status" data-gen="${escapeHtml(selectedGen)}" data-bs-id="${escapeHtml(b.id)}" data-next-status="${b.status === 'clear' ? 'pending' : 'clear'}"
-                      class="px-2.5 py-1 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-[11px] font-bold text-slate-200">
-                      ${b.status === 'clear' ? 'Set Pending' : 'Tandai Clear'}
-                    </button>
-                    <button type="button" data-action="kas-delete-bs" data-gen="${escapeHtml(selectedGen)}" data-bs-id="${escapeHtml(b.id)}"
-                      class="px-2.5 py-1 rounded-lg bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-[11px] font-bold text-red-300">
-                      Hapus
-                    </button>
+                ${isEditingReturn ? `
+                  <div class="p-3 rounded-xl bg-canvas border border-line grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
+                    <div>
+                      <label for="kas-bs-return-input-${escapeHtml(b.id)}" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Nominal Balik (Rp)</label>
+                      <input id="kas-bs-return-input-${escapeHtml(b.id)}" type="number" min="0" step="1000" value="${b.returnAmount > 0 ? b.returnAmount : ''}" placeholder="Masukkan Nominal Balik"
+                        class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
+                    </div>
+                    <div>
+                      <label for="kas-bs-status-input-${escapeHtml(b.id)}" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Status BS</label>
+                      <select id="kas-bs-status-input-${escapeHtml(b.id)}" class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-line-strong text-white focus:border-brand focus:outline-none">
+                        <option value="in_use"${defaultNextStatus === 'in_use' ? ' selected' : ''}>In Use</option>
+                        <option value="pending"${defaultNextStatus === 'pending' ? ' selected' : ''}>Pending</option>
+                        <option value="clear"${defaultNextStatus === 'clear' ? ' selected' : ''}>Clear</option>
+                      </select>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                      <button type="button" data-action="kas-save-bs-return" data-gen="${escapeHtml(selectedGen)}" data-bs-id="${escapeHtml(b.id)}"
+                        class="flex-1 px-3 py-1.5 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 font-extrabold">
+                        Simpan
+                      </button>
+                      <button type="button" data-action="kas-toggle-bs-return" data-bs-id="${escapeHtml(b.id)}"
+                        class="px-2.5 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong font-bold text-slate-300">
+                        Batal
+                      </button>
+                    </div>
                   </div>
                 ` : ''}
               </div>
-            `).join('')}
+            `;
+            }).join('')}
         </div>
       </div>
     </div>
@@ -4158,22 +4215,56 @@ async function handleKasAction(action, actionEl) {
 
     if (action === 'kas-save-bs') {
       if (!canManageUangKas()) return;
-      const title = clampText(document.getElementById('kas-bs-title')?.value || 'BS Edufair', 160) || 'BS Edufair';
       const tfAmount = sanitizeFeeAmount(document.getElementById('kas-bs-tf')?.value ?? 0);
-      const returnAmount = sanitizeFeeAmount(document.getElementById('kas-bs-return')?.value ?? 0);
-      const status = document.getElementById('kas-bs-status')?.value === 'clear' ? 'clear' : 'pending';
+      const title = clampText(document.getElementById('kas-bs-title')?.value || '', 160);
+      if (tfAmount <= 0) {
+        showToast('Masukkan Nominal TF yang valid.', 'error');
+        return;
+      }
+      if (!title) {
+        showToast('Masukkan Keperluan TF terlebih dahulu.', 'error');
+        return;
+      }
       const entryId = push(ref(db, `uangKas/ledgers/${gen}/bsEdufair`)).key;
       await update(ref(db, `uangKas/ledgers/${gen}/bsEdufair/${entryId}`), {
         title,
         tfAmount,
-        returnAmount,
-        status,
+        returnAmount: 0,
+        status: 'in_use',
         note: '',
         updatedAt: nowTs,
         updatedBy: actor
       });
       kasState.bsOpen = false;
-      showToast('Catatan BS Edufair disimpan.', 'success');
+      showToast(`BS Edufair disimpan (In Use): ${title} • ${formatRupiah(tfAmount)}.`, 'success');
+      scheduleRender();
+      return;
+    }
+
+    if (action === 'kas-toggle-bs-return') {
+      if (!canManageUangKas()) return;
+      const bsId = String(actionEl?.dataset?.bsId || '').trim();
+      kasState.editingBsReturnId = kasState.editingBsReturnId === bsId ? '' : bsId;
+      scheduleRender();
+      return;
+    }
+
+    if (action === 'kas-save-bs-return') {
+      if (!canManageUangKas()) return;
+      const bsId = String(actionEl?.dataset?.bsId || '').trim();
+      if (!bsId) return;
+      const returnAmount = sanitizeFeeAmount(document.getElementById(`kas-bs-return-input-${bsId}`)?.value ?? 0);
+      const rawStatus = String(document.getElementById(`kas-bs-status-input-${bsId}`)?.value || 'pending');
+      const status = rawStatus === 'clear' ? 'clear' : (rawStatus === 'in_use' ? 'in_use' : 'pending');
+      await update(ref(db, `uangKas/ledgers/${gen}/bsEdufair/${bsId}`), {
+        returnAmount,
+        status,
+        updatedAt: nowTs,
+        updatedBy: actor
+      });
+      kasState.editingBsReturnId = '';
+      const label = status === 'clear' ? 'Clear' : (status === 'in_use' ? 'In Use' : 'Pending');
+      showToast(`Nominal Balik disimpan (${formatRupiah(returnAmount)}) • Status: ${label}.`, 'success');
       scheduleRender();
       return;
     }
@@ -4181,14 +4272,16 @@ async function handleKasAction(action, actionEl) {
     if (action === 'kas-toggle-bs-status') {
       if (!canManageUangKas()) return;
       const bsId = actionEl.dataset.bsId || '';
-      const nextStatus = actionEl.dataset.nextStatus === 'clear' ? 'clear' : 'pending';
+      const rawNext = String(actionEl.dataset.nextStatus || 'clear');
+      const nextStatus = rawNext === 'clear' ? 'clear' : (rawNext === 'in_use' ? 'in_use' : 'pending');
       if (!bsId) return;
       await update(ref(db, `uangKas/ledgers/${gen}/bsEdufair/${bsId}`), {
         status: nextStatus,
         updatedAt: nowTs,
         updatedBy: actor
       });
-      showToast(`Status BS Edufair diubah ke ${nextStatus === 'clear' ? 'Clear' : 'Pending'}.`, 'success');
+      const label = nextStatus === 'clear' ? 'Clear' : (nextStatus === 'in_use' ? 'In Use' : 'Pending');
+      showToast(`Status BS Edufair diubah ke ${label}.`, 'success');
       return;
     }
 
@@ -4199,6 +4292,7 @@ async function handleKasAction(action, actionEl) {
       const updates = {};
       updates[`uangKas/ledgers/${gen}/bsEdufair/${bsId}`] = null;
       await update(ref(db), updates);
+      if (kasState.editingBsReturnId === bsId) kasState.editingBsReturnId = '';
       showToast('Catatan BS Edufair dihapus.', 'info');
       return;
     }
