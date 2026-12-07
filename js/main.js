@@ -2078,7 +2078,7 @@ function applyTheme(mode, { persist = true, animate = false } = {}) {
   root.classList.toggle('dark', !isLight);
 
   const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) metaTheme.setAttribute('content', isLight ? '#EDE8DF' : '#07111A');
+  if (metaTheme) metaTheme.setAttribute('content', isLight ? '#EDE8DF' : '#081014');
 
   const btn = document.getElementById('btn-theme-toggle');
   const sunIcon = document.getElementById('theme-icon-sun');
