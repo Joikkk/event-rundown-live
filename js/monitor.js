@@ -460,6 +460,7 @@ function openMobileMenuSheet() {
   const UI_STYLE_LABELS = {
     glassmorphism: 'Glassmorphism',
     'liquid-glass': 'Liquid Glass',
+    'liqglass-v2': 'LiqGlass v2',
     neomorphism: 'Neomorphism',
     claymorphism: 'Claymorphism',
     v1: 'V1 (Klasik)'

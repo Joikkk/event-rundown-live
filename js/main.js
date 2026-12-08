@@ -2065,6 +2065,7 @@ const UI_STYLE_STORAGE_KEY = 'camvis_ui_style';
 const UI_STYLE_META = {
   glassmorphism: { label: 'Glassmorphism', darkMeta: '#040A14', lightMeta: '#EDE8DF' },
   'liquid-glass': { label: 'Liquid Glass', darkMeta: '#040A14', lightMeta: '#EDE8DF' },
+  'liqglass-v2': { label: 'LiqGlass v2', darkMeta: '#040A14', lightMeta: '#EDE8DF' },
   neomorphism: { label: 'Neomorphism', darkMeta: '#16202A', lightMeta: '#EDE8DF' },
   claymorphism: { label: 'Claymorphism', darkMeta: '#151E2B', lightMeta: '#E7ECE9' },
   v1: { label: 'V1 (Klasik)', darkMeta: '#090B0E', lightMeta: '#EDE8DF' }

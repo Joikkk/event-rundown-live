@@ -3056,6 +3056,11 @@ html[data-theme="light"] .camvis-sheet-row-sub {
   border-top: 0 !important;
 }
 
+.camvis-uistyle-dialog {
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+}
+
 /* Modal Option Cards (Zero blur inside thumbnails for instant open) */
 .camvis-uistyle-card {
   display: flex;
@@ -3284,6 +3289,70 @@ html[data-theme="light"] .ui-preview-thumb.is-liquid-glass .uip-line { backgroun
 html[data-theme="light"] .ui-preview-thumb.is-liquid-glass .uip-btn {
   background: linear-gradient(180deg, #3D697D 0%, #2A4958 60%, #1B3340 100%);
   box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.45), 0 3px 7px rgba(42, 73, 88, 0.30);
+}
+
+/* Thumb 2B: LiqGlass v2 (iOS Clear Crystal + Twin-Corner Diagonal Specular Rim, Zero backdrop-filter) */
+.ui-preview-thumb.is-liqglass-v2 {
+  background:
+    radial-gradient(circle at 84% 16%, rgba(14, 165, 233, 0.88) 0%, transparent 52%),
+    radial-gradient(circle at 16% 84%, rgba(99, 102, 241, 0.72) 0%, transparent 54%),
+    radial-gradient(circle at 48% 42%, rgba(20, 184, 166, 0.56) 0%, transparent 50%),
+    radial-gradient(circle at 18% 18%, rgba(168, 85, 247, 0.36) 0%, transparent 44%),
+    #040A14;
+}
+.ui-preview-thumb.is-liqglass-v2 .uip-pill,
+.ui-preview-thumb.is-liqglass-v2 .uip-card {
+  background:
+    radial-gradient(62% 58% at 0% 0%, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0) 68%),
+    radial-gradient(56% 52% at 100% 100%, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0) 70%),
+    linear-gradient(160deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.04) 48%, rgba(255, 255, 255, 0.10) 100%),
+    rgba(16, 22, 32, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  border-top-color: rgba(255, 255, 255, 0.74);
+  border-left-color: rgba(255, 255, 255, 0.60);
+  border-bottom-color: rgba(255, 255, 255, 0.52);
+  box-shadow:
+    0 8px 16px rgba(0, 0, 0, 0.40),
+    inset 1px 1px 1px rgba(255, 255, 255, 0.82),
+    inset -1px -1px 1px rgba(255, 255, 255, 0.46);
+  border-radius: 14px;
+}
+.ui-preview-thumb.is-liqglass-v2 .uip-line { background: rgba(255, 255, 255, 0.90); }
+.ui-preview-thumb.is-liqglass-v2 .uip-btn {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.24) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.56);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78), 0 2px 6px rgba(0, 0, 0, 0.28);
+}
+html[data-theme="light"] .ui-preview-thumb.is-liqglass-v2 {
+  background:
+    radial-gradient(circle at 84% 16%, rgba(56, 189, 248, 0.58) 0%, transparent 54%),
+    radial-gradient(circle at 16% 84%, rgba(184, 206, 200, 0.96) 0%, transparent 56%),
+    radial-gradient(circle at 48% 36%, rgba(125, 211, 252, 0.48) 0%, transparent 52%),
+    radial-gradient(circle at 18% 18%, rgba(42, 73, 88, 0.18) 0%, transparent 45%),
+    #EDE8DF;
+}
+html[data-theme="light"] .ui-preview-thumb.is-liqglass-v2 .uip-pill,
+html[data-theme="light"] .ui-preview-thumb.is-liqglass-v2 .uip-card {
+  background:
+    radial-gradient(62% 58% at 0% 0%, rgba(255, 255, 255, 0.98) 0%, rgba(255, 255, 255, 0) 68%),
+    radial-gradient(56% 52% at 100% 100%, rgba(255, 255, 255, 0.76) 0%, rgba(255, 255, 255, 0) 70%),
+    linear-gradient(160deg, rgba(255, 255, 255, 0.78) 0%, rgba(250, 248, 244, 0.48) 50%, rgba(255, 255, 255, 0.64) 100%),
+    rgba(250, 248, 244, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.86);
+  border-top-color: rgba(255, 255, 255, 1);
+  border-left-color: rgba(255, 255, 255, 0.96);
+  border-bottom-color: rgba(255, 255, 255, 0.94);
+  box-shadow:
+    0 8px 16px rgba(42, 73, 88, 0.18),
+    0 0 0 1px rgba(42, 73, 88, 0.10),
+    inset 1px 1px 1px rgba(255, 255, 255, 1),
+    inset -1px -1px 1px rgba(255, 255, 255, 0.86);
+}
+html[data-theme="light"] .ui-preview-thumb.is-liqglass-v2 .uip-line { background: rgba(28, 52, 64, 0.72); }
+html[data-theme="light"] .ui-preview-thumb.is-liqglass-v2 .uip-btn {
+  background: linear-gradient(180deg, rgba(42, 73, 88, 0.86) 0%, rgba(30, 54, 66, 0.94) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 2px 6px rgba(42, 73, 88, 0.24);
 }
 
 /* Thumb 3: Neomorphism */
@@ -3652,6 +3721,285 @@ html[data-ui-style="liquid-glass"][data-theme="light"] .camvis-sheet-panel {
       0 14px 28px -8px rgba(42, 73, 88, 0.16),
       inset 0 2px 2px rgba(255, 255, 255, 1),
       inset 0 -2.5px 6px rgba(42, 73, 88, 0.16) !important;
+  }
+}
+
+/* ==================== STYLE 2B: LIQGLASS V2 (iOS CLEAR CRYSTAL + TWIN-CORNER DIAGONAL FRESNEL RIM) ==================== */
+html[data-ui-style="liqglass-v2"]:not([data-theme="light"]) body {
+  background-color: #040A14;
+}
+
+/* Clear Neutral Smoked-Crystal Cards (Smooth optical blur, no heavy cyan card tint, twin-corner Fresnel glints) */
+html[data-ui-style="liqglass-v2"]:not([data-theme="light"]) .bg-surface,
+html[data-ui-style="liqglass-v2"]:not([data-theme="light"]) .jtb-toolbar-card,
+html[data-ui-style="liqglass-v2"]:not([data-theme="light"]) .jtb-filter-bar,
+html[data-ui-style="liqglass-v2"]:not([data-theme="light"]) .jtb-table-card {
+  background:
+    radial-gradient(56% 52% at 0% 0%, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 68%),
+    radial-gradient(52% 48% at 100% 100%, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0) 70%),
+    linear-gradient(160deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.03) 48%, rgba(255, 255, 255, 0.07) 100%),
+    rgba(16, 22, 32, 0.40) !important;
+  backdrop-filter: blur(16px) saturate(155%) brightness(1.08);
+  -webkit-backdrop-filter: blur(16px) saturate(155%) brightness(1.08);
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  border-top-color: rgba(255, 255, 255, 0.58) !important;
+  border-left-color: rgba(255, 255, 255, 0.46) !important;
+  border-bottom-color: rgba(255, 255, 255, 0.42) !important;
+  box-shadow:
+    0 18px 42px -14px rgba(0, 0, 0, 0.40),
+    0 0 0 0.5px rgba(255, 255, 255, 0.18),
+    inset 1px 1px 1.5px rgba(255, 255, 255, 0.62),
+    inset -1px -1px 1.5px rgba(255, 255, 255, 0.36),
+    inset 0 14px 26px -18px rgba(255, 255, 255, 0.24),
+    inset 0 -14px 24px -18px rgba(255, 255, 255, 0.12) !important;
+}
+html[data-ui-style="liqglass-v2"][data-theme="light"] .bg-surface,
+html[data-ui-style="liqglass-v2"][data-theme="light"] .jtb-toolbar-card,
+html[data-ui-style="liqglass-v2"][data-theme="light"] .jtb-filter-bar,
+html[data-ui-style="liqglass-v2"][data-theme="light"] .jtb-table-card {
+  background:
+    radial-gradient(56% 52% at 0% 0%, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0) 68%),
+    radial-gradient(52% 48% at 100% 100%, rgba(255, 255, 255, 0.68) 0%, rgba(255, 255, 255, 0) 70%),
+    linear-gradient(160deg, rgba(255, 255, 255, 0.72) 0%, rgba(250, 248, 244, 0.44) 52%, rgba(255, 255, 255, 0.58) 100%),
+    rgba(250, 248, 244, 0.52) !important;
+  backdrop-filter: blur(16px) saturate(150%) brightness(1.03);
+  -webkit-backdrop-filter: blur(16px) saturate(150%) brightness(1.03);
+  border: 1px solid rgba(255, 255, 255, 0.82) !important;
+  border-top-color: rgba(255, 255, 255, 0.98) !important;
+  border-left-color: rgba(255, 255, 255, 0.92) !important;
+  border-bottom-color: rgba(255, 255, 255, 0.90) !important;
+  box-shadow:
+    0 16px 38px -14px rgba(42, 73, 88, 0.16),
+    0 0 0 1px rgba(42, 73, 88, 0.11),
+    inset 1px 1px 1.5px rgba(255, 255, 255, 1),
+    inset -1px -1px 1.5px rgba(255, 255, 255, 0.88),
+    inset 0 14px 26px -18px rgba(255, 255, 255, 0.90),
+    inset 0 -12px 22px -18px rgba(42, 73, 88, 0.10) !important;
+}
+
+/* Concentric Inner Nested Tiles & Crisp Form Fields */
+html[data-ui-style="liqglass-v2"]:not([data-theme="light"]) .bg-surface .bg-canvas,
+html[data-ui-style="liqglass-v2"]:not([data-theme="light"]) .bg-surface .bg-canvas\/80,
+html[data-ui-style="liqglass-v2"]:not([data-theme="light"]) .bg-surface .bg-canvas\/70,
+html[data-ui-style="liqglass-v2"]:not([data-theme="light"]) main input:not([type="checkbox"]):not([type="radio"]),
+html[data-ui-style="liqglass-v2"]:not([data-theme="light"]) main select,
+html[data-ui-style="liqglass-v2"]:not([data-theme="light"]) main textarea {
+  background-color: rgba(12, 18, 28, 0.34) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+  box-shadow:
+    inset 1px 1px 1px rgba(255, 255, 255, 0.24),
+    inset -1px -1px 1px rgba(255, 255, 255, 0.12);
+}
+html[data-ui-style="liqglass-v2"][data-theme="light"] .bg-surface .bg-canvas,
+html[data-ui-style="liqglass-v2"][data-theme="light"] .bg-surface .bg-canvas\/80,
+html[data-ui-style="liqglass-v2"][data-theme="light"] .bg-surface .bg-canvas\/70,
+html[data-ui-style="liqglass-v2"][data-theme="light"] main input:not([type="checkbox"]):not([type="radio"]),
+html[data-ui-style="liqglass-v2"][data-theme="light"] main select,
+html[data-ui-style="liqglass-v2"][data-theme="light"] main textarea {
+  background-color: rgba(255, 255, 255, 0.52) !important;
+  border-color: rgba(255, 255, 255, 0.90) !important;
+  box-shadow:
+    0 0 0 1px rgba(42, 73, 88, 0.08),
+    inset 1px 1px 1px rgba(255, 255, 255, 0.96),
+    inset -1px -1px 1px rgba(255, 255, 255, 0.72);
+}
+
+/* Modals retain strong contrast while keeping Clear-Crystal twin-corner rim */
+html[data-ui-style="liqglass-v2"]:not([data-theme="light"]) .modal-backdrop .bg-surface {
+  background:
+    radial-gradient(56% 48% at 0% 0%, rgba(255, 255, 255, 0.16) 0%, transparent 66%),
+    radial-gradient(52% 44% at 100% 100%, rgba(255, 255, 255, 0.10) 0%, transparent 68%),
+    rgba(14, 21, 32, 0.84) !important;
+}
+html[data-ui-style="liqglass-v2"][data-theme="light"] .modal-backdrop .bg-surface {
+  background:
+    radial-gradient(56% 48% at 0% 0%, rgba(255, 255, 255, 0.98) 0%, transparent 66%),
+    radial-gradient(52% 44% at 100% 100%, rgba(255, 255, 255, 0.80) 0%, transparent 68%),
+    rgba(252, 250, 246, 0.90) !important;
+}
+
+/* Concentric Squircle Corner Geometry & Specular Hover Response */
+html[data-ui-style="liqglass-v2"] main section[id^="view-"] .bg-surface.rounded-2xl,
+html[data-ui-style="liqglass-v2"] .jtb-toolbar-card,
+html[data-ui-style="liqglass-v2"] .jtb-filter-bar,
+html[data-ui-style="liqglass-v2"] .jtb-table-card {
+  border-radius: 28px;
+}
+html[data-ui-style="liqglass-v2"] .modal-backdrop .bg-surface {
+  border-radius: 30px;
+}
+html[data-ui-style="liqglass-v2"] .bg-surface .bg-canvas,
+html[data-ui-style="liqglass-v2"] .bg-surface .bg-canvas\/80,
+html[data-ui-style="liqglass-v2"] .bg-surface .bg-canvas\/70,
+html[data-ui-style="liqglass-v2"] main input:not([type="checkbox"]):not([type="radio"]),
+html[data-ui-style="liqglass-v2"] main select,
+html[data-ui-style="liqglass-v2"] main textarea {
+  border-radius: 16px;
+}
+html[data-ui-style="liqglass-v2"]:not([data-theme="light"]) main section[id^="view-"] .bg-surface.rounded-2xl:hover {
+  border-top-color: rgba(255, 255, 255, 0.72) !important;
+  border-left-color: rgba(255, 255, 255, 0.58) !important;
+  border-bottom-color: rgba(255, 255, 255, 0.54) !important;
+}
+html[data-ui-style="liqglass-v2"][data-theme="light"] main section[id^="view-"] .bg-surface.rounded-2xl:hover {
+  border-color: rgba(255, 255, 255, 1) !important;
+}
+html[data-ui-style="liqglass-v2"] .camvis-uistyle-footer-btn {
+  border-radius: 9999px;
+}
+
+/* Top Bar with Clear Crystal Specular Rim */
+html[data-ui-style="liqglass-v2"]:not([data-theme="light"]) .camvis-top-bar {
+  background: linear-gradient(180deg, rgba(20, 28, 40, 0.66) 0%, rgba(14, 20, 30, 0.52) 100%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.34);
+  backdrop-filter: blur(16px) saturate(160%) brightness(1.06);
+  -webkit-backdrop-filter: blur(16px) saturate(160%) brightness(1.06);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32), inset 0 -1px 0 rgba(255, 255, 255, 0.18);
+}
+html[data-ui-style="liqglass-v2"][data-theme="light"] .camvis-top-bar {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.84) 0%, rgba(250, 248, 244, 0.68) 100%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(16px) saturate(150%) brightness(1.03);
+  -webkit-backdrop-filter: blur(16px) saturate(150%) brightness(1.03);
+  box-shadow: 0 8px 24px rgba(42, 73, 88, 0.10), inset 0 -1px 0 rgba(42, 73, 88, 0.10);
+}
+
+/* Frosted Crystal Capsules: Floating Pill Nav, Mobile Bottom Nav & Desktop Footer Icon Button */
+html[data-ui-style="liqglass-v2"]:not([data-theme="light"]) .camvis-side-rail,
+html[data-ui-style="liqglass-v2"]:not([data-theme="light"]) .camvis-compact-bnav,
+html[data-ui-style="liqglass-v2"]:not([data-theme="light"]) #mobile-bottom-nav-root > nav,
+html[data-ui-style="liqglass-v2"]:not([data-theme="light"]) .camvis-uistyle-footer-btn {
+  background:
+    radial-gradient(60% 80% at 8% 0%, rgba(255, 255, 255, 0.24) 0%, transparent 66%),
+    radial-gradient(50% 70% at 96% 100%, rgba(255, 255, 255, 0.14) 0%, transparent 66%),
+    rgba(18, 26, 38, 0.56) !important;
+  border: 1px solid rgba(255, 255, 255, 0.36) !important;
+  border-top-color: rgba(255, 255, 255, 0.66) !important;
+  border-bottom-color: rgba(255, 255, 255, 0.44) !important;
+  backdrop-filter: blur(16px) saturate(165%) brightness(1.08);
+  -webkit-backdrop-filter: blur(16px) saturate(165%) brightness(1.08);
+  box-shadow:
+    0 16px 38px -10px rgba(0, 0, 0, 0.46),
+    inset 1px 1px 1.5px rgba(255, 255, 255, 0.66),
+    inset -1px -1px 1.5px rgba(255, 255, 255, 0.34) !important;
+}
+html[data-ui-style="liqglass-v2"][data-theme="light"] .camvis-side-rail,
+html[data-ui-style="liqglass-v2"][data-theme="light"] .camvis-compact-bnav,
+html[data-ui-style="liqglass-v2"][data-theme="light"] #mobile-bottom-nav-root > nav,
+html[data-ui-style="liqglass-v2"][data-theme="light"] .camvis-uistyle-footer-btn {
+  background:
+    radial-gradient(60% 80% at 8% 0%, rgba(255, 255, 255, 0.96) 0%, transparent 68%),
+    radial-gradient(50% 70% at 96% 100%, rgba(255, 255, 255, 0.72) 0%, transparent 68%),
+    rgba(250, 248, 244, 0.66) !important;
+  border: 1px solid rgba(255, 255, 255, 0.88) !important;
+  border-top-color: rgba(255, 255, 255, 1) !important;
+  border-bottom-color: rgba(255, 255, 255, 0.94) !important;
+  backdrop-filter: blur(16px) saturate(155%) brightness(1.04);
+  -webkit-backdrop-filter: blur(16px) saturate(155%) brightness(1.04);
+  box-shadow:
+    0 14px 34px -10px rgba(42, 73, 88, 0.18),
+    0 0 0 1px rgba(42, 73, 88, 0.10),
+    inset 1px 1px 1.5px rgba(255, 255, 255, 1),
+    inset -1px -1px 1.5px rgba(255, 255, 255, 0.86) !important;
+}
+
+/* Luminous Frosted-Silver Active Nav Pills & Buttons (Reference Image Play Capsule) */
+html[data-ui-style="liqglass-v2"]:not([data-theme="light"]) .camvis-rail-item.is-active,
+html[data-ui-style="liqglass-v2"]:not([data-theme="light"]) .camvis-compact-bnav-btn.is-active {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.30) 0%, rgba(255, 255, 255, 0.16) 100%) !important;
+  border-color: rgba(255, 255, 255, 0.54) !important;
+  color: #FFFFFF !important;
+  box-shadow:
+    0 6px 16px rgba(0, 0, 0, 0.28),
+    inset 1px 1px 1px rgba(255, 255, 255, 0.72),
+    inset -1px -1px 1px rgba(255, 255, 255, 0.32) !important;
+}
+html[data-ui-style="liqglass-v2"][data-theme="light"] .camvis-rail-item.is-active,
+html[data-ui-style="liqglass-v2"][data-theme="light"] .camvis-compact-bnav-btn.is-active {
+  box-shadow:
+    0 6px 16px rgba(42, 73, 88, 0.22),
+    inset 1px 1px 1px rgba(255, 255, 255, 0.40),
+    inset -1px -1px 1px rgba(15, 31, 40, 0.28) !important;
+}
+html[data-ui-style="liqglass-v2"]:not([data-theme="light"]) .bg-elevated {
+  background-color: rgba(255, 255, 255, 0.14) !important;
+  border-color: rgba(255, 255, 255, 0.26) !important;
+  box-shadow: inset 1px 1px 1px rgba(255, 255, 255, 0.34), inset -1px -1px 1px rgba(255, 255, 255, 0.14);
+}
+html[data-ui-style="liqglass-v2"][data-theme="light"] .bg-elevated {
+  box-shadow: inset 1px 1px 1px rgba(255, 255, 255, 0.85), inset -1px -1px 1px rgba(42, 73, 88, 0.08);
+}
+html[data-ui-style="liqglass-v2"]:not([data-theme="light"]) .bg-brand {
+  box-shadow:
+    0 10px 22px -6px rgba(56, 189, 248, 0.42),
+    inset 0 2px 1px rgba(255, 255, 255, 0.65),
+    inset 0 -2px 4px rgba(3, 105, 161, 0.40) !important;
+}
+html[data-ui-style="liqglass-v2"][data-theme="light"] .bg-brand {
+  box-shadow:
+    0 10px 20px -6px rgba(42, 73, 88, 0.28),
+    inset 0 2px 1px rgba(255, 255, 255, 0.36),
+    inset 0 -2px 4px rgba(14, 29, 38, 0.38) !important;
+}
+html[data-ui-style="liqglass-v2"]:not([data-theme="light"]) .camvis-sheet-panel {
+  background:
+    radial-gradient(65% 45% at 15% 0%, rgba(255, 255, 255, 0.16) 0%, transparent 62%),
+    rgba(16, 22, 32, 0.84);
+  border-color: rgba(255, 255, 255, 0.38);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: 0 -18px 42px rgba(0, 0, 0, 0.50), inset 0 1.5px 1.5px rgba(255, 255, 255, 0.56);
+}
+html[data-ui-style="liqglass-v2"][data-theme="light"] .camvis-sheet-panel {
+  background:
+    radial-gradient(65% 45% at 15% 0%, rgba(255, 255, 255, 0.98) 0%, transparent 62%),
+    rgba(252, 250, 246, 0.90);
+  border-color: rgba(255, 255, 255, 0.98);
+  backdrop-filter: blur(18px) saturate(155%);
+  -webkit-backdrop-filter: blur(18px) saturate(155%);
+  box-shadow: 0 -16px 38px rgba(42, 73, 88, 0.18), inset 0 1.5px 1.5px rgba(255, 255, 255, 1);
+}
+
+@media (max-width: 767px) {
+  html[data-ui-style="liqglass-v2"] main section[id^="view-"] .bg-surface.rounded-2xl {
+    border-radius: 22px;
+  }
+  html[data-ui-style="liqglass-v2"]:not([data-theme="light"]) .bg-surface,
+  html[data-ui-style="liqglass-v2"]:not([data-theme="light"]) .jtb-row {
+    background:
+      radial-gradient(56% 52% at 0% 0%, rgba(255, 255, 255, 0.20) 0%, transparent 68%),
+      radial-gradient(52% 48% at 100% 100%, rgba(255, 255, 255, 0.12) 0%, transparent 70%),
+      rgba(16, 22, 32, 0.62) !important;
+    border: 1px solid rgba(255, 255, 255, 0.28) !important;
+    border-top-color: rgba(255, 255, 255, 0.54) !important;
+    border-left-color: rgba(255, 255, 255, 0.44) !important;
+    border-bottom-color: rgba(255, 255, 255, 0.40) !important;
+    border-radius: 22px;
+    backdrop-filter: blur(11px) saturate(145%) brightness(1.05);
+    -webkit-backdrop-filter: blur(11px) saturate(145%) brightness(1.05);
+    box-shadow:
+      0 14px 30px -10px rgba(0, 0, 0, 0.42),
+      inset 1px 1px 1.5px rgba(255, 255, 255, 0.56),
+      inset -1px -1px 1.5px rgba(255, 255, 255, 0.30) !important;
+  }
+  html[data-ui-style="liqglass-v2"][data-theme="light"] .bg-surface,
+  html[data-ui-style="liqglass-v2"][data-theme="light"] .jtb-row {
+    background:
+      radial-gradient(56% 52% at 0% 0%, rgba(255, 255, 255, 0.96) 0%, transparent 68%),
+      radial-gradient(52% 48% at 100% 100%, rgba(255, 255, 255, 0.72) 0%, transparent 70%),
+      rgba(250, 248, 244, 0.72) !important;
+    border: 1px solid rgba(255, 255, 255, 0.86) !important;
+    border-top-color: rgba(255, 255, 255, 1) !important;
+    border-left-color: rgba(255, 255, 255, 0.95) !important;
+    border-bottom-color: rgba(255, 255, 255, 0.92) !important;
+    border-radius: 22px;
+    backdrop-filter: blur(11px) saturate(145%) brightness(1.02);
+    -webkit-backdrop-filter: blur(11px) saturate(145%) brightness(1.02);
+    box-shadow:
+      0 14px 28px -10px rgba(42, 73, 88, 0.16),
+      0 0 0 1px rgba(42, 73, 88, 0.10),
+      inset 1px 1px 1.5px rgba(255, 255, 255, 1),
+      inset -1px -1px 1.5px rgba(255, 255, 255, 0.84) !important;
   }
 }
 
