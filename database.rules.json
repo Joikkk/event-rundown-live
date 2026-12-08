@@ -538,7 +538,7 @@
     "edufairs": {
       ".read": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && root.child('userAccounts').child(auth.uid).child('role').val() !== 'Ex-BPH'))",
       "$edufairId": {
-        ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && ((root.child('userAccounts').child(auth.uid).child('role').val() === 'Admin' || (!root.child('userAccounts').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22'))) || (root.child('userAccounts').child(auth.uid).child('role').val() === 'BPH' && newData.exists()))))",
+        ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && ((root.child('userAccounts').child(auth.uid).child('role').val() !== 'Ca-BPH' && root.child('userAccounts').child(auth.uid).child('role').val() !== 'Ex-BPH' && root.child('userAccounts').child(auth.uid).child('role').val() !== 'Member' && root.child('userAccounts').child(auth.uid).child('role').val() !== 'BPH') || (root.child('userAccounts').child(auth.uid).child('role').val() === 'BPH' && newData.exists()))))",
         "schoolName": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 160" },
         "date": { ".validate": "newData.isString() && newData.val().matches(/^\\d{4}-\\d{2}-\\d{2}$/)" },
         "departureTime": { ".validate": "newData.isString() && newData.val().matches(/^([01]\\d|2[0-3]):[0-5]\\d$/)" },
@@ -555,7 +555,7 @@
         },
         "attendance": {
           "$picId": {
-            ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userAccounts').child(auth.uid).child('role').val() === 'Admin' || (!data.exists() && (root.child('pics').child($picId).child('linkedUid').val() === auth.uid || root.child('userAccounts').child(auth.uid).child('linkedPicId').val() === $picId)))))",
+            ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && ((root.child('userAccounts').child(auth.uid).child('role').val() !== 'Ca-BPH' && root.child('userAccounts').child(auth.uid).child('role').val() !== 'Ex-BPH' && root.child('userAccounts').child(auth.uid).child('role').val() !== 'Member' && root.child('userAccounts').child(auth.uid).child('role').val() !== 'BPH') || (!data.exists() && (root.child('pics').child($picId).child('linkedUid').val() === auth.uid || root.child('userAccounts').child(auth.uid).child('linkedPicId').val() === $picId)))))",
             "picName": { ".validate": "newData.isString() && newData.val().length <= 120" },
             "checkIn": { ".validate": "newData.isString() && newData.val().matches(/^([01]\\d|2[0-3]):[0-5]\\d$/)" },
             "checkOut": { ".validate": "newData.isString() && newData.val().matches(/^([01]\\d|2[0-3]):[0-5]\\d$/)" },

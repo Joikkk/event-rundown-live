@@ -44,10 +44,12 @@ const edufairState = {
   addTfAmount: '',
   addPicIds: [],
   addPicSearch: '',
+  addPicOpen: false,
   editingDetailId: '',
   editingPicsId: '',
   editPicIds: [],
   editPicSearch: '',
+  editPicOpen: true,
   editingBsId: '',
   editingTransportId: '',
   absenStartDate: '',
@@ -246,32 +248,69 @@ function renderPicPickerHtml({ prefix, selectedIds, searchQuery }) {
   const q = String(searchQuery || '').trim().toLowerCase();
   const filtered = q ? pics.filter((p) => p.name.toLowerCase().includes(q)) : pics;
   const selSet = new Set(selectedIds || []);
+  const isOpen = prefix === 'add' ? Boolean(edufairState.addPicOpen || q) : Boolean(edufairState.editPicOpen || q);
+  const selectedPics = pics.filter((p) => selSet.has(p.id));
+
   return `
     <div class="space-y-2">
       <div class="flex items-center justify-between gap-2 flex-wrap">
         <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">PIC Berangkat (${selSet.size} dipilih)</span>
-        <input type="text" data-edufair-pic-search="${escapeHtml(prefix)}" value="${escapeHtml(searchQuery || '')}"
-          placeholder="Cari nama PIC..."
-          class="w-full sm:w-52 px-2.5 py-1 rounded-lg bg-surface border border-line-strong text-xs text-white focus:border-brand focus:outline-none" />
+        <button type="button" data-action="edufair-toggle-pic-drawer" data-prefix="${escapeHtml(prefix)}"
+          class="px-2.5 py-1 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-[11px] font-bold text-slate-200 transition-colors">
+          ${isOpen ? 'Tutup Daftar PIC' : '+ Pilih PIC'}
+        </button>
       </div>
-      <div class="max-h-40 overflow-y-auto p-2 rounded-xl bg-surface border border-line flex flex-wrap gap-1.5">
-        ${filtered.length === 0
-          ? '<span class="text-[11px] text-slate-500 px-1">Tidak ada PIC ditemukan.</span>'
-          : filtered.map((p) => {
-            const active = selSet.has(p.id);
+
+      ${selectedPics.length > 0 ? `
+        <div class="flex flex-wrap gap-1.5">
+          ${selectedPics.map((p) => {
             const isSelf = state.linkedPicId && p.id === state.linkedPicId;
             return `
-              <button type="button" data-action="edufair-toggle-pic-pick" data-prefix="${escapeHtml(prefix)}" data-pic-id="${escapeHtml(p.id)}"
-                class="px-2.5 py-1 rounded-full border text-[11px] font-bold transition-colors ${
-                  active
-                    ? 'bg-brand/20 border-brand text-brand-soft'
-                    : 'bg-canvas border-line text-slate-300 hover:border-line-strong hover:text-white'
-                }">
-                ${active ? '✓ ' : ''}${escapeHtml(p.name)}${isSelf ? ' (Saya)' : ''}
-              </button>
+              <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-brand/15 border border-brand/45 text-brand-soft text-[11px] font-bold">
+                <span>${escapeHtml(p.name)}${isSelf ? ' (Saya)' : ''}</span>
+                <button type="button" data-action="edufair-toggle-pic-pick" data-prefix="${escapeHtml(prefix)}" data-pic-id="${escapeHtml(p.id)}"
+                  class="ml-0.5 text-brand-soft/80 hover:text-white leading-none" aria-label="Hapus ${escapeHtml(p.name)}">&times;</button>
+              </span>
             `;
           }).join('')}
-      </div>
+        </div>
+      ` : '<p class="text-[11px] text-slate-500 italic">Belum ada PIC dipilih.</p>'}
+
+      ${isOpen ? `
+        <div class="rounded-xl bg-canvas border border-line overflow-hidden">
+          <div class="p-2 border-b border-line flex items-center gap-2">
+            <input type="text" data-edufair-pic-search="${escapeHtml(prefix)}" value="${escapeHtml(searchQuery || '')}"
+              placeholder="Cari nama PIC..."
+              class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-elevated border border-line-strong text-xs text-white focus:border-brand focus:outline-none" />
+            <span class="font-mono text-[10px] text-slate-400 shrink-0">${filtered.length} PIC</span>
+          </div>
+          <div class="max-h-44 overflow-y-auto p-1.5 space-y-1">
+            ${filtered.length === 0
+              ? '<div class="py-4 text-center text-[11px] text-slate-500">Tidak ada PIC ditemukan.</div>'
+              : filtered.map((p) => {
+                const active = selSet.has(p.id);
+                const isSelf = state.linkedPicId && p.id === state.linkedPicId;
+                const genLabel = Array.isArray(p.gens) && p.gens.length ? p.gens[p.gens.length - 1] : '';
+                return `
+                  <button type="button" data-action="edufair-toggle-pic-pick" data-prefix="${escapeHtml(prefix)}" data-pic-id="${escapeHtml(p.id)}"
+                    class="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-left text-xs transition-colors ${
+                      active
+                        ? 'bg-brand/15 border-brand/50 text-white'
+                        : 'bg-transparent border-transparent hover:bg-elevated/70 text-slate-300'
+                    }">
+                    <span class="flex items-center gap-2 min-w-0">
+                      <span class="w-4 h-4 rounded border flex items-center justify-center text-[10px] font-extrabold shrink-0 ${
+                        active ? 'bg-brand border-brand text-slate-950' : 'border-line-strong text-transparent'
+                      }">✓</span>
+                      <span class="truncate font-semibold">${escapeHtml(p.name)}${isSelf ? ' <span class="text-emerald-300">(Saya)</span>' : ''}</span>
+                    </span>
+                    ${genLabel ? `<span class="text-[10px] font-mono text-slate-400 shrink-0">${escapeHtml(genLabel)}</span>` : ''}
+                  </button>
+                `;
+              }).join('')}
+          </div>
+        </div>
+      ` : ''}
     </div>
   `;
 }
@@ -774,21 +813,21 @@ function renderAbsenEdufairTabHtml(allItems) {
           <div>
             <label for="edufair-absen-start" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Dari Tanggal</label>
             <input id="edufair-absen-start" type="date" value="${escapeHtml(startDate)}"
-              class="w-full px-3 py-1.5 rounded-lg bg-canvas border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
+              class="w-full h-9 px-3 rounded-lg bg-canvas border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
           </div>
           <div>
             <label for="edufair-absen-end" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Sampai Tanggal</label>
             <input id="edufair-absen-end" type="date" value="${escapeHtml(endDate)}"
-              class="w-full px-3 py-1.5 rounded-lg bg-canvas border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
+              class="w-full h-9 px-3 rounded-lg bg-canvas border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
           </div>
           <div class="flex items-center gap-1.5">
             <button type="button" data-action="edufair-absen-apply-filter"
-              class="flex-1 px-3 py-1.5 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 font-extrabold">
+              class="flex-1 h-9 px-3 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 font-extrabold inline-flex items-center justify-center">
               Terapkan
             </button>
             ${(startDate || endDate) ? `
               <button type="button" data-action="edufair-absen-reset-filter"
-                class="px-3 py-1.5 rounded-lg bg-elevated border border-line-strong font-bold text-slate-300">
+                class="h-9 px-3 rounded-lg bg-elevated border border-line-strong font-bold text-slate-300 inline-flex items-center justify-center">
                 Reset
               </button>
             ` : ''}
@@ -1082,6 +1121,18 @@ async function handleEdufairAction(action, actionEl) {
       if (!canManageEdufair()) return;
       syncAddEdufairDraftFromDom();
       edufairState.addTransport = !edufairState.addTransport;
+      renderEdufairView();
+      return;
+    }
+
+    if (action === 'edufair-toggle-pic-drawer') {
+      const prefix = actionEl?.dataset?.prefix === 'edit' ? 'edit' : 'add';
+      if (prefix === 'add') {
+        syncAddEdufairDraftFromDom();
+        edufairState.addPicOpen = !edufairState.addPicOpen;
+      } else {
+        edufairState.editPicOpen = !edufairState.editPicOpen;
+      }
       renderEdufairView();
       return;
     }

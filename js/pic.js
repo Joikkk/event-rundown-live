@@ -2816,21 +2816,21 @@ function renderRegulerAdminView() {
             <div>
               <label for="reguler-start-date" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Tanggal Mulai</label>
               <input id="reguler-start-date" type="date" value="${escapeHtml(cfg.startDate || todayISO())}" ${!canManage ? 'disabled' : ''}
-                class="px-3 py-2 rounded-xl bg-canvas border border-line-strong text-xs font-mono text-white focus:border-brand focus:outline-none disabled:opacity-50" />
+                class="h-9 px-3 rounded-xl bg-canvas border border-line-strong text-xs font-mono text-white focus:border-brand focus:outline-none disabled:opacity-50" />
             </div>
             <div>
               <label for="reguler-end-date" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Tanggal Selesai</label>
               <input id="reguler-end-date" type="date" value="${escapeHtml(cfg.endDate || cfg.startDate || todayISO())}" ${!canManage ? 'disabled' : ''}
-                class="px-3 py-2 rounded-xl bg-canvas border border-line-strong text-xs font-mono text-white focus:border-brand focus:outline-none disabled:opacity-50" />
+                class="h-9 px-3 rounded-xl bg-canvas border border-line-strong text-xs font-mono text-white focus:border-brand focus:outline-none disabled:opacity-50" />
             </div>
             ${canManage ? `
               <button type="button" data-action="reguler-save-range"
-                class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">
+                class="h-9 px-3.5 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold inline-flex items-center justify-center transition-colors">
                 Simpan Range
               </button>
               ${hasRange ? `
                 <button type="button" data-action="reguler-clear-range"
-                  class="px-3 py-2 rounded-xl bg-elevated hover:bg-red-950/70 border border-line-strong hover:border-red-500/40 text-xs font-bold text-slate-300 hover:text-red-200 transition-colors">
+                  class="h-9 px-3 rounded-xl bg-elevated hover:bg-red-950/70 border border-line-strong hover:border-red-500/40 text-xs font-bold text-slate-300 hover:text-red-200 inline-flex items-center justify-center transition-colors">
                   Hapus Range
                 </button>
               ` : ''}
