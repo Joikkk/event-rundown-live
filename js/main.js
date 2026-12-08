@@ -2063,7 +2063,7 @@ function setNavBtnStyle(id, active) {
 const THEME_STORAGE_KEY = 'camvis_theme';
 const UI_STYLE_STORAGE_KEY = 'camvis_ui_style';
 const UI_STYLE_META = {
-  glassmorphism: { label: 'Glassmorphism', darkMeta: '#081014', lightMeta: '#EDE8DF' },
+  glassmorphism: { label: 'Glassmorphism', darkMeta: '#040A14', lightMeta: '#EDE8DF' },
   'liquid-glass': { label: 'Liquid Glass', darkMeta: '#040A14', lightMeta: '#EDE8DF' },
   neomorphism: { label: 'Neomorphism', darkMeta: '#16202A', lightMeta: '#EDE8DF' },
   claymorphism: { label: 'Claymorphism', darkMeta: '#151E2B', lightMeta: '#E7ECE9' },
