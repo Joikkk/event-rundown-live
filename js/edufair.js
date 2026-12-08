@@ -3,6 +3,7 @@ import { db, ref, onValue, push, update } from './firebase.js';
 import { state } from './state.js';
 import {
   isAdminOrMaster,
+  isExBphUser,
   canAccessEdufair,
   canManageEdufair,
   canDeleteEdufair,
@@ -27,8 +28,12 @@ const EDUFAIR_WAGE_PER_HOUR = 10000;
 const BREAK_START_MIN = 12 * 60; // 12:00
 const BREAK_END_MIN = 13 * 60;   // 13:00
 
+const edufairInFlight = new Set();
+
 const edufairState = {
   subscribed: false,
+  loaded: false,
+  error: '',
   items: {},
   tab: 'list', // 'list' | 'bs' | 'absen'
   addOpen: false,
@@ -39,6 +44,7 @@ const edufairState = {
   addTfAmount: '',
   addPicIds: [],
   addPicSearch: '',
+  editingDetailId: '',
   editingPicsId: '',
   editPicIds: [],
   editPicSearch: '',
@@ -59,6 +65,15 @@ function parseTimeToMinutes(hhmm) {
   const m = String(hhmm || '').trim().match(/^([01]\d|2[0-3]):([0-5]\d)$/);
   if (!m) return null;
   return Number(m[1]) * 60 + Number(m[2]);
+}
+
+function computeDefaultCheckoutTime(departureTime) {
+  const startMin = parseTimeToMinutes(departureTime);
+  if (startMin === null) return '15:00';
+  const target = Math.max(15 * 60, Math.min(23 * 60 + 59, startMin + 120));
+  const hh = String(Math.floor(target / 60)).padStart(2, '0');
+  const mm = String(target % 60).padStart(2, '0');
+  return `${hh}:${mm}`;
 }
 
 function normalizeAssignedPicIds(raw) {
@@ -138,12 +153,19 @@ function getNormalizedEdufairs() {
     }));
 }
 
+function isEditingInside(el) {
+  const active = document.activeElement;
+  return Boolean(active && el && el.contains(active) && /^(INPUT|SELECT|TEXTAREA)$/.test(active.tagName));
+}
+
 function rerenderActiveEdufairSurfaces() {
   if (state.view === 'bs-edufair') {
+    const viewEl = document.getElementById('view-bs-edufair');
+    if (isEditingInside(viewEl)) return;
     renderEdufairView();
   } else if (state.view === 'my-attendance') {
     const el = document.getElementById('member-edufair-att-root');
-    if (el && state.linkedPicId) {
+    if (el && state.linkedPicId && !isEditingInside(el)) {
       const pic = state.memberPic || state.pics?.[state.linkedPicId] || { id: state.linkedPicId };
       el.innerHTML = renderMemberEdufairAttendanceInnerHtml(pic);
     }
@@ -151,43 +173,61 @@ function rerenderActiveEdufairSurfaces() {
 }
 
 function ensureEdufairSubscribed() {
-  if (!state.user || state.accountStatus === 'deactive') return;
-  if (edufairState.subscribed) return;
-  edufairState.subscribed = true;
-  const unsub = onValue(
-    ref(db, 'edufairs'),
-    (snap) => {
-      edufairState.items = snap.exists() ? (snap.val() || {}) : {};
-      rerenderActiveEdufairSurfaces();
-    },
-    (err) => {
-      console.warn('Edufair subscription error:', err?.message || err);
-    }
-  );
-  state.unsubs.edufairs = () => {
-    unsub();
-    edufairState.subscribed = false;
-  };
-  if (canViewAbsenEdufair() && !state.unsubs.edufairPicProfiles) {
-    const unsubProfiles = onValue(
+  if (!state.user || state.accountStatus === 'deactive' || isExBphUser()) return;
+  if (!edufairState.subscribed) {
+    edufairState.subscribed = true;
+    edufairState.error = '';
+    const unsub = onValue(
+      ref(db, 'edufairs'),
+      (snap) => {
+        edufairState.loaded = true;
+        edufairState.error = '';
+        edufairState.items = snap.exists() ? (snap.val() || {}) : {};
+        rerenderActiveEdufairSurfaces();
+      },
+      (err) => {
+        edufairState.loaded = true;
+        edufairState.error = err?.message || 'Gagal memuat data Edufair.';
+        console.warn('Edufair subscription error:', edufairState.error);
+        rerenderActiveEdufairSurfaces();
+      }
+    );
+    state.edufairsUnsub = () => {
+      unsub();
+      edufairState.subscribed = false;
+    };
+  }
+  if (canViewAbsenEdufair() && !state.edufairPicProfilesUnsub) {
+    state.edufairPicProfilesUnsub = onValue(
       ref(db, 'picProfiles'),
       (snap) => {
-        state.picProfiles = snap.exists() ? (snap.val() || {}) : {};
-        if (state.view === 'bs-edufair' && edufairState.tab === 'absen') renderEdufairView();
+        const val = snap.exists() ? (snap.val() || {}) : {};
+        state.picProfiles = val;
+        if (state.picProfilesCache && typeof state.picProfilesCache === 'object') {
+          Object.assign(state.picProfilesCache, val);
+        }
+        if (state.view === 'bs-edufair' && edufairState.tab === 'absen') {
+          const viewEl = document.getElementById('view-bs-edufair');
+          if (!isEditingInside(viewEl)) renderEdufairView();
+        }
       },
       () => {}
     );
-    state.unsubs.edufairPicProfiles = unsubProfiles;
   }
 }
 
 function resetEdufairState() {
-  unsubscribeKey('edufairs');
-  unsubscribeKey('edufairPicProfiles');
+  unsubscribeKey('edufairsUnsub');
+  unsubscribeKey('edufairPicProfilesUnsub');
+  state.picProfiles = {};
+  edufairInFlight.clear();
   edufairState.subscribed = false;
+  edufairState.loaded = false;
+  edufairState.error = '';
   edufairState.items = {};
   edufairState.tab = 'list';
   edufairState.addOpen = false;
+  edufairState.editingDetailId = '';
   edufairState.editingPicsId = '';
   edufairState.editingBsId = '';
   edufairState.editingTransportId = '';
@@ -331,15 +371,21 @@ function renderListEdufairTabHtml(sortedItems, todayStr) {
       ` : ''}
 
       <div class="space-y-3">
-        ${sortedItems.length === 0
+        ${edufairState.error
+          ? `<div class="bg-surface border border-red-500/40 rounded-2xl p-6 text-center text-sm text-red-300">Gagal memuat jadwal Edufair: ${escapeHtml(edufairState.error)}</div>`
+          : !edufairState.loaded
+          ? '<div class="bg-surface border border-line rounded-2xl p-8 text-center text-sm text-slate-400">Memuat jadwal Edufair...</div>'
+          : sortedItems.length === 0
           ? '<div class="bg-surface border border-line rounded-2xl p-8 text-center text-sm text-slate-400">Belum ada jadwal Edufair tercatat.</div>'
           : sortedItems.map((item) => {
             const isToday = item.date === todayStr;
             const isCancelled = item.status === 'cancelled';
             const isSelfAssigned = selfPicId && item.assignedPicIds.includes(selfPicId);
-            const isEditingPics = canManage && edufairState.editingPicsId === item.id;
-            const isEditingReturn = canManage && edufairState.editingBsId === item.id;
-            const isEditingTransportTf = canManage && edufairState.editingTransportId === item.id;
+            const hasSelfSubmittedAbsen = Boolean(selfPicId && item.attendance?.[selfPicId]?.checkIn);
+            const isEditingDetail = canManage && !isCancelled && edufairState.editingDetailId === item.id;
+            const isEditingPics = canManage && !isCancelled && edufairState.editingPicsId === item.id;
+            const isEditingReturn = canManage && !isCancelled && edufairState.editingBsId === item.id;
+            const isEditingTransportTf = canManage && !isCancelled && edufairState.editingTransportId === item.id;
             const picChips = item.assignedPicIds.map((pid) => {
               const name = String(state.pics?.[pid]?.name || pid);
               const isMe = pid === selfPicId;
@@ -372,7 +418,7 @@ function renderListEdufairTabHtml(sortedItems, todayStr) {
                   </div>
 
                   <div class="flex flex-wrap items-center gap-2 shrink-0">
-                    ${canManage ? `
+                    ${canManage && !isCancelled ? `
                       <label class="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-canvas border border-line text-[11px] font-bold text-slate-200 cursor-pointer">
                         <span>Uang Transport</span>
                         <button type="button" role="switch" aria-checked="${item.uangTransport ? 'true' : 'false'}"
@@ -387,7 +433,7 @@ function renderListEdufairTabHtml(sortedItems, todayStr) {
                       </label>
                     ` : ''}
 
-                    ${canManage && item.uangTransport ? `
+                    ${canManage && !isCancelled && item.uangTransport ? `
                       <button type="button" data-action="edufair-toggle-bs-edit" data-id="${escapeHtml(item.id)}"
                         class="px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors ${
                           isEditingReturn
@@ -398,22 +444,31 @@ function renderListEdufairTabHtml(sortedItems, todayStr) {
                       </button>
                     ` : ''}
 
-                    ${canSelfAssign && !isCancelled ? `
-                      <button type="button" data-action="edufair-self-assign" data-id="${escapeHtml(item.id)}"
-                        class="px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors ${
-                          isSelfAssigned
-                            ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-300'
-                            : 'bg-brand/15 hover:bg-brand/25 border-brand/50 text-brand-soft'
-                        }">
-                        ${isSelfAssigned ? '✓ Ter-assign (Batal)' : '+ Assign Saya'}
-                      </button>
-                    ` : ''}
+                    ${canSelfAssign && !isCancelled ? (
+                      hasSelfSubmittedAbsen
+                        ? '<span class="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold">✓ Sudah Absen</span>'
+                        : `<button type="button" data-action="edufair-self-assign" data-id="${escapeHtml(item.id)}"
+                            class="px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors ${
+                              isSelfAssigned
+                                ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-300'
+                                : 'bg-brand/15 hover:bg-brand/25 border-brand/50 text-brand-soft'
+                            }">
+                            ${isSelfAssigned ? '✓ Ter-assign (Batal)' : '+ Assign Saya'}
+                          </button>`
+                    ) : ''}
 
-                    ${canManage ? `
+                    ${canManage && !isCancelled ? `
+                      <button type="button" data-action="edufair-toggle-detail-edit" data-id="${escapeHtml(item.id)}"
+                        class="px-2.5 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-[11px] font-bold text-slate-200">
+                        ${isEditingDetail ? 'Tutup Edit' : 'Edit'}
+                      </button>
                       <button type="button" data-action="edufair-toggle-pic-edit" data-id="${escapeHtml(item.id)}"
                         class="px-2.5 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-[11px] font-bold text-slate-200">
                         ${isEditingPics ? 'Tutup PIC' : 'Atur PIC'}
                       </button>
+                    ` : ''}
+
+                    ${canManage ? `
                       <button type="button" data-action="edufair-toggle-cancel" data-id="${escapeHtml(item.id)}"
                         class="px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors ${
                           isCancelled
@@ -433,12 +488,42 @@ function renderListEdufairTabHtml(sortedItems, todayStr) {
                   </div>
                 </div>
 
+                ${isEditingDetail ? `
+                  <div class="p-3 rounded-xl bg-canvas border border-brand/40 grid grid-cols-1 sm:grid-cols-4 gap-2 items-end text-xs">
+                    <div class="sm:col-span-2">
+                      <label for="edufair-edit-school-${escapeHtml(item.id)}" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Nama Sekolah</label>
+                      <input id="edufair-edit-school-${escapeHtml(item.id)}" type="text" value="${escapeHtml(item.schoolName)}" maxlength="160"
+                        class="w-full px-2.5 py-1.5 rounded-lg bg-elevated border border-line-strong text-white focus:border-brand focus:outline-none" />
+                    </div>
+                    <div>
+                      <label for="edufair-edit-date-${escapeHtml(item.id)}" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Tanggal</label>
+                      <input id="edufair-edit-date-${escapeHtml(item.id)}" type="date" value="${escapeHtml(item.date)}"
+                        class="w-full px-2.5 py-1.5 rounded-lg bg-elevated border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
+                    </div>
+                    <div class="flex items-end gap-1.5">
+                      <div class="flex-1 min-w-0">
+                        <label for="edufair-edit-time-${escapeHtml(item.id)}" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Berangkat</label>
+                        <input id="edufair-edit-time-${escapeHtml(item.id)}" type="time" value="${escapeHtml(item.departureTime || '07:00')}"
+                          class="w-full px-2 py-1.5 rounded-lg bg-elevated border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
+                      </div>
+                      <button type="button" data-action="edufair-save-detail" data-id="${escapeHtml(item.id)}"
+                        class="px-3 py-1.5 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 font-extrabold shrink-0">
+                        Simpan
+                      </button>
+                      <button type="button" data-action="edufair-close-inline"
+                        class="px-2.5 py-1.5 rounded-lg bg-elevated border border-line-strong font-bold text-slate-300 shrink-0">
+                        Batal
+                      </button>
+                    </div>
+                  </div>
+                ` : ''}
+
                 ${isEditingTransportTf ? `
                   <div class="p-3 rounded-xl bg-canvas border border-brand/40 flex flex-col sm:flex-row sm:items-end gap-2 text-xs">
                     <div class="flex-1">
                       <label for="edufair-tf-input-${escapeHtml(item.id)}" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Nominal Transfer Transport (Rp)</label>
                       <input id="edufair-tf-input-${escapeHtml(item.id)}" type="number" min="0" step="1000" value="${item.bsTfAmount > 0 ? item.bsTfAmount : ''}" placeholder="Masukkan Nominal Transfer"
-                        class="w-full px-3 py-1.5 rounded-lg bg-surface border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
+                        class="w-full px-3 py-1.5 rounded-lg bg-elevated border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
                     </div>
                     <div class="flex items-center gap-1.5">
                       <button type="button" data-action="edufair-save-transport-tf" data-id="${escapeHtml(item.id)}"
@@ -458,12 +543,12 @@ function renderListEdufairTabHtml(sortedItems, todayStr) {
                     <div>
                       <label for="edufair-bs-tf-${escapeHtml(item.id)}" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Nominal Transfer (Rp)</label>
                       <input id="edufair-bs-tf-${escapeHtml(item.id)}" type="number" min="0" step="1000" value="${item.bsTfAmount > 0 ? item.bsTfAmount : ''}"
-                        class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
+                        class="w-full px-2.5 py-1.5 rounded-lg bg-elevated border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
                     </div>
                     <div>
                       <label for="edufair-bs-return-${escapeHtml(item.id)}" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Nominal Balik (Rp)</label>
                       <input id="edufair-bs-return-${escapeHtml(item.id)}" type="number" min="0" step="1000" value="${item.bsReturnAmount > 0 ? item.bsReturnAmount : ''}" placeholder="Masukkan Nominal Balik"
-                        class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
+                        class="w-full px-2.5 py-1.5 rounded-lg bg-elevated border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
                     </div>
                     <div class="flex items-center gap-1.5">
                       <button type="button" data-action="edufair-save-bs" data-id="${escapeHtml(item.id)}" data-from="list"
@@ -636,13 +721,14 @@ function renderAbsenEdufairTabHtml(allItems) {
   const picMap = new Map();
   allItems.forEach((item) => {
     if (item.status === 'cancelled') return;
-    if (startDate && item.date && item.date < startDate) return;
-    if (endDate && item.date && item.date > endDate) return;
+    if ((startDate || endDate) && !item.date) return;
+    if (startDate && item.date < startDate) return;
+    if (endDate && item.date > endDate) return;
     Object.entries(item.attendance || {}).forEach(([picId, rec]) => {
       if (!rec || typeof rec !== 'object' || !rec.checkIn || !rec.checkOut) return;
       const calc = computeEdufairWage(rec.checkIn, rec.checkOut);
       const picObj = state.pics?.[picId] || { id: picId, name: rec.picName || picId, gens: [] };
-      const profile = state.picProfiles?.[picId] || {};
+      const profile = state.picProfiles?.[picId] || state.picProfilesCache?.[picId] || {};
       if (!picMap.has(picId)) {
         const bankName = String(profile.bankName || 'BCA').trim();
         const bankAcc = String(profile.bankAccount || '').trim();
@@ -928,7 +1014,7 @@ function renderMemberEdufairAttendanceInnerHtml(pic) {
                     </div>
                     <div>
                       <label for="member-edu-out-${escapeHtml(item.id)}" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Jam Pulang</label>
-                      <input id="member-edu-out-${escapeHtml(item.id)}" type="time" value="15:00"
+                      <input id="member-edu-out-${escapeHtml(item.id)}" type="time" value="${escapeHtml(computeDefaultCheckoutTime(item.departureTime))}"
                         class="px-2.5 py-1.5 rounded-lg bg-canvas border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
                     </div>
                     <button type="button" data-action="edufair-member-submit-absen" data-id="${escapeHtml(item.id)}"
@@ -947,6 +1033,7 @@ function renderMemberEdufairAttendanceInnerHtml(pic) {
 }
 
 function renderMemberEdufairAttendanceHtml(pic) {
+  if (isExBphUser()) return '';
   ensureEdufairSubscribed();
   return `<div id="member-edufair-att-root">${renderMemberEdufairAttendanceInnerHtml(pic)}</div>`;
 }
@@ -1019,7 +1106,7 @@ async function handleEdufairAction(action, actionEl) {
     }
 
     if (action === 'edufair-save-new') {
-      if (!canManageEdufair()) return;
+      if (!canManageEdufair() || edufairInFlight.has('save-new')) return;
       syncAddEdufairDraftFromDom();
       const schoolName = clampText(edufairState.addSchool, 160);
       const date = String(edufairState.addDate || '').trim();
@@ -1044,34 +1131,92 @@ async function handleEdufairAction(action, actionEl) {
         return;
       }
 
-      const assignedMap = {};
-      edufairState.addPicIds.forEach((pid) => { assignedMap[pid] = true; });
-      const newId = push(ref(db, 'edufairs')).key;
-      await update(ref(db, `edufairs/${newId}`), {
-        schoolName,
-        date,
-        departureTime,
-        assignedPicIds: assignedMap,
-        status: 'active',
-        uangTransport,
-        bsTfAmount,
-        bsReturnAmount: 0,
-        bsStatus: 'in_use',
-        createdAt: nowTs,
-        createdBy: actor,
-        updatedAt: nowTs,
-        updatedBy: actor
-      });
+      edufairInFlight.add('save-new');
+      if (actionEl) actionEl.disabled = true;
+      try {
+        const assignedMap = {};
+        edufairState.addPicIds.forEach((pid) => { assignedMap[pid] = true; });
+        const newId = push(ref(db, 'edufairs')).key;
+        await update(ref(db, `edufairs/${newId}`), {
+          schoolName,
+          date,
+          departureTime,
+          assignedPicIds: assignedMap,
+          status: 'active',
+          uangTransport,
+          bsTfAmount,
+          bsReturnAmount: 0,
+          bsStatus: 'in_use',
+          createdAt: nowTs,
+          createdBy: actor,
+          updatedAt: nowTs,
+          updatedBy: actor
+        });
 
-      edufairState.addOpen = false;
-      edufairState.addSchool = '';
-      edufairState.addDate = todayISO();
-      edufairState.addTime = '07:00';
-      edufairState.addTransport = false;
-      edufairState.addTfAmount = '';
-      edufairState.addPicIds = [];
-      edufairState.addPicSearch = '';
-      showToast(`Edufair "${schoolName}" berhasil ditambahkan.`, 'success');
+        edufairState.addOpen = false;
+        edufairState.addSchool = '';
+        edufairState.addDate = todayISO();
+        edufairState.addTime = '07:00';
+        edufairState.addTransport = false;
+        edufairState.addTfAmount = '';
+        edufairState.addPicIds = [];
+        edufairState.addPicSearch = '';
+        showToast(`Edufair "${schoolName}" berhasil ditambahkan.`, 'success');
+      } finally {
+        edufairInFlight.delete('save-new');
+        if (actionEl) actionEl.disabled = false;
+      }
+      return;
+    }
+
+    if (action === 'edufair-toggle-detail-edit') {
+      if (!canManageEdufair()) return;
+      const id = String(actionEl?.dataset?.id || '').trim();
+      edufairState.editingDetailId = edufairState.editingDetailId === id ? '' : id;
+      edufairState.editingTransportId = '';
+      edufairState.editingBsId = '';
+      edufairState.editingPicsId = '';
+      renderEdufairView();
+      return;
+    }
+
+    if (action === 'edufair-save-detail') {
+      if (!canManageEdufair()) return;
+      const id = String(actionEl?.dataset?.id || '').trim();
+      const lockKey = `save-detail:${id}`;
+      if (!id || edufairInFlight.has(lockKey)) return;
+      const schoolName = clampText(document.getElementById(`edufair-edit-school-${id}`)?.value || '', 160);
+      const date = String(document.getElementById(`edufair-edit-date-${id}`)?.value || '').trim();
+      const departureTime = String(document.getElementById(`edufair-edit-time-${id}`)?.value || '').trim();
+      if (!schoolName) {
+        showToast('Nama Sekolah wajib diisi.', 'error');
+        return;
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        showToast('Tanggal keberangkatan tidak valid.', 'error');
+        return;
+      }
+      if (parseTimeToMinutes(departureTime) === null) {
+        showToast('Jam Berangkat tidak valid.', 'error');
+        return;
+      }
+      edufairInFlight.add(lockKey);
+      if (actionEl) actionEl.disabled = true;
+      try {
+        await update(ref(db, `edufairs/${id}`), {
+          schoolName,
+          date,
+          departureTime,
+          updatedAt: nowTs,
+          updatedBy: actor
+        });
+        edufairState.editingDetailId = '';
+        showToast(`Detail Edufair "${schoolName}" diperbarui.`, 'success');
+        renderEdufairView();
+      } finally {
+        edufairInFlight.delete(lockKey);
+        if (actionEl) actionEl.disabled = false;
+      }
       return;
     }
 
@@ -1079,16 +1224,22 @@ async function handleEdufairAction(action, actionEl) {
       if (!canManageEdufair()) return;
       const id = String(actionEl?.dataset?.id || '').trim();
       const item = getNormalizedEdufairs().find((x) => x.id === id);
-      if (!item) return;
+      if (!item || item.status === 'cancelled') return;
       const nextVal = !item.uangTransport;
+      if (nextVal && item.bsTfAmount <= 0) {
+        // Open inline transfer input first; only persist uangTransport: true on Simpan TF (avoids Rp 0 ghost BS card)
+        edufairState.editingTransportId = id;
+        edufairState.editingDetailId = '';
+        edufairState.editingBsId = '';
+        renderEdufairView();
+        return;
+      }
       await update(ref(db, `edufairs/${id}`), {
         uangTransport: nextVal,
         updatedAt: nowTs,
         updatedBy: actor
       });
-      if (nextVal && item.bsTfAmount <= 0) {
-        edufairState.editingTransportId = id;
-      } else if (!nextVal && edufairState.editingTransportId === id) {
+      if (!nextVal && edufairState.editingTransportId === id) {
         edufairState.editingTransportId = '';
       }
       showToast(`Uang Transport ${nextVal ? 'ON' : 'OFF'}.`, 'info');
@@ -1099,24 +1250,34 @@ async function handleEdufairAction(action, actionEl) {
     if (action === 'edufair-save-transport-tf') {
       if (!canManageEdufair()) return;
       const id = String(actionEl?.dataset?.id || '').trim();
+      const lockKey = `save-tf:${id}`;
+      if (!id || edufairInFlight.has(lockKey)) return;
       const tfVal = sanitizeAmount(document.getElementById(`edufair-tf-input-${id}`)?.value ?? 0);
       if (tfVal <= 0) {
         showToast('Masukkan Nominal Transfer yang valid.', 'error');
         return;
       }
-      await update(ref(db, `edufairs/${id}`), {
-        uangTransport: true,
-        bsTfAmount: tfVal,
-        bsStatus: 'in_use',
-        updatedAt: nowTs,
-        updatedBy: actor
-      });
-      edufairState.editingTransportId = '';
-      showToast(`Nominal Transfer disimpan (${formatRupiah(tfVal)}).`, 'success');
+      edufairInFlight.add(lockKey);
+      if (actionEl) actionEl.disabled = true;
+      try {
+        await update(ref(db, `edufairs/${id}`), {
+          uangTransport: true,
+          bsTfAmount: tfVal,
+          bsStatus: 'in_use',
+          updatedAt: nowTs,
+          updatedBy: actor
+        });
+        edufairState.editingTransportId = '';
+        showToast(`Nominal Transfer disimpan (${formatRupiah(tfVal)}).`, 'success');
+      } finally {
+        edufairInFlight.delete(lockKey);
+        if (actionEl) actionEl.disabled = false;
+      }
       return;
     }
 
     if (action === 'edufair-close-inline') {
+      edufairState.editingDetailId = '';
       edufairState.editingTransportId = '';
       edufairState.editingBsId = '';
       edufairState.editingPicsId = '';
@@ -1128,6 +1289,7 @@ async function handleEdufairAction(action, actionEl) {
       if (!canManageEdufair()) return;
       const id = String(actionEl?.dataset?.id || '').trim();
       edufairState.editingBsId = edufairState.editingBsId === id ? '' : id;
+      edufairState.editingDetailId = '';
       edufairState.editingTransportId = '';
       renderEdufairView();
       return;
@@ -1136,22 +1298,36 @@ async function handleEdufairAction(action, actionEl) {
     if (action === 'edufair-save-bs') {
       if (!canManageEdufair()) return;
       const id = String(actionEl?.dataset?.id || '').trim();
-      if (!id) return;
+      const lockKey = `save-bs:${id}`;
+      if (!id || edufairInFlight.has(lockKey)) return;
       const tfAmount = sanitizeAmount(document.getElementById(`edufair-bs-tf-${id}`)?.value ?? 0);
       const returnAmount = sanitizeAmount(document.getElementById(`edufair-bs-return-${id}`)?.value ?? 0);
+      if (tfAmount > 0 && returnAmount > tfAmount) {
+        showToast('Nominal Balik tidak boleh melebihi Nominal Transfer.', 'error');
+        return;
+      }
       const statusEl = document.getElementById(`edufair-bs-status-${id}`);
       const item = getNormalizedEdufairs().find((x) => x.id === id);
-      const rawStatus = statusEl ? statusEl.value : (item?.bsStatus === 'clear' ? 'clear' : 'pending');
+      const rawStatus = statusEl
+        ? statusEl.value
+        : (item?.bsStatus === 'clear' ? 'clear' : (returnAmount > 0 ? 'pending' : (item?.bsStatus || 'in_use')));
       const bsStatus = rawStatus === 'clear' ? 'clear' : (rawStatus === 'in_use' ? 'in_use' : 'pending');
-      await update(ref(db, `edufairs/${id}`), {
-        bsTfAmount: tfAmount,
-        bsReturnAmount: returnAmount,
-        bsStatus,
-        updatedAt: nowTs,
-        updatedBy: actor
-      });
-      edufairState.editingBsId = '';
-      showToast(`BS disimpan • Balik ${formatRupiah(returnAmount)}.`, 'success');
+      edufairInFlight.add(lockKey);
+      if (actionEl) actionEl.disabled = true;
+      try {
+        await update(ref(db, `edufairs/${id}`), {
+          bsTfAmount: tfAmount,
+          bsReturnAmount: returnAmount,
+          bsStatus,
+          updatedAt: nowTs,
+          updatedBy: actor
+        });
+        edufairState.editingBsId = '';
+        showToast(`BS disimpan • Balik ${formatRupiah(returnAmount)}.`, 'success');
+      } finally {
+        edufairInFlight.delete(lockKey);
+        if (actionEl) actionEl.disabled = false;
+      }
       return;
     }
 
@@ -1177,6 +1353,7 @@ async function handleEdufairAction(action, actionEl) {
       } else {
         const item = getNormalizedEdufairs().find((x) => x.id === id);
         edufairState.editingPicsId = id;
+        edufairState.editingDetailId = '';
         edufairState.editPicIds = item ? [...item.assignedPicIds] : [];
         edufairState.editPicSearch = '';
       }
@@ -1207,6 +1384,10 @@ async function handleEdufairAction(action, actionEl) {
       const item = getNormalizedEdufairs().find((x) => x.id === id);
       if (!item || !selfPicId || item.status === 'cancelled') return;
       const currentlyIn = item.assignedPicIds.includes(selfPicId);
+      if (currentlyIn && item.attendance?.[selfPicId]?.checkIn) {
+        showToast('Tidak dapat batal assign karena absen Edufair sudah disubmit.', 'error');
+        return;
+      }
       await update(ref(db, `edufairs/${id}/assignedPicIds`), {
         [selfPicId]: currentlyIn ? null : true
       });
@@ -1220,12 +1401,37 @@ async function handleEdufairAction(action, actionEl) {
       const item = getNormalizedEdufairs().find((x) => x.id === id);
       if (!item) return;
       const nextStatus = item.status === 'cancelled' ? 'active' : 'cancelled';
-      await update(ref(db, `edufairs/${id}`), {
-        status: nextStatus,
-        updatedAt: nowTs,
-        updatedBy: actor
-      });
-      showToast(nextStatus === 'cancelled' ? 'Edufair ditandai Cancel.' : 'Edufair diaktifkan kembali.', 'info');
+      const applyToggle = async () => {
+        await update(ref(db, `edufairs/${id}`), {
+          status: nextStatus,
+          updatedAt: serverNow(),
+          updatedBy: actor
+        });
+        if (nextStatus === 'cancelled') {
+          if (edufairState.editingDetailId === id) edufairState.editingDetailId = '';
+          if (edufairState.editingTransportId === id) edufairState.editingTransportId = '';
+          if (edufairState.editingBsId === id) edufairState.editingBsId = '';
+          if (edufairState.editingPicsId === id) edufairState.editingPicsId = '';
+        }
+        showToast(nextStatus === 'cancelled' ? 'Edufair ditandai Cancel.' : 'Edufair diaktifkan kembali.', 'info');
+      };
+      if (nextStatus === 'cancelled') {
+        const hasOpenBs = item.uangTransport && item.bsTfAmount > 0 && item.bsStatus !== 'clear';
+        const attCount = Object.values(item.attendance || {}).filter((r) => r && r.checkIn && r.checkOut).length;
+        const notes = [];
+        if (hasOpenBs) notes.push(`BS belum Clear (${formatRupiah(item.bsTfAmount)})`);
+        if (attCount > 0) notes.push(`${attCount} data absen PIC`);
+        const extra = notes.length ? ` Perhatian: ${notes.join(' & ')} akan disembunyikan dari rekap selama status Cancel.` : '';
+        openConfirm({
+          title: 'Tandai Edufair Cancel?',
+          message: `Tandai "${item.schoolName}" (${item.date || '-'}) sebagai Cancel?${extra}`,
+          okText: 'Ya, Cancel',
+          danger: true,
+          onConfirm: applyToggle
+        });
+        return;
+      }
+      await applyToggle();
       return;
     }
 
@@ -1257,6 +1463,8 @@ async function handleEdufairAction(action, actionEl) {
     if (action === 'edufair-member-submit-absen') {
       const picId = state.linkedPicId;
       const id = String(actionEl?.dataset?.id || '').trim();
+      const lockKey = `submit-absen:${id}:${picId}`;
+      if (edufairInFlight.has(lockKey)) return;
       const item = getNormalizedEdufairs().find((x) => x.id === id);
       if (!picId || !item || item.status === 'cancelled' || !item.assignedPicIds.includes(picId)) return;
       if (item.attendance?.[picId]?.checkIn && item.attendance?.[picId]?.checkOut) {
@@ -1276,6 +1484,8 @@ async function handleEdufairAction(action, actionEl) {
         message: `Submit absen untuk ${item.schoolName} (Masuk ${checkIn} – Pulang ${checkOut})? Setelah disubmit, data terkunci dan hanya Admin/Master yang dapat mengedit.`,
         okText: 'Ya, Submit',
         onConfirm: async () => {
+          if (edufairInFlight.has(lockKey)) return;
+          edufairInFlight.add(lockKey);
           try {
             const picName = String(state.memberPic?.name || state.pics?.[picId]?.name || actor).trim();
             const ts = serverNow();
@@ -1292,6 +1502,8 @@ async function handleEdufairAction(action, actionEl) {
             showToast('Absen Edufair berhasil disubmit & terkunci.', 'success');
           } catch (err) {
             showToast(`Gagal submit absen Edufair: ${err?.message || err}`, 'error');
+          } finally {
+            edufairInFlight.delete(lockKey);
           }
         }
       });
@@ -1300,8 +1512,14 @@ async function handleEdufairAction(action, actionEl) {
 
     if (action === 'edufair-absen-apply-filter') {
       if (!canViewAbsenEdufair()) return;
-      edufairState.absenStartDate = String(document.getElementById('edufair-absen-start')?.value || '').trim();
-      edufairState.absenEndDate = String(document.getElementById('edufair-absen-end')?.value || '').trim();
+      const s = String(document.getElementById('edufair-absen-start')?.value || '').trim();
+      const e = String(document.getElementById('edufair-absen-end')?.value || '').trim();
+      if (s && e && s > e) {
+        showToast('Tanggal mulai tidak boleh lebih besar dari tanggal akhir.', 'error');
+        return;
+      }
+      edufairState.absenStartDate = s;
+      edufairState.absenEndDate = e;
       renderEdufairView();
       return;
     }

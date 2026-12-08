@@ -479,6 +479,7 @@ function resetSessionState({
   callIfLoaded('history', 'unsubscribeAdminHistory');
   callIfLoaded('pic', 'unsubscribeAdminPics');
   callIfLoaded('attendance', 'unsubscribeAttendanceData');
+  callIfLoaded('edufair', 'resetEdufairState');
   callIfLoaded('memberPortal', 'unsubscribeMemberPicData');
   [
     'historyUnsub',
@@ -486,6 +487,8 @@ function resetSessionState({
     'picSchedulesUnsub',
     'eventGroupsUnsub',
     'allPicAttendanceUnsub',
+    'edufairsUnsub',
+    'edufairPicProfilesUnsub',
     'managedAccountsUnsub',
     'managedPermissionsUnsub',
     'accountLogsUnsub'
@@ -921,15 +924,16 @@ onAuthStateChanged(auth, async (user) => {
     // ---- ADMIN / BPH / CA-BPH ACCOUNT (DYNAMIC RBAC, 6 JAM IDLE TIMEOUT) ----
     const isCaBphAccount = resolvedRole === 'Ca-BPH';
     const isBphAccount = resolvedRole === 'BPH';
+    const isExBphAccount = resolvedRole === 'Ex-BPH';
     state.user = user;
     state.isMaster = false;
     state.isAdmin = true;
     state.isMember = false;
-    state.accountRole = isCaBphAccount ? 'ca-bph' : (isBphAccount ? 'bph' : 'admin');
+    state.accountRole = isExBphAccount ? 'ex-bph' : (isCaBphAccount ? 'ca-bph' : (isBphAccount ? 'bph' : 'admin'));
     state.accountStatus = 'active';
     state.accountLabel = sanitizePublicLabel(
       accVal?.label,
-      isCaBphAccount ? 'Ca-BPH' : (isBphAccount ? 'BPH' : getDefaultLegacyLabel(user.uid))
+      isExBphAccount ? 'Ex-BPH' : (isCaBphAccount ? 'Ca-BPH' : (isBphAccount ? 'BPH' : getDefaultLegacyLabel(user.uid)))
     );
     state.accountGens = normalizeGensList(accVal?.gens);
     state.linkedPicId = String(accVal?.linkedPicId || '').trim() || null;
@@ -1259,7 +1263,8 @@ function isMobileOrStandalone() {
   const isStandalone =
     (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
     window.navigator.standalone === true;
-  return isNarrow || isStandalone;
+  const isCoarsePointer = Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  return isNarrow || (isStandalone && isCoarsePointer);
 }
 
 function replaceUrlToHash(hash) {
@@ -1936,6 +1941,10 @@ function renderAll() {
   const appFooter = document.getElementById('app-footer');
   if (appFooter) {
     appFooter.classList.toggle('d-none', mobileMode);
+  }
+  const mobileUiStyleBtn = document.getElementById('btn-mobile-uistyle');
+  if (mobileUiStyleBtn) {
+    mobileUiStyleBtn.classList.toggle('d-none', !(mobileMode && !state.isAdmin));
   }
   const statsGrid = document.getElementById('monitor-stats');
   if (statsGrid) {
@@ -2863,10 +2872,27 @@ document.getElementById('btn-confirm-cancel').addEventListener('click', () => {
   closeModal('modal-confirm');
 });
 document.getElementById('btn-confirm-ok').addEventListener('click', async () => {
+  const okBtn = document.getElementById('btn-confirm-ok');
+  const cancelBtn = document.getElementById('btn-confirm-cancel');
+  if (okBtn?.disabled) return;
   const cb = state.confirmCallback;
   state.confirmCallback = null;
-  closeModal('modal-confirm');
-  if (typeof cb === 'function') await cb();
+  const prevLabel = okBtn ? okBtn.textContent : '';
+  if (okBtn) {
+    okBtn.disabled = true;
+    okBtn.textContent = 'Memproses...';
+  }
+  if (cancelBtn) cancelBtn.disabled = true;
+  try {
+    if (typeof cb === 'function') await cb();
+  } finally {
+    if (okBtn) {
+      okBtn.disabled = false;
+      okBtn.textContent = prevLabel || 'Ya, Lanjutkan';
+    }
+    if (cancelBtn) cancelBtn.disabled = false;
+    closeModal('modal-confirm');
+  }
 });
 
 // Global Ctrl+V / Cmd+V Paste Listener (Bulk PIC Import, PIC Profile Photo, Import Rundown)
@@ -3104,6 +3130,9 @@ document.addEventListener('click', (e) => {
     case 'nav-pic-data':
     case 'bottom-nav-pic-data':
       navigateTo('pic-data');
+      break;
+    case 'workspace-open-edufair':
+      navigateTo('bs-edufair');
       break;
     case 'bottom-nav-monitor':
       navigateTo('monitor');

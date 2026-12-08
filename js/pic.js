@@ -1200,8 +1200,8 @@ function ensurePicDataViewMounted() {
 
       <!-- Search, Multi-Select Major Filter & Sort Toolbar -->
       <div class="space-y-2.5">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div class="relative w-full sm:max-w-md">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div class="relative w-full lg:max-w-md">
             <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="11" cy="11" r="8"></circle>
               <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
@@ -1220,7 +1220,7 @@ function ensurePicDataViewMounted() {
                 <svg class="w-4 h-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
               </button>
 
-              <div id="pic-major-filter-menu" class="d-none absolute right-0 sm:right-0 left-0 sm:left-auto mt-2 w-60 rounded-2xl bg-[#0F141D] border border-line-strong shadow-2xl z-30 overflow-hidden"></div>
+              <div id="pic-major-filter-menu" class="d-none absolute left-0 lg:left-auto lg:right-0 mt-2 w-60 max-w-[calc(100vw-2rem)] rounded-2xl bg-surface border border-line-strong shadow-2xl z-30 overflow-hidden"></div>
             </div>
 
             <!-- Gen Filter Dropdown -->

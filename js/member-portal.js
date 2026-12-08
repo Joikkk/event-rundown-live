@@ -378,11 +378,12 @@ function renderMemberPortalView() {
   const picId = state.linkedPicId;
   const isBph = isBphUser();
   const isCaBph = isCaBphUser();
+  const isExBph = typeof isExBphUser === 'function' ? isExBphUser() : state.accountRole === 'ex-bph';
   const canOpenRecap = hasPermission('picAttendanceRead');
 
-  const roleBadgeCls = isBph ? 'role-badge-bph' : (isCaBph ? 'role-badge-cabph' : 'role-badge-member');
-  const roleDotCls = isBph ? 'role-dot-bph' : (isCaBph ? 'role-dot-cabph' : 'role-dot-member');
-  const roleBadgeText = isBph ? 'BPH' : (isCaBph ? 'Ca-BPH' : 'Member');
+  const roleBadgeCls = isBph ? 'role-badge-bph' : (isCaBph ? 'role-badge-cabph' : (isExBph ? 'role-badge-exbph' : 'role-badge-member'));
+  const roleDotCls = isBph ? 'role-dot-bph' : (isCaBph ? 'role-dot-cabph' : (isExBph ? 'role-dot-exbph' : 'role-dot-member'));
+  const roleBadgeText = isBph ? 'BPH' : (isCaBph ? 'Ca-BPH' : (isExBph ? 'Ex-BPH' : 'Member'));
 
   const subTabsHtml = `
     <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">

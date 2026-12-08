@@ -2873,7 +2873,7 @@ function renderMemberAttendanceSection(container, pic, subTabsHtml) {
   const hideNominal = isMemberUser() || isCaBphUser();
   const filterChips = [
     { key: 'all', label: `Semua (${records.length})` },
-    { key: 'paid', label: `${hideNominal ? 'Approved' : 'Paid'} (${paidCount})` },
+    { key: 'paid', label: `${hideNominal ? 'Selesai' : 'Paid'} (${paidCount})` },
     { key: 'waiting', label: `Waiting (${waitingCombinedCount})` },
     { key: 'rejected', label: `Rejected (${rejectedCount})` }
   ];
@@ -2956,7 +2956,7 @@ function renderMemberAttendanceSection(container, pic, subTabsHtml) {
           <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Ringkasan Status Incharge</div>
           <div class="mt-1.5 space-y-1 text-xs">
             <div class="flex items-center justify-between">
-              <span class="text-emerald-300 font-semibold">Approved</span>
+              <span class="text-emerald-300 font-semibold">Selesai</span>
               <span class="font-mono font-bold text-emerald-300">${paidCount} event</span>
             </div>
             <div class="flex items-center justify-between">
@@ -3436,7 +3436,7 @@ function renderUangKasLedgerHtml({ readOnly = false } = {}) {
       </div>
 
       <!-- Summary Counters -->
-      <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <div class="bg-surface border border-line rounded-2xl p-4">
           <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Saldo Kas (${escapeHtml(selectedGen)})</div>
           <div class="font-mono text-2xl font-extrabold text-emerald-300 mt-1 tabular-nums">${escapeHtml(formatRupiah(summary.balance))}</div>
@@ -3448,9 +3448,9 @@ function renderUangKasLedgerHtml({ readOnly = false } = {}) {
           ${canEditThisGen ? `
             <div class="flex items-center gap-1.5 mt-2">
               <input id="kas-target-input" type="number" min="0" step="1000" value="${summary.targetAmount}"
-                class="w-28 px-2 py-1 rounded-lg bg-canvas border border-line text-xs font-mono text-white focus:border-brand focus:outline-none" />
+                class="flex-1 min-w-0 px-2 py-1 rounded-lg bg-canvas border border-line text-xs font-mono text-white focus:border-brand focus:outline-none" />
               <button type="button" data-action="kas-save-target" data-gen="${escapeHtml(selectedGen)}"
-                class="px-2.5 py-1 rounded-lg bg-brand/15 hover:bg-brand/25 border border-brand/40 text-brand-soft text-[11px] font-bold">
+                class="shrink-0 px-2.5 py-1 rounded-lg bg-brand/15 hover:bg-brand/25 border border-brand/40 text-brand-soft text-[11px] font-bold">
                 Simpan
               </button>
             </div>

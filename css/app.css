@@ -3001,10 +3001,10 @@ html[data-theme="light"] .camvis-login-input::placeholder {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  width: 40px;
+  height: 40px;
   padding: 0;
-  border-radius: 9px;
+  border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.16);
   background: rgba(255, 255, 255, 0.06);
   color: #CBD5E1;
@@ -3059,7 +3059,7 @@ html[data-theme="light"] .camvis-sheet-row-sub {
 
 .camvis-uistyle-dialog {
   max-height: calc(100dvh - 32px);
-  overflow-y: auto;
+  overflow: hidden;
 }
 
 /* Modal Option Cards (Zero blur inside thumbnails for instant open) */
@@ -3095,18 +3095,6 @@ html[data-theme="light"] .camvis-uistyle-card.is-active {
   border-color: var(--cm-marea);
   background: rgba(184, 206, 200, 0.48);
   box-shadow: 0 0 0 1px var(--cm-marea);
-}
-
-@media (min-width: 640px) {
-  .camvis-uistyle-card-wide {
-    flex-direction: row;
-    align-items: center;
-    gap: 14px;
-  }
-  .camvis-uistyle-card-wide .ui-preview-thumb {
-    width: 170px;
-    flex-shrink: 0;
-  }
 }
 
 .camvis-uistyle-meta {
@@ -4607,6 +4595,163 @@ html[data-ui-style="liqglass-v2"][data-theme="light"] #jadwal-mini-calendar {
     0 0 0 1px rgba(42, 73, 88, 0.12),
     inset 1px 1px 1.5px rgba(255, 255, 255, 1),
     inset -1px -1px 1.5px rgba(255, 255, 255, 0.88) !important;
+}
+
+/* ==================== UI/UX AUDIT PART 2: CONTRAST, STYLE ISOLATION, LAYOUT & PERF POLISH ==================== */
+
+/* 1. Mobile Menu Sheet flex-column layout so Tampilan UI never clips on short screens */
+.camvis-sheet-panel {
+  display: flex;
+  flex-direction: column;
+}
+.camvis-sheet-header {
+  flex-shrink: 0;
+}
+.camvis-sheet-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* 2. Light Mode contrast fixes (Edufair Rekap header, PIC Weekly booked blocks, red hover buttons, Member nav indicator) */
+html[data-theme="light"] .bg-canvas\/50 {
+  background-color: rgba(237, 232, 223, 0.72) !important;
+}
+html[data-theme="light"] .from-orange-500 .text-white,
+html[data-theme="light"] .from-orange-500 .text-orange-100\/95 {
+  color: #FFFFFF !important;
+}
+html[data-theme="light"] .hover\:bg-red-900\/70:hover,
+html[data-theme="light"] .hover\:bg-red-950:hover {
+  background-color: rgba(220, 38, 38, 0.22) !important;
+}
+html[data-theme="light"] .hover\:bg-red-600.hover\:text-white:hover {
+  color: #FFFFFF !important;
+}
+html[data-theme="light"] #mobile-bottom-nav-root .bg-slate-300 {
+  background-color: var(--cm-marea) !important;
+}
+
+/* 3. Isolate form controls / buttons / badges from card-level .bg-surface blur, modal radius, and extruded shadows */
+html input.bg-surface,
+html select.bg-surface,
+html textarea.bg-surface,
+html button.bg-surface,
+html span.bg-surface,
+html .modal-backdrop input.bg-surface,
+html .modal-backdrop select.bg-surface,
+html .modal-backdrop textarea.bg-surface {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-radius: 12px !important;
+}
+html[data-ui-style="neomorphism"]:not([data-theme="light"]) input.bg-surface,
+html[data-ui-style="neomorphism"]:not([data-theme="light"]) select.bg-surface,
+html[data-ui-style="neomorphism"]:not([data-theme="light"]) textarea.bg-surface {
+  box-shadow: inset 4px 4px 8px #0D121B, inset -3px -3px 7px #232E40 !important;
+}
+html[data-ui-style="neomorphism"][data-theme="light"] input.bg-surface,
+html[data-ui-style="neomorphism"][data-theme="light"] select.bg-surface,
+html[data-ui-style="neomorphism"][data-theme="light"] textarea.bg-surface {
+  box-shadow: inset 4px 4px 8px #CBC6BC, inset -3px -3px 7px #FFFFFF !important;
+}
+
+/* 4. Stop Glassmorphism leaks into non-blur styles (Neomorphism, Claymorphism, V1) */
+html[data-ui-style="neomorphism"] .camvis-login-card,
+html[data-ui-style="neomorphism"] .camvis-login-back,
+html[data-ui-style="claymorphism"] .camvis-login-card,
+html[data-ui-style="claymorphism"] .camvis-login-back,
+html[data-ui-style="v1"] .camvis-login-card,
+html[data-ui-style="v1"] .camvis-login-back {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html[data-ui-style="v1"]:not([data-theme="light"]) main section[id^="view-"] .bg-surface.rounded-2xl:hover,
+html[data-ui-style="neomorphism"]:not([data-theme="light"]) main section[id^="view-"] .bg-surface.rounded-2xl:hover,
+html[data-ui-style="claymorphism"]:not([data-theme="light"]) main section[id^="view-"] .bg-surface.rounded-2xl:hover {
+  border-color: var(--line, #252E3D) !important;
+}
+html[data-ui-style="v1"][data-theme="light"] main section[id^="view-"] .bg-surface.rounded-2xl:hover,
+html[data-ui-style="neomorphism"][data-theme="light"] main section[id^="view-"] .bg-surface.rounded-2xl:hover,
+html[data-ui-style="claymorphism"][data-theme="light"] main section[id^="view-"] .bg-surface.rounded-2xl:hover {
+  border-color: var(--cm-line-strong) !important;
+}
+html[data-ui-style="v1"]:not([data-theme="light"]) main input:not([type="checkbox"]):not([type="radio"]),
+html[data-ui-style="v1"]:not([data-theme="light"]) main select,
+html[data-ui-style="v1"]:not([data-theme="light"]) main textarea {
+  background-color: #0F141D !important;
+  border-radius: 8px !important;
+}
+html[data-ui-style="v1"] main section[id^="view-"] button[data-action="absensi-tab"],
+html[data-ui-style="v1"] main section[id^="view-"] button[data-action="kas-select-gen"],
+html[data-ui-style="v1"] main section[id^="view-"] button[data-action="jadwal-filter"],
+html[data-ui-style="v1"] main section[id^="view-"] button[data-action="picfee-filter"] {
+  border-radius: 8px !important;
+}
+html[data-ui-style="claymorphism"]:not([data-theme="light"]) .camvis-rail-item.is-active,
+html[data-ui-style="claymorphism"]:not([data-theme="light"]) .camvis-compact-bnav-btn.is-active {
+  background: linear-gradient(145deg, #38BDF8, #0284C7) !important;
+  color: #04131E !important;
+  box-shadow: 0 6px 14px rgba(2, 132, 199, 0.35), inset 0 2px 3px rgba(255, 255, 255, 0.45), inset 0 -2px 4px rgba(4, 19, 30, 0.28) !important;
+}
+html[data-ui-style="claymorphism"][data-theme="light"] .camvis-rail-item.is-active,
+html[data-ui-style="claymorphism"][data-theme="light"] .camvis-compact-bnav-btn.is-active {
+  background: linear-gradient(145deg, #355D70, #233E4C) !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 6px 14px rgba(42, 73, 88, 0.25), inset 0 2px 3px rgba(255, 255, 255, 0.30), inset 0 -2px 4px rgba(14, 29, 38, 0.35) !important;
+}
+
+/* 5. Desktop floating rail compact density & right-edge scroll cue on 768px-1100px */
+@media (min-width: 768px) and (max-width: 1100px) {
+  .camvis-side-rail {
+    -webkit-mask-image: linear-gradient(to right, #000 0%, #000 94%, transparent 100%);
+    mask-image: linear-gradient(to right, #000 0%, #000 94%, transparent 100%);
+  }
+  .camvis-rail-item {
+    padding: 7px 10px !important;
+    font-size: 12px !important;
+    gap: 5px !important;
+  }
+}
+
+/* 6. Mobile clearance, modal radius preservation, timeline scrollbar & GPU-friendly calendar blur */
+@media (min-width: 640px) and (max-width: 767px) {
+  body:has(#mobile-sub-nav:not(.d-none)) {
+    padding-top: 120px;
+  }
+}
+@media (max-width: 767px) {
+  .jtb-timeline {
+    scrollbar-width: thin;
+  }
+  html[data-ui-style="liquid-glass"] .modal-backdrop .bg-surface,
+  html[data-ui-style="liqglass-v2"] .modal-backdrop .bg-surface {
+    border-radius: 30px !important;
+  }
+  html:not([data-ui-style="neomorphism"]):not([data-ui-style="claymorphism"]):not([data-ui-style="v1"]) #jadwal-mini-calendar {
+    backdrop-filter: blur(18px) saturate(155%) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(155%) !important;
+  }
+}
+
+/* 7. Fallback when backdrop-filter is unavailable or disabled */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html:not([data-theme="light"]) .bg-surface,
+  html:not([data-theme="light"]) .jtb-toolbar-card,
+  html:not([data-theme="light"]) .jtb-filter-bar,
+  html:not([data-theme="light"]) .jtb-table-card,
+  html:not([data-theme="light"]) #jadwal-mini-calendar {
+    background-color: rgba(14, 24, 34, 0.94) !important;
+  }
+  html[data-theme="light"] .bg-surface,
+  html[data-theme="light"] .jtb-toolbar-card,
+  html[data-theme="light"] .jtb-filter-bar,
+  html[data-theme="light"] .jtb-table-card,
+  html[data-theme="light"] #jadwal-mini-calendar {
+    background-color: rgba(250, 248, 244, 0.96) !important;
+  }
 }
 
 /* Respect accessibility preference */

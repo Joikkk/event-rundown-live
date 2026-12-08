@@ -211,6 +211,27 @@ function renderWorkspaceView(shouldRender) {
               </button>
             </div>` : ''}
 
+            ${canAccessEdufair() ? `
+            <div class="pt-1">
+              <button type="button" data-action="workspace-open-edufair" class="w-full text-left group bg-canvas/90 hover:bg-surface border border-line hover:border-brand/50 rounded-xl px-4 py-3.5 flex items-center justify-between gap-3 transition-all">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="w-9 h-9 rounded-lg bg-elevated border border-line-strong text-brand flex items-center justify-center shrink-0">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M22 10v6M2 10l10-5 10 5-10 5z"></path>
+                      <path d="M6 12v5c3 3 9 3 12 0v-5"></path>
+                    </svg>
+                  </div>
+                  <div class="min-w-0">
+                    <div class="text-sm font-bold text-slate-100 group-hover:text-brand-soft transition-colors">Edufair</div>
+                    <div class="text-xs text-slate-400 truncate">List Edufair, BS Transport &amp; rekap absensi sekolah</div>
+                  </div>
+                </div>
+                <svg class="w-4 h-4 text-brand group-hover:translate-x-0.5 transition-transform shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="9 18 15 12 9 6"></polyline>
+                </svg>
+              </button>
+            </div>` : ''}
+
             ${canPics ? `
             <!-- Bottom Centralized Master Data Access: Data PIC -->
             <div class="pt-1">
@@ -527,8 +548,11 @@ function openMobileMenuSheet() {
     let dragging = false;
     let startTs = 0;
 
+    const listEl = panelEl.querySelector('.camvis-sheet-list');
     panelEl.addEventListener('touchstart', (e) => {
       if (e.touches.length !== 1) return;
+      const inHeader = Boolean(e.target && e.target.closest && e.target.closest('.camvis-sheet-header'));
+      if (!inHeader && listEl && listEl.scrollTop > 0) return;
       startY = e.touches[0].clientY;
       currentDeltaY = 0;
       startTs = Date.now();
@@ -957,7 +981,7 @@ function renderMasterMonitor(activeRooms, historyRooms) {
           ${nextBlock}
 
           <!-- Footer Actions -->
-          <div class="mt-auto pt-2 border-t border-line/80 flex items-center justify-between gap-2">
+          <div class="mt-auto pt-2 border-t border-line/80 flex flex-wrap items-center justify-between gap-2">
             <button type="button" data-action="open-room" data-room-id="${escapeHtml(room.id)}" class="flex-1 px-3.5 py-2.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-xs sm:text-sm font-semibold text-white transition-colors text-center">
               Buka Detail Ruangan
             </button>

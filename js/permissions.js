@@ -311,9 +311,7 @@ function isMemberUser() {
 
 function isExBphUser() {
   return Boolean(
-    state.isMember &&
     !state.isMaster &&
-    !state.isAdmin &&
     state.accountRole === 'ex-bph' &&
     state.user &&
     state.accountStatus === 'active'

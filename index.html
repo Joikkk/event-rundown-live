@@ -61,7 +61,18 @@
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
           </svg>
           <span class="hidden md:inline">Account Management</span>
-          <span class="md:hidden">Accounts</span>
+          <span class="hidden sm:inline md:hidden">Accounts</span>
+        </button>
+
+        <!-- Mobile UI Style Switcher (Non-Admin Mobile/APK Only) -->
+        <button id="btn-mobile-uistyle" type="button" data-action="open-ui-style-modal"
+          class="d-none md:hidden flex items-center justify-center px-2.5 py-1.5 rounded-xl bg-elevated hover:bg-slate-700 border border-line text-slate-200 transition-colors"
+          title="Ganti Tampilan UI" aria-label="Ganti Tampilan UI">
+          <svg class="w-3.5 h-3.5 text-brand shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="12" rx="2"></rect>
+            <path d="M8 20h8"></path>
+            <path d="M12 16v4"></path>
+          </svg>
         </button>
 
         <!-- Theme Toggle Button (Dark / White Mode, directly left of Mode Status pill) -->
@@ -627,7 +638,7 @@
 
   <!-- ==================== FOOTER (DESKTOP ONLY) ==================== -->
   <footer id="app-footer" class="hidden md:block border-t border-line/70 py-3.5 px-4 sm:px-6 text-xs text-slate-500">
-    <div class="max-w-7xl mx-auto relative flex items-center justify-center min-h-[34px]">
+    <div class="max-w-[1440px] mx-auto relative flex items-center justify-center min-h-[40px]">
       <span class="text-center">Camvis UMN &copy; 2026</span>
       <button id="btn-ui-style-desktop" type="button" data-action="open-ui-style-modal"
         aria-label="Ganti Tampilan UI" title="Ganti Tampilan UI (Glassmorphism)"
@@ -1099,7 +1110,7 @@
 
   <!-- Modal 5D: 1:1 Profile Photo Cropper Editor (Admin Only, Dynamic Body) -->
   <div id="modal-pic-crop" class="d-none fixed inset-0 z-[60] modal-backdrop flex items-center justify-center p-3 sm:p-4">
-    <div id="pic-crop-mount" class="bg-[#0B0F15] border border-line-strong rounded-2xl max-w-md w-full max-h-[94vh] shadow-2xl flex flex-col overflow-hidden"></div>
+    <div id="pic-crop-mount" class="bg-surface border border-line-strong rounded-2xl max-w-md w-full max-h-[94vh] shadow-2xl flex flex-col overflow-hidden"></div>
   </div>
 
   <!-- Modal 5E: Bulk Import PIC (Admin Only, Dynamic Body) -->
@@ -1307,8 +1318,8 @@
 
   <!-- Modal 7: UI Style Switcher (6 Visual Styles with Lightweight CSS Previews) -->
   <div id="modal-ui-style" class="d-none fixed inset-0 z-[70] modal-backdrop flex items-center justify-center p-3 sm:p-4">
-    <div class="camvis-uistyle-dialog bg-surface border border-line-strong rounded-2xl max-w-2xl w-full shadow-2xl overflow-hidden">
-      <div class="px-5 py-4 border-b border-line flex items-center justify-between gap-3">
+    <div class="camvis-uistyle-dialog bg-surface border border-line-strong rounded-2xl max-w-2xl w-full shadow-2xl flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-line flex items-center justify-between gap-3 shrink-0">
         <div>
           <h3 class="text-base font-bold text-white flex items-center gap-2">
             <svg class="w-4 h-4 text-brand shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1328,8 +1339,8 @@
         </button>
       </div>
 
-      <div class="p-4 sm:p-5">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" role="radiogroup" aria-label="Pilihan Gaya Tampilan UI">
+      <div class="p-4 sm:p-5 flex-1 min-h-0 overflow-y-auto">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" role="group" aria-label="Pilihan Gaya Tampilan UI">
           <!-- 1. Glassmorphism -->
           <button type="button" data-action="select-ui-style" data-style="glassmorphism" data-ui-style-card="glassmorphism"
             aria-pressed="true" class="camvis-uistyle-card is-active text-left">

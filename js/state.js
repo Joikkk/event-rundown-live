@@ -48,6 +48,8 @@ const state = {
   allPicAttendance: {}, // /picAttendance/<picId>/<eventGroupId>
   eventGroupsUnsub: null,
   allPicAttendanceUnsub: null,
+  edufairsUnsub: null,
+  edufairPicProfilesUnsub: null,
   attendanceLoaded: false,
   absensiTab: 'events', // 'events' | 'pic-fee'
   absensiExpandedDate: null,
