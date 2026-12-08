@@ -4754,6 +4754,216 @@ html[data-ui-style="claymorphism"][data-theme="light"] .camvis-compact-bnav-btn.
   }
 }
 
+/* 8. Cek Jadwal PIC Date & Time Controls — Synced Across All 6 UI Styles (Dark & Light, Desktop & Mobile) */
+/* Keep desktop .jtb-time-input clean inside .jtb-time-group (no double box) */
+@media (min-width: 768px) {
+  .jtb-time-group .jtb-time-input {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+  }
+}
+
+/* 8A. Glassmorphism (Default): seamless frosted glass blending into .jtb-toolbar-card */
+html:not([data-theme="light"]) .jtb-date-btn,
+html:not([data-theme="light"]) .jtb-time-group {
+  background: rgba(255, 255, 255, 0.065) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  border-radius: 14px !important;
+  color: #F1F5F9 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10) !important;
+  transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+html:not([data-theme="light"]) .jtb-date-btn:hover,
+html:not([data-theme="light"]) .jtb-date-btn.is-open,
+html:not([data-theme="light"]) .jtb-time-group:focus-within {
+  background: rgba(56, 189, 248, 0.10) !important;
+  border-color: rgba(56, 189, 248, 0.52) !important;
+}
+html[data-theme="light"] .jtb-date-btn,
+html[data-theme="light"] .jtb-time-group {
+  background: rgba(255, 255, 255, 0.54) !important;
+  border: 1px solid rgba(42, 73, 88, 0.16) !important;
+  border-radius: 14px !important;
+  color: var(--cm-marea-deep) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
+}
+html[data-theme="light"] .jtb-date-btn:hover,
+html[data-theme="light"] .jtb-date-btn.is-open,
+html[data-theme="light"] .jtb-time-group:focus-within {
+  background: rgba(255, 255, 255, 0.78) !important;
+  border-color: var(--cm-marea) !important;
+}
+
+/* 8B. Liquid Glass: concentric convex specular pill */
+html[data-ui-style="liquid-glass"]:not([data-theme="light"]) .jtb-date-btn,
+html[data-ui-style="liquid-glass"]:not([data-theme="light"]) .jtb-time-group {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.035) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  border-radius: 18px !important;
+  box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.34), inset 0 -1.5px 3px rgba(56, 189, 248, 0.18) !important;
+}
+html[data-ui-style="liquid-glass"][data-theme="light"] .jtb-date-btn,
+html[data-ui-style="liquid-glass"][data-theme="light"] .jtb-time-group {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.84) 0%, rgba(250, 248, 244, 0.62) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.92) !important;
+  border-radius: 18px !important;
+  box-shadow: 0 4px 12px rgba(42, 73, 88, 0.08), inset 0 1.5px 1px #FFFFFF !important;
+}
+
+/* 8C. LiqGlass v2: clear crystal with directional silver-white Fresnel top rim */
+html[data-ui-style="liqglass-v2"]:not([data-theme="light"]) .jtb-date-btn,
+html[data-ui-style="liqglass-v2"]:not([data-theme="light"]) .jtb-time-group {
+  background: rgba(255, 255, 255, 0.075) !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  border-top-color: rgba(255, 255, 255, 0.44) !important;
+  border-radius: 18px !important;
+  box-shadow: inset 1px 1px 1px rgba(255, 255, 255, 0.30) !important;
+}
+html[data-ui-style="liqglass-v2"][data-theme="light"] .jtb-date-btn,
+html[data-ui-style="liqglass-v2"][data-theme="light"] .jtb-time-group {
+  background: rgba(255, 255, 255, 0.68) !important;
+  border: 1px solid rgba(42, 73, 88, 0.16) !important;
+  border-top-color: #FFFFFF !important;
+  border-radius: 18px !important;
+  box-shadow: inset 1px 1px 1px #FFFFFF !important;
+}
+
+/* 8D. Neomorphism: tactile inset cavity */
+html[data-ui-style="neomorphism"]:not([data-theme="light"]) .jtb-date-btn,
+html[data-ui-style="neomorphism"]:not([data-theme="light"]) .jtb-time-group {
+  background: #151C28 !important;
+  border: 1px solid rgba(255, 255, 255, 0.04) !important;
+  border-radius: 14px !important;
+  box-shadow: inset 4px 4px 8px #0D121B, inset -3px -3px 7px #232E40 !important;
+}
+html[data-ui-style="neomorphism"][data-theme="light"] .jtb-date-btn,
+html[data-ui-style="neomorphism"][data-theme="light"] .jtb-time-group {
+  background: #E6E1D7 !important;
+  border: 1px solid rgba(42, 73, 88, 0.06) !important;
+  border-radius: 14px !important;
+  box-shadow: inset 4px 4px 8px #CBC6BC, inset -3px -3px 7px #FFFFFF !important;
+}
+
+/* 8E. Claymorphism: plump 3D clay surface */
+html[data-ui-style="claymorphism"]:not([data-theme="light"]) .jtb-date-btn,
+html[data-ui-style="claymorphism"]:not([data-theme="light"]) .jtb-time-group {
+  background: #1D2838 !important;
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+  border-radius: 18px !important;
+  box-shadow: 0 6px 14px rgba(4, 10, 18, 0.34), inset 0 2px 3px rgba(255, 255, 255, 0.12), inset 0 -2px 4px rgba(0, 0, 0, 0.26) !important;
+}
+html[data-ui-style="claymorphism"][data-theme="light"] .jtb-date-btn,
+html[data-ui-style="claymorphism"][data-theme="light"] .jtb-time-group {
+  background: #F6F2EA !important;
+  border: 1px solid rgba(255, 255, 255, 0.85) !important;
+  border-radius: 18px !important;
+  box-shadow: 0 6px 14px rgba(42, 73, 88, 0.10), inset 0 2px 3px #FFFFFF, inset 0 -2px 4px rgba(42, 73, 88, 0.08) !important;
+}
+
+/* 8F. V1 (Classic): crisp solid pre-overhaul input boxes */
+html[data-ui-style="v1"]:not([data-theme="light"]) .jtb-date-btn,
+html[data-ui-style="v1"]:not([data-theme="light"]) .jtb-time-group {
+  background: #0A0F17 !important;
+  border: 1px solid rgba(51, 65, 85, 0.65) !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+}
+html[data-ui-style="v1"][data-theme="light"] .jtb-date-btn,
+html[data-ui-style="v1"][data-theme="light"] .jtb-time-group {
+  background: var(--cm-paper-hi) !important;
+  border: 1px solid var(--cm-line-strong) !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+}
+
+/* Mobile (< 768px): .jtb-time-group is transparent grid; apply per-style surface directly onto .jtb-time-input */
+@media (max-width: 767px) {
+  html .jtb-time-group {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+  }
+  html:not([data-theme="light"]) .jtb-time-input {
+    background: rgba(255, 255, 255, 0.065) !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    border-radius: 14px !important;
+    color: #F1F5F9 !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10) !important;
+  }
+  html[data-theme="light"] .jtb-time-input {
+    background: rgba(255, 255, 255, 0.54) !important;
+    border: 1px solid rgba(42, 73, 88, 0.16) !important;
+    border-radius: 14px !important;
+    color: var(--cm-marea-deep) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
+  }
+  html[data-ui-style="liquid-glass"]:not([data-theme="light"]) .jtb-time-input {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.035) 100%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.24) !important;
+    border-radius: 16px !important;
+    box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.34), inset 0 -1.5px 3px rgba(56, 189, 248, 0.18) !important;
+  }
+  html[data-ui-style="liquid-glass"][data-theme="light"] .jtb-time-input {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.84) 0%, rgba(250, 248, 244, 0.62) 100%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.92) !important;
+    border-radius: 16px !important;
+    box-shadow: 0 4px 12px rgba(42, 73, 88, 0.08), inset 0 1.5px 1px #FFFFFF !important;
+  }
+  html[data-ui-style="liqglass-v2"]:not([data-theme="light"]) .jtb-time-input {
+    background: rgba(255, 255, 255, 0.075) !important;
+    border: 1px solid rgba(255, 255, 255, 0.22) !important;
+    border-top-color: rgba(255, 255, 255, 0.44) !important;
+    border-radius: 16px !important;
+    box-shadow: inset 1px 1px 1px rgba(255, 255, 255, 0.30) !important;
+  }
+  html[data-ui-style="liqglass-v2"][data-theme="light"] .jtb-time-input {
+    background: rgba(255, 255, 255, 0.68) !important;
+    border: 1px solid rgba(42, 73, 88, 0.16) !important;
+    border-top-color: #FFFFFF !important;
+    border-radius: 16px !important;
+    box-shadow: inset 1px 1px 1px #FFFFFF !important;
+  }
+  html[data-ui-style="neomorphism"]:not([data-theme="light"]) .jtb-time-input {
+    background: #151C28 !important;
+    border: 1px solid rgba(255, 255, 255, 0.04) !important;
+    border-radius: 14px !important;
+    box-shadow: inset 4px 4px 8px #0D121B, inset -3px -3px 7px #232E40 !important;
+  }
+  html[data-ui-style="neomorphism"][data-theme="light"] .jtb-time-input {
+    background: #E6E1D7 !important;
+    border: 1px solid rgba(42, 73, 88, 0.06) !important;
+    border-radius: 14px !important;
+    box-shadow: inset 4px 4px 8px #CBC6BC, inset -3px -3px 7px #FFFFFF !important;
+  }
+  html[data-ui-style="claymorphism"]:not([data-theme="light"]) .jtb-time-input {
+    background: #1D2838 !important;
+    border: 1px solid rgba(255, 255, 255, 0.10) !important;
+    border-radius: 16px !important;
+    box-shadow: 0 6px 14px rgba(4, 10, 18, 0.34), inset 0 2px 3px rgba(255, 255, 255, 0.12), inset 0 -2px 4px rgba(0, 0, 0, 0.26) !important;
+  }
+  html[data-ui-style="claymorphism"][data-theme="light"] .jtb-time-input {
+    background: #F6F2EA !important;
+    border: 1px solid rgba(255, 255, 255, 0.85) !important;
+    border-radius: 16px !important;
+    box-shadow: 0 6px 14px rgba(42, 73, 88, 0.10), inset 0 2px 3px #FFFFFF, inset 0 -2px 4px rgba(42, 73, 88, 0.08) !important;
+  }
+  html[data-ui-style="v1"]:not([data-theme="light"]) .jtb-time-input {
+    background: #0A0F17 !important;
+    border: 1px solid rgba(51, 65, 85, 0.65) !important;
+    border-radius: 10px !important;
+    box-shadow: none !important;
+  }
+  html[data-ui-style="v1"][data-theme="light"] .jtb-time-input {
+    background: var(--cm-paper-hi) !important;
+    border: 1px solid var(--cm-line-strong) !important;
+    border-radius: 10px !important;
+    box-shadow: none !important;
+  }
+}
+
 /* Respect accessibility preference */
 @media (prefers-reduced-motion: reduce) {
   *,
