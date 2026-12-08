@@ -7,6 +7,9 @@ import {
   update
 } from './firebase.js';
 import {
+  renderMemberEdufairAttendanceHtml
+} from './edufair.js';
+import {
   scheduleRender
 } from './main.js';
 import {
@@ -3008,6 +3011,9 @@ function renderMemberAttendanceSection(container, pic, subTabsHtml) {
 
     <!-- Summary Counters -->
     ${summaryGridHtml}
+
+    <!-- Absensi Edufair Saya (Member / Ca-BPH / BPH) -->
+    ${renderMemberEdufairAttendanceHtml(pic)}
 
     <!-- Status Filter Chips -->
     <div class="flex items-center gap-1.5 flex-wrap">

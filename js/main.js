@@ -34,6 +34,7 @@ import {
   triggerPrevCue
 } from './monitor.js';
 import {
+  canAccessEdufair,
   canAccessSelfPortal,
   canViewRegulerRecap,
   canViewUangKasLedger,
@@ -124,6 +125,7 @@ const MOD_LOADERS = {
   ai: () => import('./ai.js'),
   attendance: () => import('./attendance.js'),
   cropper: () => import('./cropper.js'),
+  edufair: () => import('./edufair.js'),
   history: () => import('./history.js'),
   memberPortal: () => import('./member-portal.js'),
   pic: () => import('./pic.js'),
@@ -1195,7 +1197,7 @@ function updateAuthUI() {
     toggleByPerm('nav-absensi', canAbsensiRead);
     const canViewKas = canViewUangKasLedger();
     toggleByPerm('nav-uang-kas', canViewKas);
-    toggleByPerm('nav-bs-edufair', canViewKas);
+    toggleByPerm('nav-bs-edufair', canAccessEdufair());
     toggleByPerm('nav-reguler', canViewRegulerRecap());
     toggleByPerm('btn-toggle-apikey', canSecretsWrite);
     if (!canSecretsWrite) {
@@ -1239,10 +1241,10 @@ const ADMIN_ROUTE_PERMS = {
     navDeniedMsg: 'Akun Anda tidak memiliki izin untuk melihat Uang Kas.'
   },
   'bs-edufair': {
-    perm: 'picAttendanceRead',
-    requireKasLedger: true,
-    deniedMsg: 'Akun Anda tidak memiliki izin untuk mengakses halaman BS Edufair.',
-    navDeniedMsg: 'Akun Anda tidak memiliki izin untuk melihat BS Edufair.'
+    perm: null,
+    requireEdufairAccess: true,
+    deniedMsg: 'Akun Anda tidak memiliki izin untuk mengakses halaman Edufair.',
+    navDeniedMsg: 'Akun Anda tidak memiliki izin untuk melihat Edufair.'
   },
   reguler: {
     perm: 'picSchedulesRead',
@@ -1555,8 +1557,9 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
   const routePermCfg = ADMIN_ROUTE_PERMS[route];
   if (routePermCfg) {
     if (
-      !hasPermission(routePermCfg.perm) ||
+      (routePermCfg.perm && !hasPermission(routePermCfg.perm)) ||
       (routePermCfg.requireKasLedger && !canViewUangKasLedger()) ||
+      (routePermCfg.requireEdufairAccess && !canAccessEdufair()) ||
       (routePermCfg.requireRegulerRecap && !canViewRegulerRecap())
     ) {
       redirectAdminToSafeLanding(mobileMode, {
@@ -1571,10 +1574,17 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
     if (route === 'pic-data' || route === 'absensi' || route === 'uang-kas' || route === 'bs-edufair') {
       state.selectedPicId = null;
     }
-    if (route === 'absensi' || route === 'uang-kas' || route === 'bs-edufair') {
+    if (route === 'absensi' || route === 'uang-kas') {
       loadMod('attendance').then((m) => {
-        if (state.isAdmin && (state.view === 'absensi' || state.view === 'uang-kas' || state.view === 'bs-edufair')) {
+        if (state.isAdmin && (state.view === 'absensi' || state.view === 'uang-kas')) {
           m.ensureAttendanceSubscribed();
+        }
+      });
+    } else if (route === 'bs-edufair') {
+      loadMod('edufair').then((m) => {
+        if (canAccessEdufair() && state.view === 'bs-edufair') {
+          m.ensureEdufairSubscribed();
+          m.renderEdufairView();
         }
       });
     }
@@ -1702,7 +1712,14 @@ function navigateTo(view, idParam = null) {
   }
 
   const navPermCfg = ADMIN_ROUTE_PERMS[view];
-  if (navPermCfg && !hasPermission(navPermCfg.perm)) {
+  if (
+    navPermCfg && (
+      (navPermCfg.perm && !hasPermission(navPermCfg.perm)) ||
+      (navPermCfg.requireKasLedger && !canViewUangKasLedger()) ||
+      (navPermCfg.requireEdufairAccess && !canAccessEdufair()) ||
+      (navPermCfg.requireRegulerRecap && !canViewRegulerRecap())
+    )
+  ) {
     showToast(navPermCfg.navDeniedMsg, 'error');
     return;
   }
@@ -1773,8 +1790,11 @@ function navigateTo(view, idParam = null) {
     });
     window.location.hash = '#uang-kas';
   } else if (view === 'bs-edufair') {
-    loadMod('attendance').then((m) => {
-      if (state.isAdmin && state.view === 'bs-edufair') m.ensureAttendanceSubscribed();
+    loadMod('edufair').then((m) => {
+      if (canAccessEdufair() && state.view === 'bs-edufair') {
+        m.ensureEdufairSubscribed();
+        m.renderEdufairView();
+      }
     });
     window.location.hash = '#bs-edufair';
   } else if (view === 'reguler') {
@@ -1858,7 +1878,7 @@ function renderAll() {
   const isPicDetailActive = state.isAdmin && hasAnyPermission(['picsRead', 'picProfilesRead']) && state.view === 'pic-detail';
   const isAbsensiActive = state.isAdmin && hasPermission('picAttendanceRead') && state.view === 'absensi';
   const isUangKasActive = state.isAdmin && canViewUangKasLedger() && state.view === 'uang-kas';
-  const isBsEdufairActive = state.isAdmin && canViewUangKasLedger() && state.view === 'bs-edufair';
+  const isBsEdufairActive = state.isAdmin && canAccessEdufair() && state.view === 'bs-edufair';
   const isRegulerActive = state.isAdmin && canViewRegulerRecap() && state.view === 'reguler';
   const isAccountsListActive = isMasterUser() && state.view === 'accounts';
   const isAccountDetailActive = isMasterUser() && state.view === 'account-detail';
@@ -1973,8 +1993,8 @@ function renderAll() {
   }
 
   if (isBsEdufairActive) {
-    if (modCache.attendance) modCache.attendance.renderBsEdufairView();
-    else loadMod('attendance').then(() => scheduleRender());
+    if (modCache.edufair) modCache.edufair.renderEdufairView();
+    else loadMod('edufair').then(() => scheduleRender());
   } else {
     unmountProtectedView('view-bs-edufair');
   }
@@ -2960,6 +2980,11 @@ document.addEventListener('click', (e) => {
 
   if (action.startsWith('reguler-')) {
     loadMod('pic').then((m) => m.handleRegulerAction(action, actionEl));
+    return;
+  }
+
+  if (action.startsWith('edufair-')) {
+    loadMod('edufair').then((m) => m.handleEdufairAction(action, actionEl));
     return;
   }
 

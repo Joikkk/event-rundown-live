@@ -36,6 +36,7 @@ import {
   normalizeGensList,
   renderGenBadgesHtml,
   renderRoleBadgeHtml,
+  resolveDefaultBankAccountName,
   resolveRegulerActiveGen
 } from './permissions.js';
 import {
@@ -1596,7 +1597,10 @@ function renderPicDetailView() {
   const majorMeta = getPicMajorMeta(pic.major || profile.major || '');
   const majorDisplay = majorMeta ? `${majorMeta.name} (${majorMeta.code})` : '-';
   const bankLabel = profile.bankName ? `Rek ${profile.bankName}` : 'Rek BCA';
-  const bankAccDisplay = profile.bankAccount ? profile.bankAccount : '-';
+  const bankHolder = resolveDefaultBankAccountName(pic, profile);
+  const bankAccDisplay = profile.bankAccount
+    ? `${profile.bankAccount}${bankHolder ? ` A/N ${bankHolder}` : ''}`
+    : (bankHolder ? `A/N ${bankHolder}` : '-');
   const normalizedPhone = normalizePicPhoneForStorage(profile.phone || '');
   const phoneDisplay = normalizedPhone || '-';
   const personalEmailDisplay = profile.personalEmail ? profile.personalEmail : '-';
@@ -1744,6 +1748,7 @@ async function openPicFormModal(picId = null) {
     studentEmail: String(profile.studentEmail || ''),
     bankName: String(profile.bankName || 'BCA'),
     bankAccount: String(profile.bankAccount || ''),
+    bankAccountName: isEdit ? resolveDefaultBankAccountName(state.pics[picId], profile) : '',
     notes: String(profile.notes || ''),
     photoDataUrl: String(profile.photoDataUrl || ''),
     schedule: scheduleDraft
@@ -1767,6 +1772,7 @@ function syncPicDraftFromDom() {
   const studentEmailEl = document.getElementById('pic-form-email-student');
   const bankEl = document.getElementById('pic-form-bank');
   const accEl = document.getElementById('pic-form-account');
+  const accNameEl = document.getElementById('pic-form-account-name');
   const notesEl = document.getElementById('pic-form-notes');
   if (nameEl) draft.name = nameEl.value;
   if (majorEl) draft.major = resolvePicMajorCode(majorEl.value);
@@ -1775,6 +1781,7 @@ function syncPicDraftFromDom() {
   if (studentEmailEl) draft.studentEmail = studentEmailEl.value;
   if (bankEl) draft.bankName = bankEl.value;
   if (accEl) draft.bankAccount = accEl.value;
+  if (accNameEl) draft.bankAccountName = accNameEl.value;
   if (notesEl) draft.notes = notesEl.value;
 
   const genCbs = document.querySelectorAll('[data-pic-form-gen-cb]');
@@ -1889,10 +1896,14 @@ function renderPicFormModal() {
             <label for="pic-form-bank" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">Bank</label>
             <input id="pic-form-bank" type="text" value="${escapeHtml(draft.bankName)}" placeholder="BCA" class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line-strong focus:border-brand focus:outline-none text-sm text-white placeholder-slate-500" />
           </div>
-          <div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label for="pic-form-account" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">Nomor Rekening</label>
               <input id="pic-form-account" type="text" value="${escapeHtml(draft.bankAccount)}" placeholder="Contoh: 1234 5678 9012" class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line-strong focus:border-brand focus:outline-none text-sm font-mono text-white placeholder-slate-500" />
+            </div>
+            <div>
+              <label for="pic-form-account-name" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">A/N Pemilik Bank</label>
+              <input id="pic-form-account-name" type="text" maxlength="120" value="${escapeHtml(draft.bankAccountName || '')}" placeholder="Nama pemilik rekening" class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line-strong focus:border-brand focus:outline-none text-sm text-white placeholder-slate-500" />
             </div>
             <div>
               <label for="pic-form-notes" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">Catatan (Opsional)</label>
@@ -2145,6 +2156,7 @@ async function savePicForm() {
     studentEmail,
     bankName: clampText(draft.bankName, 60) || 'BCA',
     bankAccount: clampText(draft.bankAccount, 60),
+    bankAccountName: clampText(draft.bankAccountName, 120) || (finalGens.includes('Gen 14') ? name : ''),
     notes: clampText(draft.notes, 500),
     photoDataUrl: safePhotoForWrite,
     updatedAt: nowTs

@@ -22,7 +22,8 @@ import {
   hasPermission,
   isBphUser,
   isCaBphUser,
-  logAccountActivity
+  logAccountActivity,
+  resolveDefaultBankAccountName
 } from './permissions.js';
 import {
   PIC_DAYS,
@@ -196,6 +197,7 @@ function startMemberProfileEdit() {
     studentEmail: String(prof.studentEmail || state.user?.email || ''),
     bankName: String(prof.bankName || 'BCA'),
     bankAccount: String(prof.bankAccount || ''),
+    bankAccountName: resolveDefaultBankAccountName(pic, prof),
     notes: String(prof.notes || ''),
     photoDataUrl: String(prof.photoDataUrl || ''),
     schedule: schedDraft
@@ -218,6 +220,7 @@ function syncMemberDraftFromDom() {
   const personalEmailEl = document.getElementById('member-form-email-personal');
   const bankEl = document.getElementById('member-form-bank');
   const accEl = document.getElementById('member-form-account');
+  const accNameEl = document.getElementById('member-form-account-name');
   const notesEl = document.getElementById('member-form-notes');
 
   if (majorEl) draft.major = resolvePicMajorCode(majorEl.value);
@@ -225,6 +228,7 @@ function syncMemberDraftFromDom() {
   if (personalEmailEl) draft.personalEmail = personalEmailEl.value;
   if (bankEl) draft.bankName = bankEl.value;
   if (accEl) draft.bankAccount = accEl.value;
+  if (accNameEl) draft.bankAccountName = accNameEl.value;
   if (notesEl) draft.notes = notesEl.value;
 
   document.querySelectorAll('[data-member-slot-day]').forEach((input) => {
@@ -309,6 +313,7 @@ async function saveMemberSelfProfile() {
     studentEmail: lockedStudentEmail,
     bankName: clampText(draft.bankName, 60) || 'BCA',
     bankAccount: clampText(draft.bankAccount, 60),
+    bankAccountName: clampText(draft.bankAccountName, 120),
     notes: clampText(draft.notes, 500),
     photoDataUrl: safePhotoForWrite,
     updatedAt: nowTs
@@ -556,6 +561,10 @@ function renderMemberPortalView() {
               <input id="member-form-account" type="text" value="${escapeHtml(draft.bankAccount)}" placeholder="1234567890" class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line-strong focus:border-emerald-400 focus:outline-none text-sm font-mono text-white" />
             </div>
             <div>
+              <label for="member-form-account-name" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">A/N Pemilik Bank</label>
+              <input id="member-form-account-name" type="text" maxlength="120" value="${escapeHtml(draft.bankAccountName || '')}" placeholder="Nama pemilik rekening" class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line-strong focus:border-emerald-400 focus:outline-none text-sm text-white" />
+            </div>
+            <div>
               <label for="member-form-notes" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">Catatan</label>
               <input id="member-form-notes" type="text" value="${escapeHtml(draft.notes)}" placeholder="Catatan tambahan (opsional)" class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line-strong focus:border-emerald-400 focus:outline-none text-sm text-white" />
             </div>
@@ -612,7 +621,10 @@ function renderMemberPortalView() {
   const personalEmailDisplay = profile.personalEmail || 'Belum diisi';
   const studentEmailDisplay = profile.studentEmail || state.user?.email || 'Belum diisi';
   const bankLabel = profile.bankName ? `Rekening ${profile.bankName}` : 'Rekening Bank';
-  const bankAccDisplay = profile.bankAccount || 'Belum diisi';
+  const bankHolder = resolveDefaultBankAccountName(pic, profile);
+  const bankAccDisplay = profile.bankAccount
+    ? `${profile.bankAccount}${bankHolder ? ` A/N ${bankHolder}` : ''}`
+    : (bankHolder ? `A/N ${bankHolder}` : 'Belum diisi');
 
   const daySummaryPills = renderDaySummaryPills(PIC_DAYS, schedule, normalizeDaySlots, 'member');
   const profileColsHtml = renderProfileInfoColumns({

@@ -1,0 +1,1360 @@
+// ==================== EDUFAIR MODULE (LIST, BS EDUFAIR, ABSEN EDUFAIR & MEMBER SELF-ATTENDANCE) ====================
+import { db, ref, onValue, push, update } from './firebase.js';
+import { state } from './state.js';
+import {
+  isAdminOrMaster,
+  canAccessEdufair,
+  canManageEdufair,
+  canDeleteEdufair,
+  canViewAbsenEdufair,
+  canSelfAssignEdufair,
+  resolveDefaultBankAccountName,
+  getActorLabel
+} from './permissions.js';
+import {
+  clampText,
+  escapeHtml,
+  formatDateReadable,
+  formatRupiah,
+  openConfirm,
+  serverNow,
+  showToast,
+  todayISO,
+  unsubscribeKey
+} from './utils.js';
+
+const EDUFAIR_WAGE_PER_HOUR = 10000;
+const BREAK_START_MIN = 12 * 60; // 12:00
+const BREAK_END_MIN = 13 * 60;   // 13:00
+
+const edufairState = {
+  subscribed: false,
+  items: {},
+  tab: 'list', // 'list' | 'bs' | 'absen'
+  addOpen: false,
+  addSchool: '',
+  addDate: '',
+  addTime: '07:00',
+  addTransport: false,
+  addTfAmount: '',
+  addPicIds: [],
+  addPicSearch: '',
+  editingPicsId: '',
+  editPicIds: [],
+  editPicSearch: '',
+  editingBsId: '',
+  editingTransportId: '',
+  absenStartDate: '',
+  absenEndDate: '',
+  editingAbsenKey: '' // `${edufairId}__${picId}` (Admin/Master only)
+};
+
+function sanitizeAmount(val) {
+  const n = Math.round(Number(val));
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return Math.min(100000000, n);
+}
+
+function parseTimeToMinutes(hhmm) {
+  const m = String(hhmm || '').trim().match(/^([01]\d|2[0-3]):([0-5]\d)$/);
+  if (!m) return null;
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+
+function normalizeAssignedPicIds(raw) {
+  if (!raw || typeof raw !== 'object') return [];
+  if (Array.isArray(raw)) return Array.from(new Set(raw.map((x) => String(x || '').trim()).filter(Boolean)));
+  return Object.keys(raw).filter((k) => raw[k] === true);
+}
+
+// Date sorting:
+// 1) Today first
+// 2) Upcoming dates ascending (e.g., today 8 -> 9, 10, 11...)
+// 3) Past dates descending nearest to farthest (e.g., 7, 6, 5, 4...)
+function sortEdufairsByDate(list, todayStr = todayISO()) {
+  const bucketOf = (d) => {
+    if (!d) return 3;
+    if (d === todayStr) return 0;
+    return d > todayStr ? 1 : 2;
+  };
+  return [...list].sort((a, b) => {
+    const da = String(a.date || '');
+    const db = String(b.date || '');
+    const ba = bucketOf(da);
+    const bb = bucketOf(db);
+    if (ba !== bb) return ba - bb;
+    if (ba === 1 && da !== db) return da.localeCompare(db); // upcoming asc
+    if (ba === 2 && da !== db) return db.localeCompare(da); // past desc (nearest first)
+    const ta = String(a.departureTime || '');
+    const tb = String(b.departureTime || '');
+    if (ta !== tb) return ta.localeCompare(tb);
+    return String(a.schoolName || '').localeCompare(String(b.schoolName || ''), 'id');
+  });
+}
+
+// Wage calculation:
+// - Rp 10.000 / hour
+// - 12:00 - 13:00 excluded EXCEPT checkIn === 11:00 && checkOut === 14:00 (full 3 hours)
+// - 06:00 - 12:00 has 0 overlap with 12:00-13:00, so full 6 hours without deduction
+function computeEdufairWage(checkIn, checkOut) {
+  const start = parseTimeToMinutes(checkIn);
+  const end = parseTimeToMinutes(checkOut);
+  if (start === null || end === null || end <= start) {
+    return { totalMinutes: 0, breakDeductedMinutes: 0, billableMinutes: 0, nominal: 0 };
+  }
+  const totalMinutes = end - start;
+  const isSpecial11To14 = start === 11 * 60 && end === 14 * 60;
+  const overlap = isSpecial11To14
+    ? 0
+    : Math.max(0, Math.min(end, BREAK_END_MIN) - Math.max(start, BREAK_START_MIN));
+  const billableMinutes = Math.max(0, totalMinutes - overlap);
+  const nominal = Math.round((billableMinutes / 60) * EDUFAIR_WAGE_PER_HOUR);
+  return { totalMinutes, breakDeductedMinutes: overlap, billableMinutes, nominal };
+}
+
+function formatDurationHours(minutes) {
+  if (!minutes || minutes <= 0) return '0 jam';
+  const hrs = minutes / 60;
+  return Number.isInteger(hrs) ? `${hrs} jam` : `${hrs.toFixed(1).replace(/\.0$/, '')} jam`;
+}
+
+function getNormalizedEdufairs() {
+  return Object.entries(edufairState.items || {})
+    .filter(([, item]) => item && typeof item === 'object')
+    .map(([id, item]) => ({
+      id,
+      schoolName: String(item.schoolName || 'Sekolah').trim(),
+      date: /^\d{4}-\d{2}-\d{2}$/.test(String(item.date || '')) ? String(item.date) : '',
+      departureTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(item.departureTime || '')) ? String(item.departureTime) : '',
+      assignedPicIds: normalizeAssignedPicIds(item.assignedPicIds),
+      status: item.status === 'cancelled' ? 'cancelled' : 'active',
+      uangTransport: item.uangTransport === true,
+      bsTfAmount: sanitizeAmount(item.bsTfAmount ?? 0),
+      bsReturnAmount: sanitizeAmount(item.bsReturnAmount ?? 0),
+      bsStatus: item.bsStatus === 'clear' ? 'clear' : (item.bsStatus === 'pending' ? 'pending' : 'in_use'),
+      attendance: item.attendance && typeof item.attendance === 'object' ? item.attendance : {},
+      createdAt: Number(item.createdAt || 0),
+      updatedAt: Number(item.updatedAt || 0)
+    }));
+}
+
+function rerenderActiveEdufairSurfaces() {
+  if (state.view === 'bs-edufair') {
+    renderEdufairView();
+  } else if (state.view === 'my-attendance') {
+    const el = document.getElementById('member-edufair-att-root');
+    if (el && state.linkedPicId) {
+      const pic = state.memberPic || state.pics?.[state.linkedPicId] || { id: state.linkedPicId };
+      el.innerHTML = renderMemberEdufairAttendanceInnerHtml(pic);
+    }
+  }
+}
+
+function ensureEdufairSubscribed() {
+  if (!state.user || state.accountStatus === 'deactive') return;
+  if (edufairState.subscribed) return;
+  edufairState.subscribed = true;
+  const unsub = onValue(
+    ref(db, 'edufairs'),
+    (snap) => {
+      edufairState.items = snap.exists() ? (snap.val() || {}) : {};
+      rerenderActiveEdufairSurfaces();
+    },
+    (err) => {
+      console.warn('Edufair subscription error:', err?.message || err);
+    }
+  );
+  state.unsubs.edufairs = () => {
+    unsub();
+    edufairState.subscribed = false;
+  };
+  if (canViewAbsenEdufair() && !state.unsubs.edufairPicProfiles) {
+    const unsubProfiles = onValue(
+      ref(db, 'picProfiles'),
+      (snap) => {
+        state.picProfiles = snap.exists() ? (snap.val() || {}) : {};
+        if (state.view === 'bs-edufair' && edufairState.tab === 'absen') renderEdufairView();
+      },
+      () => {}
+    );
+    state.unsubs.edufairPicProfiles = unsubProfiles;
+  }
+}
+
+function resetEdufairState() {
+  unsubscribeKey('edufairs');
+  unsubscribeKey('edufairPicProfiles');
+  edufairState.subscribed = false;
+  edufairState.items = {};
+  edufairState.tab = 'list';
+  edufairState.addOpen = false;
+  edufairState.editingPicsId = '';
+  edufairState.editingBsId = '';
+  edufairState.editingTransportId = '';
+  edufairState.editingAbsenKey = '';
+}
+
+function getActivePicsSorted() {
+  return Object.entries(state.pics || {})
+    .filter(([, p]) => p && typeof p === 'object' && p.active !== false)
+    .map(([id, p]) => ({ id, name: String(p.name || id).trim(), gens: p.gens || [] }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'id'));
+}
+
+function renderPicPickerHtml({ prefix, selectedIds, searchQuery }) {
+  const pics = getActivePicsSorted();
+  const q = String(searchQuery || '').trim().toLowerCase();
+  const filtered = q ? pics.filter((p) => p.name.toLowerCase().includes(q)) : pics;
+  const selSet = new Set(selectedIds || []);
+  return `
+    <div class="space-y-2">
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">PIC Berangkat (${selSet.size} dipilih)</span>
+        <input type="text" data-edufair-pic-search="${escapeHtml(prefix)}" value="${escapeHtml(searchQuery || '')}"
+          placeholder="Cari nama PIC..."
+          class="w-full sm:w-52 px-2.5 py-1 rounded-lg bg-surface border border-line-strong text-xs text-white focus:border-brand focus:outline-none" />
+      </div>
+      <div class="max-h-40 overflow-y-auto p-2 rounded-xl bg-surface border border-line flex flex-wrap gap-1.5">
+        ${filtered.length === 0
+          ? '<span class="text-[11px] text-slate-500 px-1">Tidak ada PIC ditemukan.</span>'
+          : filtered.map((p) => {
+            const active = selSet.has(p.id);
+            const isSelf = state.linkedPicId && p.id === state.linkedPicId;
+            return `
+              <button type="button" data-action="edufair-toggle-pic-pick" data-prefix="${escapeHtml(prefix)}" data-pic-id="${escapeHtml(p.id)}"
+                class="px-2.5 py-1 rounded-full border text-[11px] font-bold transition-colors ${
+                  active
+                    ? 'bg-brand/20 border-brand text-brand-soft'
+                    : 'bg-canvas border-line text-slate-300 hover:border-line-strong hover:text-white'
+                }">
+                ${active ? '✓ ' : ''}${escapeHtml(p.name)}${isSelf ? ' (Saya)' : ''}
+              </button>
+            `;
+          }).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function renderBsStatusBadge(st) {
+  if (st === 'clear') {
+    return '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/15 border border-emerald-500/40 text-emerald-300">Clear</span>';
+  }
+  if (st === 'pending') {
+    return '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 border border-amber-400/40 text-amber-300">Pending</span>';
+  }
+  return '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-500/15 border border-sky-500/40 text-sky-300">In Use</span>';
+}
+
+// ==================== SUB-PAGE 1: LIST EDUFAIR ====================
+function renderListEdufairTabHtml(sortedItems, todayStr) {
+  const canManage = canManageEdufair();
+  const canDelete = canDeleteEdufair();
+  const canSelfAssign = canSelfAssignEdufair();
+  const selfPicId = state.linkedPicId || '';
+
+  return `
+    <div class="space-y-4">
+      ${canManage ? `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="text-xs text-slate-400">Urutan otomatis: Hari ini di atas, lanjut tanggal mendatang (urut naik), lalu tanggal lewat (terdekat ke terjauh).</p>
+          <button type="button" data-action="edufair-toggle-add"
+            class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs sm:text-sm font-extrabold transition-colors">
+            ${edufairState.addOpen ? 'Tutup Form' : '+ Add Edufair'}
+          </button>
+        </div>
+      ` : `
+        <p class="text-xs text-slate-400">Klik <strong>Assign Saya</strong> pada jadwal Edufair yang Anda ikuti.</p>
+      `}
+
+      ${canManage && edufairState.addOpen ? `
+        <div class="bg-surface border border-brand/40 rounded-2xl p-4 sm:p-5 space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm sm:text-base font-extrabold text-white">Tambah Jadwal Edufair</h2>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div class="sm:col-span-1">
+              <label for="edufair-add-school" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Nama Sekolah</label>
+              <input id="edufair-add-school" type="text" maxlength="160" value="${escapeHtml(edufairState.addSchool)}" placeholder="Misal: SMA Kolese Kanisius"
+                class="w-full px-3 py-2 rounded-lg bg-canvas border border-line-strong text-white focus:border-brand focus:outline-none" />
+            </div>
+            <div>
+              <label for="edufair-add-date" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Tanggal</label>
+              <input id="edufair-add-date" type="date" value="${escapeHtml(edufairState.addDate || todayStr)}"
+                class="w-full px-3 py-2 rounded-lg bg-canvas border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
+            </div>
+            <div>
+              <label for="edufair-add-time" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Jam Berangkat</label>
+              <input id="edufair-add-time" type="time" value="${escapeHtml(edufairState.addTime || '07:00')}"
+                class="w-full px-3 py-2 rounded-lg bg-canvas border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
+            </div>
+          </div>
+
+          ${renderPicPickerHtml({ prefix: 'add', selectedIds: edufairState.addPicIds, searchQuery: edufairState.addPicSearch })}
+
+          <div class="p-3.5 rounded-xl bg-canvas border border-line flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <button type="button" role="switch" aria-checked="${edufairState.addTransport ? 'true' : 'false'}"
+                data-action="edufair-toggle-add-transport"
+                class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors ${
+                  edufairState.addTransport ? 'bg-brand border-brand' : 'bg-elevated border-line-strong'
+                }">
+                <span class="inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                  edufairState.addTransport ? 'translate-x-5' : 'translate-x-1'
+                }"></span>
+              </button>
+              <div>
+                <div class="text-xs font-bold text-white">Uang Transport</div>
+                <div class="text-[11px] text-slate-400">Aktifkan jika ada transfer BS transport untuk Edufair ini.</div>
+              </div>
+            </div>
+            ${edufairState.addTransport ? `
+              <div class="w-full sm:w-56">
+                <label for="edufair-add-tf" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Nominal Transfer (Rp)</label>
+                <input id="edufair-add-tf" type="number" min="0" step="1000" value="${escapeHtml(edufairState.addTfAmount)}" placeholder="Contoh: 200000"
+                  class="w-full px-3 py-1.5 rounded-lg bg-surface border border-line-strong font-mono text-xs text-white focus:border-brand focus:outline-none" />
+              </div>
+            ` : ''}
+          </div>
+
+          <div class="flex items-center justify-end gap-2">
+            <button type="button" data-action="edufair-toggle-add"
+              class="px-4 py-2 rounded-lg bg-elevated hover:bg-slate-700 border border-line text-xs font-bold text-slate-200">
+              Batal
+            </button>
+            <button type="button" data-action="edufair-save-new"
+              class="px-5 py-2 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold">
+              Simpan Edufair
+            </button>
+          </div>
+        </div>
+      ` : ''}
+
+      <div class="space-y-3">
+        ${sortedItems.length === 0
+          ? '<div class="bg-surface border border-line rounded-2xl p-8 text-center text-sm text-slate-400">Belum ada jadwal Edufair tercatat.</div>'
+          : sortedItems.map((item) => {
+            const isToday = item.date === todayStr;
+            const isCancelled = item.status === 'cancelled';
+            const isSelfAssigned = selfPicId && item.assignedPicIds.includes(selfPicId);
+            const isEditingPics = canManage && edufairState.editingPicsId === item.id;
+            const isEditingReturn = canManage && edufairState.editingBsId === item.id;
+            const isEditingTransportTf = canManage && edufairState.editingTransportId === item.id;
+            const picChips = item.assignedPicIds.map((pid) => {
+              const name = String(state.pics?.[pid]?.name || pid);
+              const isMe = pid === selfPicId;
+              return `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+                isMe
+                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                  : 'bg-canvas border-line text-slate-200'
+              }">${escapeHtml(name)}</span>`;
+            }).join('');
+
+            return `
+              <div class="bg-surface border ${isCancelled ? 'border-red-500/35 opacity-75' : (isToday ? 'border-brand/50' : 'border-line')} rounded-2xl p-4 sm:p-5 space-y-3">
+                <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-3">
+                  <div class="min-w-0 space-y-1.5">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <h3 class="text-base font-extrabold ${isCancelled ? 'line-through text-slate-400' : 'text-white'}">${escapeHtml(item.schoolName)}</h3>
+                      ${isToday && !isCancelled ? '<span class="px-2 py-0.5 rounded-full bg-brand/20 border border-brand/50 text-brand-soft text-[10px] font-extrabold uppercase">Hari Ini</span>' : ''}
+                      ${isCancelled ? '<span class="px-2 py-0.5 rounded-full bg-red-500/15 border border-red-500/40 text-red-300 text-[10px] font-extrabold uppercase">Cancel</span>' : ''}
+                    </div>
+                    <div class="text-xs text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono tabular-nums">
+                      <span>Tanggal: <strong class="text-slate-200">${escapeHtml(item.date ? formatDateReadable(item.date) : '-')}</strong></span>
+                      <span>Jam Berangkat: <strong class="text-slate-200">${escapeHtml(item.departureTime || '-')}</strong></span>
+                      ${item.uangTransport ? `<span>TF Transport: <strong class="text-sky-300">${escapeHtml(formatRupiah(item.bsTfAmount))}</strong></span>` : ''}
+                      ${item.uangTransport && item.bsReturnAmount > 0 ? `<span>Balik: <strong class="text-emerald-300">${escapeHtml(formatRupiah(item.bsReturnAmount))}</strong></span>` : ''}
+                    </div>
+                    <div class="flex items-center gap-1.5 flex-wrap pt-0.5">
+                      <span class="text-[11px] font-semibold text-slate-400">PIC:</span>
+                      ${picChips || '<span class="text-[11px] text-slate-500 italic">Belum ada PIC</span>'}
+                    </div>
+                  </div>
+
+                  <div class="flex flex-wrap items-center gap-2 shrink-0">
+                    ${canManage ? `
+                      <label class="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-canvas border border-line text-[11px] font-bold text-slate-200 cursor-pointer">
+                        <span>Uang Transport</span>
+                        <button type="button" role="switch" aria-checked="${item.uangTransport ? 'true' : 'false'}"
+                          data-action="edufair-toggle-transport" data-id="${escapeHtml(item.id)}"
+                          class="relative inline-flex h-5 w-9 items-center rounded-full border transition-colors ${
+                            item.uangTransport ? 'bg-brand border-brand' : 'bg-elevated border-line-strong'
+                          }">
+                          <span class="inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
+                            item.uangTransport ? 'translate-x-4' : 'translate-x-0.5'
+                          }"></span>
+                        </button>
+                      </label>
+                    ` : ''}
+
+                    ${canManage && item.uangTransport ? `
+                      <button type="button" data-action="edufair-toggle-bs-edit" data-id="${escapeHtml(item.id)}"
+                        class="px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors ${
+                          isEditingReturn
+                            ? 'bg-brand/20 border-brand/50 text-brand-soft'
+                            : 'bg-sky-500/15 hover:bg-sky-500/25 border-sky-500/40 text-sky-300'
+                        }">
+                        ${isEditingReturn ? 'Tutup' : 'Nominal Balik'}
+                      </button>
+                    ` : ''}
+
+                    ${canSelfAssign && !isCancelled ? `
+                      <button type="button" data-action="edufair-self-assign" data-id="${escapeHtml(item.id)}"
+                        class="px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors ${
+                          isSelfAssigned
+                            ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-300'
+                            : 'bg-brand/15 hover:bg-brand/25 border-brand/50 text-brand-soft'
+                        }">
+                        ${isSelfAssigned ? '✓ Ter-assign (Batal)' : '+ Assign Saya'}
+                      </button>
+                    ` : ''}
+
+                    ${canManage ? `
+                      <button type="button" data-action="edufair-toggle-pic-edit" data-id="${escapeHtml(item.id)}"
+                        class="px-2.5 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-[11px] font-bold text-slate-200">
+                        ${isEditingPics ? 'Tutup PIC' : 'Atur PIC'}
+                      </button>
+                      <button type="button" data-action="edufair-toggle-cancel" data-id="${escapeHtml(item.id)}"
+                        class="px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors ${
+                          isCancelled
+                            ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-300'
+                            : 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-400/40 text-amber-300'
+                        }">
+                        ${isCancelled ? 'Aktifkan' : 'Cancel'}
+                      </button>
+                    ` : ''}
+
+                    ${canDelete ? `
+                      <button type="button" data-action="edufair-delete" data-id="${escapeHtml(item.id)}"
+                        class="px-2.5 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-[11px] font-bold text-red-300">
+                        Hapus
+                      </button>
+                    ` : ''}
+                  </div>
+                </div>
+
+                ${isEditingTransportTf ? `
+                  <div class="p-3 rounded-xl bg-canvas border border-brand/40 flex flex-col sm:flex-row sm:items-end gap-2 text-xs">
+                    <div class="flex-1">
+                      <label for="edufair-tf-input-${escapeHtml(item.id)}" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Nominal Transfer Transport (Rp)</label>
+                      <input id="edufair-tf-input-${escapeHtml(item.id)}" type="number" min="0" step="1000" value="${item.bsTfAmount > 0 ? item.bsTfAmount : ''}" placeholder="Masukkan Nominal Transfer"
+                        class="w-full px-3 py-1.5 rounded-lg bg-surface border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                      <button type="button" data-action="edufair-save-transport-tf" data-id="${escapeHtml(item.id)}"
+                        class="px-3.5 py-1.5 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 font-extrabold">
+                        Simpan TF
+                      </button>
+                      <button type="button" data-action="edufair-close-inline"
+                        class="px-3 py-1.5 rounded-lg bg-elevated border border-line-strong font-bold text-slate-300">
+                        Batal
+                      </button>
+                    </div>
+                  </div>
+                ` : ''}
+
+                ${isEditingReturn ? `
+                  <div class="p-3 rounded-xl bg-canvas border border-line grid grid-cols-1 sm:grid-cols-3 gap-2 items-end text-xs">
+                    <div>
+                      <label for="edufair-bs-tf-${escapeHtml(item.id)}" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Nominal Transfer (Rp)</label>
+                      <input id="edufair-bs-tf-${escapeHtml(item.id)}" type="number" min="0" step="1000" value="${item.bsTfAmount > 0 ? item.bsTfAmount : ''}"
+                        class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
+                    </div>
+                    <div>
+                      <label for="edufair-bs-return-${escapeHtml(item.id)}" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Nominal Balik (Rp)</label>
+                      <input id="edufair-bs-return-${escapeHtml(item.id)}" type="number" min="0" step="1000" value="${item.bsReturnAmount > 0 ? item.bsReturnAmount : ''}" placeholder="Masukkan Nominal Balik"
+                        class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                      <button type="button" data-action="edufair-save-bs" data-id="${escapeHtml(item.id)}" data-from="list"
+                        class="flex-1 px-3 py-1.5 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 font-extrabold">
+                        Simpan
+                      </button>
+                      <button type="button" data-action="edufair-toggle-bs-edit" data-id="${escapeHtml(item.id)}"
+                        class="px-2.5 py-1.5 rounded-lg bg-elevated border border-line-strong font-bold text-slate-300">
+                        Batal
+                      </button>
+                    </div>
+                  </div>
+                ` : ''}
+
+                ${isEditingPics ? `
+                  <div class="p-3 rounded-xl bg-canvas border border-line space-y-2.5">
+                    ${renderPicPickerHtml({ prefix: 'edit', selectedIds: edufairState.editPicIds, searchQuery: edufairState.editPicSearch })}
+                    <div class="flex justify-end gap-1.5">
+                      <button type="button" data-action="edufair-toggle-pic-edit" data-id="${escapeHtml(item.id)}"
+                        class="px-3 py-1.5 rounded-lg bg-elevated border border-line-strong text-xs font-bold text-slate-300">
+                        Batal
+                      </button>
+                      <button type="button" data-action="edufair-save-pics" data-id="${escapeHtml(item.id)}"
+                        class="px-4 py-1.5 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold">
+                        Simpan PIC
+                      </button>
+                    </div>
+                  </div>
+                ` : ''}
+              </div>
+            `;
+          }).join('')}
+      </div>
+    </div>
+  `;
+}
+
+// ==================== SUB-PAGE 2: BS EDUFAIR ====================
+function renderBsEdufairTabHtml(sortedItems) {
+  const canManage = canManageEdufair();
+  const bsItems = sortedItems.filter((item) => item.uangTransport && item.status !== 'cancelled');
+  const pendingOrInUse = bsItems.filter((item) => item.bsStatus !== 'clear');
+  const totalTerpakaiPending = pendingOrInUse.reduce((sum, item) => sum + Math.max(0, item.bsTfAmount - item.bsReturnAmount), 0);
+  const inUseCount = bsItems.filter((i) => i.bsStatus === 'in_use').length;
+  const pendingCount = bsItems.filter((i) => i.bsStatus === 'pending').length;
+  const clearCount = bsItems.filter((i) => i.bsStatus === 'clear').length;
+
+  return `
+    <div class="space-y-4">
+      <div class="bg-surface border border-line rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Nominal Terpakai Pending</div>
+          <div class="font-mono text-2xl sm:text-3xl font-extrabold ${totalTerpakaiPending > 0 ? 'text-amber-300' : 'text-emerald-300'} mt-0.5 tabular-nums">
+            ${escapeHtml(formatRupiah(totalTerpakaiPending))}
+          </div>
+          <div class="text-[11px] text-slate-400 mt-1">Akumulasi nominal terpakai yang belum di-Clear (${pendingOrInUse.length} item aktif)</div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <span class="px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-500/40 text-sky-300 font-bold">In Use: ${inUseCount}</span>
+          <span class="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-400/40 text-amber-300 font-bold">Pending: ${pendingCount}</span>
+          <span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-bold">Clear: ${clearCount}</span>
+        </div>
+      </div>
+
+      <div class="space-y-3">
+        ${bsItems.length === 0
+          ? '<div class="bg-surface border border-line rounded-2xl p-8 text-center text-sm text-slate-400">Belum ada Edufair dengan Uang Transport aktif. Aktifkan switch Uang Transport di tab List Edufair.</div>'
+          : bsItems.map((item) => {
+            const terpakai = Math.max(0, item.bsTfAmount - item.bsReturnAmount);
+            const isClear = item.bsStatus === 'clear';
+            const isEditing = canManage && edufairState.editingBsId === item.id;
+            const defaultStatus = item.bsStatus === 'in_use' ? 'pending' : item.bsStatus;
+
+            return `
+              <div class="bg-surface border ${isClear ? 'border-emerald-500/30' : 'border-line'} rounded-2xl p-4 sm:p-5 space-y-3">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <h3 class="text-sm sm:text-base font-extrabold text-white">${escapeHtml(item.schoolName)}</h3>
+                      ${renderBsStatusBadge(item.bsStatus)}
+                    </div>
+                    <div class="text-[11px] text-slate-400 font-mono mt-0.5">
+                      ${escapeHtml(item.date ? formatDateReadable(item.date) : '-')} • Berangkat ${escapeHtml(item.departureTime || '-')}
+                    </div>
+                  </div>
+                  ${canManage ? `
+                    <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                      <button type="button" data-action="edufair-toggle-bs-edit" data-id="${escapeHtml(item.id)}"
+                        class="px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors ${
+                          isEditing
+                            ? 'bg-brand/20 border-brand/50 text-brand-soft'
+                            : 'bg-sky-500/15 hover:bg-sky-500/25 border-sky-500/40 text-sky-300'
+                        }">
+                        ${isEditing ? 'Tutup' : 'Nominal Balik'}
+                      </button>
+                      <button type="button" data-action="edufair-bs-clear" data-id="${escapeHtml(item.id)}" data-next-status="${isClear ? 'pending' : 'clear'}"
+                        class="px-3 py-1.5 rounded-lg border text-[11px] font-extrabold transition-colors ${
+                          isClear
+                            ? 'bg-elevated hover:bg-slate-700 border-line-strong text-slate-200'
+                            : 'bg-emerald-500/20 hover:bg-emerald-500/30 border-emerald-500/40 text-emerald-300'
+                        }">
+                        ${isClear ? 'Set Pending' : 'Clear'}
+                      </button>
+                    </div>
+                  ` : ''}
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div class="rounded-xl bg-canvas border border-line p-3">
+                    <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Di-transfer</div>
+                    <div class="font-mono text-sm sm:text-base font-bold text-slate-200 mt-0.5 tabular-nums">${escapeHtml(formatRupiah(item.bsTfAmount))}</div>
+                  </div>
+                  <div class="rounded-xl bg-canvas border border-line p-3">
+                    <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Balik</div>
+                    <div class="font-mono text-sm sm:text-base font-bold ${item.bsReturnAmount > 0 ? 'text-emerald-300' : 'text-slate-300'} mt-0.5 tabular-nums">${escapeHtml(formatRupiah(item.bsReturnAmount))}</div>
+                  </div>
+                  <div class="rounded-xl bg-canvas border ${isClear ? 'border-emerald-500/40' : 'border-brand/50'} p-3">
+                    <div class="text-[10px] font-extrabold uppercase tracking-wider ${isClear ? 'text-emerald-300' : 'text-brand-soft'}">Terpakai</div>
+                    <div class="font-mono text-lg sm:text-xl font-extrabold ${isClear ? 'text-emerald-300' : 'text-white'} mt-0.5 tabular-nums">${escapeHtml(formatRupiah(terpakai))}</div>
+                  </div>
+                </div>
+
+                ${isEditing ? `
+                  <div class="p-3 rounded-xl bg-canvas border border-line grid grid-cols-1 sm:grid-cols-4 gap-2 items-end text-xs">
+                    <div>
+                      <label for="edufair-bs-tf-${escapeHtml(item.id)}" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Nominal Transfer (Rp)</label>
+                      <input id="edufair-bs-tf-${escapeHtml(item.id)}" type="number" min="0" step="1000" value="${item.bsTfAmount > 0 ? item.bsTfAmount : ''}"
+                        class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
+                    </div>
+                    <div>
+                      <label for="edufair-bs-return-${escapeHtml(item.id)}" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Nominal Balik (Rp)</label>
+                      <input id="edufair-bs-return-${escapeHtml(item.id)}" type="number" min="0" step="1000" value="${item.bsReturnAmount > 0 ? item.bsReturnAmount : ''}" placeholder="Masukkan Nominal Balik"
+                        class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
+                    </div>
+                    <div>
+                      <label for="edufair-bs-status-${escapeHtml(item.id)}" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Status BS</label>
+                      <select id="edufair-bs-status-${escapeHtml(item.id)}" class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-line-strong text-white focus:border-brand focus:outline-none">
+                        <option value="in_use"${defaultStatus === 'in_use' ? ' selected' : ''}>In Use</option>
+                        <option value="pending"${defaultStatus === 'pending' ? ' selected' : ''}>Pending</option>
+                        <option value="clear"${defaultStatus === 'clear' ? ' selected' : ''}>Clear</option>
+                      </select>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                      <button type="button" data-action="edufair-save-bs" data-id="${escapeHtml(item.id)}" data-from="bs"
+                        class="flex-1 px-3 py-1.5 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 font-extrabold">
+                        Simpan
+                      </button>
+                      <button type="button" data-action="edufair-toggle-bs-edit" data-id="${escapeHtml(item.id)}"
+                        class="px-2.5 py-1.5 rounded-lg bg-elevated border border-line-strong font-bold text-slate-300">
+                        Batal
+                      </button>
+                    </div>
+                  </div>
+                ` : ''}
+              </div>
+            `;
+          }).join('')}
+      </div>
+    </div>
+  `;
+}
+
+// ==================== SUB-PAGE 3: ABSEN EDUFAIR (ADMIN & MASTER ONLY) ====================
+function renderAbsenEdufairTabHtml(allItems) {
+  if (!canViewAbsenEdufair()) return '';
+  const startDate = edufairState.absenStartDate || '';
+  const endDate = edufairState.absenEndDate || '';
+
+  // Group submitted attendance records by PIC (hide PICs with zero attendance in range)
+  const picMap = new Map();
+  allItems.forEach((item) => {
+    if (item.status === 'cancelled') return;
+    if (startDate && item.date && item.date < startDate) return;
+    if (endDate && item.date && item.date > endDate) return;
+    Object.entries(item.attendance || {}).forEach(([picId, rec]) => {
+      if (!rec || typeof rec !== 'object' || !rec.checkIn || !rec.checkOut) return;
+      const calc = computeEdufairWage(rec.checkIn, rec.checkOut);
+      const picObj = state.pics?.[picId] || { id: picId, name: rec.picName || picId, gens: [] };
+      const profile = state.picProfiles?.[picId] || {};
+      if (!picMap.has(picId)) {
+        const bankName = String(profile.bankName || 'BCA').trim();
+        const bankAcc = String(profile.bankAccount || '').trim();
+        const holder = resolveDefaultBankAccountName(picObj, profile);
+        picMap.set(picId, {
+          picId,
+          name: String(picObj.name || picId).trim(),
+          bankName,
+          bankAcc,
+          bankHolder: holder,
+          rows: [],
+          totalNominal: 0
+        });
+      }
+      const entry = picMap.get(picId);
+      entry.rows.push({
+        edufairId: item.id,
+        date: item.date,
+        schoolName: item.schoolName,
+        checkIn: String(rec.checkIn),
+        checkOut: String(rec.checkOut),
+        billableMinutes: calc.billableMinutes,
+        breakDeductedMinutes: calc.breakDeductedMinutes,
+        nominal: calc.nominal
+      });
+      entry.totalNominal += calc.nominal;
+    });
+  });
+
+  const blocks = Array.from(picMap.values())
+    .sort((a, b) => a.name.localeCompare(b.name, 'id'))
+    .map((blk) => ({
+      ...blk,
+      rows: blk.rows.sort((a, b) => (a.date || '').localeCompare(b.date || '') || a.checkIn.localeCompare(b.checkIn))
+    }));
+
+  const grandTotal = blocks.reduce((sum, b) => sum + b.totalNominal, 0);
+
+  return `
+    <div class="space-y-4">
+      <div class="bg-surface border border-line rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-end justify-between gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end flex-1 max-w-2xl text-xs">
+          <div>
+            <label for="edufair-absen-start" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Dari Tanggal</label>
+            <input id="edufair-absen-start" type="date" value="${escapeHtml(startDate)}"
+              class="w-full px-3 py-1.5 rounded-lg bg-canvas border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
+          </div>
+          <div>
+            <label for="edufair-absen-end" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Sampai Tanggal</label>
+            <input id="edufair-absen-end" type="date" value="${escapeHtml(endDate)}"
+              class="w-full px-3 py-1.5 rounded-lg bg-canvas border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button type="button" data-action="edufair-absen-apply-filter"
+              class="flex-1 px-3 py-1.5 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 font-extrabold">
+              Terapkan
+            </button>
+            ${(startDate || endDate) ? `
+              <button type="button" data-action="edufair-absen-reset-filter"
+                class="px-3 py-1.5 rounded-lg bg-elevated border border-line-strong font-bold text-slate-300">
+                Reset
+              </button>
+            ` : ''}
+          </div>
+        </div>
+        <div class="text-left lg:text-right">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Grand Total Upah (${blocks.length} PIC)</div>
+          <div class="font-mono text-xl sm:text-2xl font-extrabold text-brand-soft tabular-nums">${escapeHtml(formatRupiah(grandTotal))}</div>
+        </div>
+      </div>
+
+      ${blocks.length === 0
+        ? '<div class="bg-surface border border-line rounded-2xl p-8 text-center text-sm text-slate-400">Belum ada PIC yang memiliki absen Edufair pada rentang tanggal ini.</div>'
+        : blocks.map((blk) => {
+          const rekLine = `${blk.bankAcc || '-'}${blk.bankHolder ? ` A/N ${blk.bankHolder}` : ''}`;
+          return `
+            <div class="bg-surface border border-line rounded-2xl overflow-hidden">
+              <div class="px-4 sm:px-5 py-3.5 border-b border-line flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-canvas/50">
+                <div class="min-w-0">
+                  <h3 class="text-sm sm:text-base font-extrabold text-white">${escapeHtml(blk.name)}</h3>
+                  <div class="text-xs text-slate-300 font-mono flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
+                    <span class="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/35 text-sky-300 font-bold text-[10px] uppercase">${escapeHtml(blk.bankName || 'BANK')}</span>
+                    <span>${escapeHtml(rekLine)}</span>
+                  </div>
+                </div>
+                <div class="text-left sm:text-right shrink-0">
+                  <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Subtotal (${blk.rows.length}x)</div>
+                  <div class="font-mono text-base font-extrabold text-emerald-300 tabular-nums">${escapeHtml(formatRupiah(blk.totalNominal))}</div>
+                </div>
+              </div>
+
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                  <thead class="text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-line">
+                    <tr>
+                      <th class="px-4 py-2.5 whitespace-nowrap">Tanggal Berangkat</th>
+                      <th class="px-3 py-2.5 whitespace-nowrap">Jam Masuk</th>
+                      <th class="px-3 py-2.5 whitespace-nowrap">Jam Pulang</th>
+                      <th class="px-3 py-2.5">Tujuan Edufair</th>
+                      <th class="px-4 py-2.5 text-right whitespace-nowrap">Nominal</th>
+                      <th class="px-3 py-2.5 text-right whitespace-nowrap">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-line/70">
+                    ${blk.rows.map((r) => {
+                      const editKey = `${r.edufairId}__${blk.picId}`;
+                      const isEditing = edufairState.editingAbsenKey === editKey;
+                      return `
+                        <tr class="hover:bg-elevated/40">
+                          <td class="px-4 py-2.5 font-mono whitespace-nowrap text-slate-200">${escapeHtml(r.date ? formatDateReadable(r.date) : '-')}</td>
+                          <td class="px-3 py-2.5 font-mono whitespace-nowrap text-white">
+                            ${isEditing
+                              ? `<input id="edufair-adm-in-${escapeHtml(editKey)}" type="time" value="${escapeHtml(r.checkIn)}" class="px-2 py-1 rounded bg-canvas border border-line-strong text-xs font-mono text-white" />`
+                              : escapeHtml(r.checkIn)}
+                          </td>
+                          <td class="px-3 py-2.5 font-mono whitespace-nowrap text-white">
+                            ${isEditing
+                              ? `<input id="edufair-adm-out-${escapeHtml(editKey)}" type="time" value="${escapeHtml(r.checkOut)}" class="px-2 py-1 rounded bg-canvas border border-line-strong text-xs font-mono text-white" />`
+                              : escapeHtml(r.checkOut)}
+                          </td>
+                          <td class="px-3 py-2.5 font-semibold text-slate-200">
+                            <div>${escapeHtml(r.schoolName)}</div>
+                            <div class="text-[10px] text-slate-400 font-normal">${escapeHtml(formatDurationHours(r.billableMinutes))}${r.breakDeductedMinutes > 0 ? ` (istirahat -${r.breakDeductedMinutes} mnt)` : ''}</div>
+                          </td>
+                          <td class="px-4 py-2.5 text-right font-mono font-extrabold text-white whitespace-nowrap tabular-nums">${escapeHtml(formatRupiah(r.nominal))}</td>
+                          <td class="px-3 py-2.5 text-right whitespace-nowrap">
+                            ${isEditing ? `
+                              <div class="inline-flex items-center gap-1">
+                                <button type="button" data-action="edufair-adm-save-absen" data-edufair-id="${escapeHtml(r.edufairId)}" data-pic-id="${escapeHtml(blk.picId)}"
+                                  class="px-2.5 py-1 rounded bg-brand text-slate-950 text-[11px] font-extrabold">Simpan</button>
+                                <button type="button" data-action="edufair-adm-edit-absen" data-key=""
+                                  class="px-2 py-1 rounded bg-elevated border border-line text-[11px] font-bold text-slate-300">Batal</button>
+                              </div>
+                            ` : `
+                              <button type="button" data-action="edufair-adm-edit-absen" data-key="${escapeHtml(editKey)}"
+                                class="px-2.5 py-1 rounded bg-elevated hover:bg-slate-700 border border-line text-[11px] font-bold text-slate-200">
+                                Edit
+                              </button>
+                            `}
+                          </td>
+                        </tr>
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          `;
+        }).join('')}
+    </div>
+  `;
+}
+
+// ==================== MAIN EDUFAIR VIEW ====================
+function renderEdufairView() {
+  const container = document.getElementById('view-bs-edufair');
+  if (!container) return;
+  if (!canAccessEdufair()) {
+    container.innerHTML = '';
+    container.classList.add('d-none');
+    return;
+  }
+  ensureEdufairSubscribed();
+
+  const canBsTab = canManageEdufair();
+  const canAbsenTab = canViewAbsenEdufair();
+  if (edufairState.tab === 'bs' && !canBsTab) edufairState.tab = 'list';
+  if (edufairState.tab === 'absen' && !canAbsenTab) edufairState.tab = 'list';
+
+  const todayStr = todayISO();
+  const sortedItems = sortEdufairsByDate(getNormalizedEdufairs(), todayStr);
+
+  const tabs = [{ key: 'list', label: 'List Edufair' }];
+  if (canBsTab) tabs.push({ key: 'bs', label: 'BS Edufair' });
+  if (canAbsenTab) tabs.push({ key: 'absen', label: 'Absen Edufair' });
+
+  const bodyHtml = edufairState.tab === 'bs'
+    ? renderBsEdufairTabHtml(sortedItems)
+    : (edufairState.tab === 'absen'
+      ? renderAbsenEdufairTabHtml(sortedItems)
+      : renderListEdufairTabHtml(sortedItems, todayStr));
+
+  container.classList.remove('d-none');
+  container.dataset.mounted = '1';
+  container.innerHTML = `
+    <div class="space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-sky-500/15 border border-sky-500/40 text-sky-300 text-[11px] font-bold uppercase tracking-wider mb-1.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span>
+            Operasional Sekolah
+          </div>
+          <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">Edufair</h1>
+        </div>
+        <div class="flex items-center gap-1.5 flex-wrap">
+          ${tabs.map((t) => `
+            <button type="button" data-action="edufair-tab" data-tab="${t.key}"
+              class="px-3.5 py-1.5 rounded-full border text-xs font-extrabold transition-colors ${
+                edufairState.tab === t.key
+                  ? 'bg-brand border-brand text-slate-950'
+                  : 'bg-surface border-line text-slate-300 hover:text-white'
+              }">
+              ${escapeHtml(t.label)}
+            </button>
+          `).join('')}
+        </div>
+      </div>
+
+      ${bodyHtml}
+    </div>
+  `;
+
+  // Bind live PIC search input without stealing focus
+  container.querySelectorAll('[data-edufair-pic-search]').forEach((inp) => {
+    inp.addEventListener('input', (e) => {
+      const prefix = inp.dataset.edufairPicSearch;
+      if (prefix === 'add') {
+        syncAddEdufairDraftFromDom();
+        edufairState.addPicSearch = e.target.value;
+      } else {
+        edufairState.editPicSearch = e.target.value;
+      }
+      renderEdufairView();
+      const restored = container.querySelector(`[data-edufair-pic-search="${prefix}"]`);
+      if (restored) {
+        restored.focus();
+        const len = restored.value.length;
+        try { restored.setSelectionRange(len, len); } catch (_) {}
+      }
+    });
+  });
+}
+
+// ==================== MEMBER / CA-BPH / BPH SELF-PORTAL EDUFAIR ATTENDANCE ====================
+function renderMemberEdufairAttendanceInnerHtml(pic) {
+  const picId = pic?.id || state.linkedPicId || '';
+  if (!picId) return '';
+  const todayStr = todayISO();
+  const assigned = sortEdufairsByDate(
+    getNormalizedEdufairs().filter((item) => item.status !== 'cancelled' && item.assignedPicIds.includes(picId)),
+    todayStr
+  );
+  if (assigned.length === 0) return '';
+
+  return `
+    <div class="bg-surface border border-line rounded-2xl overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-line flex items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm sm:text-base font-extrabold text-white">Absensi Edufair Saya</h2>
+          <p class="text-xs text-slate-400 mt-0.5">Isi Jam Masuk &amp; Jam Pulang pada Edufair yang Anda ikuti. Setelah submit, data terkunci.</p>
+        </div>
+        <span class="px-2.5 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/40 text-sky-300 text-[11px] font-bold">${assigned.length} Edufair</span>
+      </div>
+      <div class="divide-y divide-line/70">
+        ${assigned.map((item) => {
+          const rec = item.attendance?.[picId];
+          const isSubmitted = Boolean(rec && rec.checkIn && rec.checkOut);
+          return `
+            <div class="px-5 py-4 space-y-3">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="text-sm sm:text-base font-extrabold text-white">${escapeHtml(item.schoolName)}</span>
+                    ${isSubmitted
+                      ? '<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold">Sudah Submit • Terkunci</span>'
+                      : '<span class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[10px] font-bold">Belum Absen</span>'}
+                  </div>
+                  <div class="text-xs text-slate-400 font-mono mt-0.5">
+                    ${escapeHtml(item.date ? formatDateReadable(item.date) : '-')} • Berangkat ${escapeHtml(item.departureTime || '-')}
+                  </div>
+                </div>
+                ${isSubmitted ? `
+                  <div class="flex items-center gap-2 font-mono text-xs">
+                    <span class="px-2.5 py-1 rounded-lg bg-canvas border border-line text-slate-200">Masuk: <strong class="text-white">${escapeHtml(rec.checkIn)}</strong></span>
+                    <span class="px-2.5 py-1 rounded-lg bg-canvas border border-line text-slate-200">Pulang: <strong class="text-white">${escapeHtml(rec.checkOut)}</strong></span>
+                  </div>
+                ` : `
+                  <div class="flex flex-wrap items-end gap-2 text-xs">
+                    <div>
+                      <label for="member-edu-in-${escapeHtml(item.id)}" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Jam Masuk</label>
+                      <input id="member-edu-in-${escapeHtml(item.id)}" type="time" value="${escapeHtml(item.departureTime || '07:00')}"
+                        class="px-2.5 py-1.5 rounded-lg bg-canvas border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
+                    </div>
+                    <div>
+                      <label for="member-edu-out-${escapeHtml(item.id)}" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Jam Pulang</label>
+                      <input id="member-edu-out-${escapeHtml(item.id)}" type="time" value="15:00"
+                        class="px-2.5 py-1.5 rounded-lg bg-canvas border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
+                    </div>
+                    <button type="button" data-action="edufair-member-submit-absen" data-id="${escapeHtml(item.id)}"
+                      class="px-3.5 py-2 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 font-extrabold">
+                      Submit Absen
+                    </button>
+                  </div>
+                `}
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function renderMemberEdufairAttendanceHtml(pic) {
+  ensureEdufairSubscribed();
+  return `<div id="member-edufair-att-root">${renderMemberEdufairAttendanceInnerHtml(pic)}</div>`;
+}
+
+// ==================== ACTIONS ====================
+function syncAddEdufairDraftFromDom() {
+  const schoolEl = document.getElementById('edufair-add-school');
+  const dateEl = document.getElementById('edufair-add-date');
+  const timeEl = document.getElementById('edufair-add-time');
+  const tfEl = document.getElementById('edufair-add-tf');
+  if (schoolEl) edufairState.addSchool = schoolEl.value;
+  if (dateEl) edufairState.addDate = dateEl.value;
+  if (timeEl) edufairState.addTime = timeEl.value;
+  if (tfEl) edufairState.addTfAmount = tfEl.value;
+}
+
+async function handleEdufairAction(action, actionEl) {
+  const nowTs = serverNow();
+  const actor = getActorLabel();
+
+  try {
+    if (action === 'edufair-tab') {
+      const next = String(actionEl?.dataset?.tab || 'list');
+      if (next === 'bs' && !canManageEdufair()) return;
+      if (next === 'absen' && !canViewAbsenEdufair()) return;
+      edufairState.tab = next;
+      edufairState.editingBsId = '';
+      edufairState.editingPicsId = '';
+      edufairState.editingTransportId = '';
+      edufairState.editingAbsenKey = '';
+      renderEdufairView();
+      return;
+    }
+
+    if (action === 'edufair-toggle-add') {
+      if (!canManageEdufair()) return;
+      edufairState.addOpen = !edufairState.addOpen;
+      if (edufairState.addOpen && !edufairState.addDate) {
+        edufairState.addDate = todayISO();
+      }
+      renderEdufairView();
+      return;
+    }
+
+    if (action === 'edufair-toggle-add-transport') {
+      if (!canManageEdufair()) return;
+      syncAddEdufairDraftFromDom();
+      edufairState.addTransport = !edufairState.addTransport;
+      renderEdufairView();
+      return;
+    }
+
+    if (action === 'edufair-toggle-pic-pick') {
+      if (!canManageEdufair()) return;
+      const prefix = actionEl?.dataset?.prefix || 'add';
+      const pid = String(actionEl?.dataset?.picId || '').trim();
+      if (!pid) return;
+      if (prefix === 'add') {
+        syncAddEdufairDraftFromDom();
+        edufairState.addPicIds = edufairState.addPicIds.includes(pid)
+          ? edufairState.addPicIds.filter((x) => x !== pid)
+          : [...edufairState.addPicIds, pid];
+      } else {
+        edufairState.editPicIds = edufairState.editPicIds.includes(pid)
+          ? edufairState.editPicIds.filter((x) => x !== pid)
+          : [...edufairState.editPicIds, pid];
+      }
+      renderEdufairView();
+      return;
+    }
+
+    if (action === 'edufair-save-new') {
+      if (!canManageEdufair()) return;
+      syncAddEdufairDraftFromDom();
+      const schoolName = clampText(edufairState.addSchool, 160);
+      const date = String(edufairState.addDate || '').trim();
+      const departureTime = String(edufairState.addTime || '').trim();
+      const uangTransport = Boolean(edufairState.addTransport);
+      const bsTfAmount = uangTransport ? sanitizeAmount(edufairState.addTfAmount) : 0;
+
+      if (!schoolName) {
+        showToast('Nama Sekolah wajib diisi.', 'error');
+        return;
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        showToast('Tanggal keberangkatan tidak valid.', 'error');
+        return;
+      }
+      if (parseTimeToMinutes(departureTime) === null) {
+        showToast('Jam Berangkat tidak valid.', 'error');
+        return;
+      }
+      if (uangTransport && bsTfAmount <= 0) {
+        showToast('Masukkan Nominal Transfer untuk Uang Transport.', 'error');
+        return;
+      }
+
+      const assignedMap = {};
+      edufairState.addPicIds.forEach((pid) => { assignedMap[pid] = true; });
+      const newId = push(ref(db, 'edufairs')).key;
+      await update(ref(db, `edufairs/${newId}`), {
+        schoolName,
+        date,
+        departureTime,
+        assignedPicIds: assignedMap,
+        status: 'active',
+        uangTransport,
+        bsTfAmount,
+        bsReturnAmount: 0,
+        bsStatus: 'in_use',
+        createdAt: nowTs,
+        createdBy: actor,
+        updatedAt: nowTs,
+        updatedBy: actor
+      });
+
+      edufairState.addOpen = false;
+      edufairState.addSchool = '';
+      edufairState.addDate = todayISO();
+      edufairState.addTime = '07:00';
+      edufairState.addTransport = false;
+      edufairState.addTfAmount = '';
+      edufairState.addPicIds = [];
+      edufairState.addPicSearch = '';
+      showToast(`Edufair "${schoolName}" berhasil ditambahkan.`, 'success');
+      return;
+    }
+
+    if (action === 'edufair-toggle-transport') {
+      if (!canManageEdufair()) return;
+      const id = String(actionEl?.dataset?.id || '').trim();
+      const item = getNormalizedEdufairs().find((x) => x.id === id);
+      if (!item) return;
+      const nextVal = !item.uangTransport;
+      await update(ref(db, `edufairs/${id}`), {
+        uangTransport: nextVal,
+        updatedAt: nowTs,
+        updatedBy: actor
+      });
+      if (nextVal && item.bsTfAmount <= 0) {
+        edufairState.editingTransportId = id;
+      } else if (!nextVal && edufairState.editingTransportId === id) {
+        edufairState.editingTransportId = '';
+      }
+      showToast(`Uang Transport ${nextVal ? 'ON' : 'OFF'}.`, 'info');
+      renderEdufairView();
+      return;
+    }
+
+    if (action === 'edufair-save-transport-tf') {
+      if (!canManageEdufair()) return;
+      const id = String(actionEl?.dataset?.id || '').trim();
+      const tfVal = sanitizeAmount(document.getElementById(`edufair-tf-input-${id}`)?.value ?? 0);
+      if (tfVal <= 0) {
+        showToast('Masukkan Nominal Transfer yang valid.', 'error');
+        return;
+      }
+      await update(ref(db, `edufairs/${id}`), {
+        uangTransport: true,
+        bsTfAmount: tfVal,
+        bsStatus: 'in_use',
+        updatedAt: nowTs,
+        updatedBy: actor
+      });
+      edufairState.editingTransportId = '';
+      showToast(`Nominal Transfer disimpan (${formatRupiah(tfVal)}).`, 'success');
+      return;
+    }
+
+    if (action === 'edufair-close-inline') {
+      edufairState.editingTransportId = '';
+      edufairState.editingBsId = '';
+      edufairState.editingPicsId = '';
+      renderEdufairView();
+      return;
+    }
+
+    if (action === 'edufair-toggle-bs-edit') {
+      if (!canManageEdufair()) return;
+      const id = String(actionEl?.dataset?.id || '').trim();
+      edufairState.editingBsId = edufairState.editingBsId === id ? '' : id;
+      edufairState.editingTransportId = '';
+      renderEdufairView();
+      return;
+    }
+
+    if (action === 'edufair-save-bs') {
+      if (!canManageEdufair()) return;
+      const id = String(actionEl?.dataset?.id || '').trim();
+      if (!id) return;
+      const tfAmount = sanitizeAmount(document.getElementById(`edufair-bs-tf-${id}`)?.value ?? 0);
+      const returnAmount = sanitizeAmount(document.getElementById(`edufair-bs-return-${id}`)?.value ?? 0);
+      const statusEl = document.getElementById(`edufair-bs-status-${id}`);
+      const item = getNormalizedEdufairs().find((x) => x.id === id);
+      const rawStatus = statusEl ? statusEl.value : (item?.bsStatus === 'clear' ? 'clear' : 'pending');
+      const bsStatus = rawStatus === 'clear' ? 'clear' : (rawStatus === 'in_use' ? 'in_use' : 'pending');
+      await update(ref(db, `edufairs/${id}`), {
+        bsTfAmount: tfAmount,
+        bsReturnAmount: returnAmount,
+        bsStatus,
+        updatedAt: nowTs,
+        updatedBy: actor
+      });
+      edufairState.editingBsId = '';
+      showToast(`BS disimpan • Balik ${formatRupiah(returnAmount)}.`, 'success');
+      return;
+    }
+
+    if (action === 'edufair-bs-clear') {
+      if (!canManageEdufair()) return;
+      const id = String(actionEl?.dataset?.id || '').trim();
+      const nextStatus = actionEl?.dataset?.nextStatus === 'pending' ? 'pending' : 'clear';
+      if (!id) return;
+      await update(ref(db, `edufairs/${id}`), {
+        bsStatus: nextStatus,
+        updatedAt: nowTs,
+        updatedBy: actor
+      });
+      showToast(nextStatus === 'clear' ? 'BS Edufair ditandai Clear.' : 'Status BS dikembalikan ke Pending.', 'success');
+      return;
+    }
+
+    if (action === 'edufair-toggle-pic-edit') {
+      if (!canManageEdufair()) return;
+      const id = String(actionEl?.dataset?.id || '').trim();
+      if (edufairState.editingPicsId === id) {
+        edufairState.editingPicsId = '';
+      } else {
+        const item = getNormalizedEdufairs().find((x) => x.id === id);
+        edufairState.editingPicsId = id;
+        edufairState.editPicIds = item ? [...item.assignedPicIds] : [];
+        edufairState.editPicSearch = '';
+      }
+      renderEdufairView();
+      return;
+    }
+
+    if (action === 'edufair-save-pics') {
+      if (!canManageEdufair()) return;
+      const id = String(actionEl?.dataset?.id || '').trim();
+      if (!id) return;
+      const assignedMap = {};
+      edufairState.editPicIds.forEach((pid) => { assignedMap[pid] = true; });
+      await update(ref(db, `edufairs/${id}`), {
+        assignedPicIds: assignedMap,
+        updatedAt: nowTs,
+        updatedBy: actor
+      });
+      edufairState.editingPicsId = '';
+      showToast('Daftar PIC Edufair diperbarui.', 'success');
+      return;
+    }
+
+    if (action === 'edufair-self-assign') {
+      if (!canSelfAssignEdufair()) return;
+      const id = String(actionEl?.dataset?.id || '').trim();
+      const selfPicId = state.linkedPicId;
+      const item = getNormalizedEdufairs().find((x) => x.id === id);
+      if (!item || !selfPicId || item.status === 'cancelled') return;
+      const currentlyIn = item.assignedPicIds.includes(selfPicId);
+      await update(ref(db, `edufairs/${id}/assignedPicIds`), {
+        [selfPicId]: currentlyIn ? null : true
+      });
+      showToast(currentlyIn ? 'Assign diri dibatalkan.' : 'Berhasil assign diri ke Edufair.', 'success');
+      return;
+    }
+
+    if (action === 'edufair-toggle-cancel') {
+      if (!canManageEdufair()) return;
+      const id = String(actionEl?.dataset?.id || '').trim();
+      const item = getNormalizedEdufairs().find((x) => x.id === id);
+      if (!item) return;
+      const nextStatus = item.status === 'cancelled' ? 'active' : 'cancelled';
+      await update(ref(db, `edufairs/${id}`), {
+        status: nextStatus,
+        updatedAt: nowTs,
+        updatedBy: actor
+      });
+      showToast(nextStatus === 'cancelled' ? 'Edufair ditandai Cancel.' : 'Edufair diaktifkan kembali.', 'info');
+      return;
+    }
+
+    if (action === 'edufair-delete') {
+      if (!canDeleteEdufair()) {
+        showToast('Hanya Admin & Master yang dapat menghapus list Edufair.', 'error');
+        return;
+      }
+      const id = String(actionEl?.dataset?.id || '').trim();
+      const item = getNormalizedEdufairs().find((x) => x.id === id);
+      if (!item) return;
+      openConfirm({
+        title: 'Hapus List Edufair?',
+        message: `Hapus "${item.schoolName}" (${item.date || '-'}) beserta catatan BS & absennya secara permanen?`,
+        okText: 'Ya, Hapus',
+        danger: true,
+        onConfirm: async () => {
+          try {
+            await update(ref(db), { [`edufairs/${id}`]: null });
+            showToast('List Edufair dihapus.', 'info');
+          } catch (err) {
+            showToast(`Gagal menghapus Edufair: ${err?.message || err}`, 'error');
+          }
+        }
+      });
+      return;
+    }
+
+    if (action === 'edufair-member-submit-absen') {
+      const picId = state.linkedPicId;
+      const id = String(actionEl?.dataset?.id || '').trim();
+      const item = getNormalizedEdufairs().find((x) => x.id === id);
+      if (!picId || !item || item.status === 'cancelled' || !item.assignedPicIds.includes(picId)) return;
+      if (item.attendance?.[picId]?.checkIn && item.attendance?.[picId]?.checkOut) {
+        showToast('Absen Edufair sudah disubmit dan terkunci.', 'info');
+        return;
+      }
+      const checkIn = String(document.getElementById(`member-edu-in-${id}`)?.value || '').trim();
+      const checkOut = String(document.getElementById(`member-edu-out-${id}`)?.value || '').trim();
+      const startMin = parseTimeToMinutes(checkIn);
+      const endMin = parseTimeToMinutes(checkOut);
+      if (startMin === null || endMin === null || endMin <= startMin) {
+        showToast('Jam Pulang harus lebih besar dari Jam Masuk.', 'error');
+        return;
+      }
+      openConfirm({
+        title: 'Konfirmasi Submit Absen Edufair',
+        message: `Submit absen untuk ${item.schoolName} (Masuk ${checkIn} – Pulang ${checkOut})? Setelah disubmit, data terkunci dan hanya Admin/Master yang dapat mengedit.`,
+        okText: 'Ya, Submit',
+        onConfirm: async () => {
+          try {
+            const picName = String(state.memberPic?.name || state.pics?.[picId]?.name || actor).trim();
+            const ts = serverNow();
+            await update(ref(db, `edufairs/${id}/attendance/${picId}`), {
+              picName,
+              checkIn,
+              checkOut,
+              locked: true,
+              submittedAt: ts,
+              submittedBy: actor,
+              updatedAt: ts,
+              updatedBy: actor
+            });
+            showToast('Absen Edufair berhasil disubmit & terkunci.', 'success');
+          } catch (err) {
+            showToast(`Gagal submit absen Edufair: ${err?.message || err}`, 'error');
+          }
+        }
+      });
+      return;
+    }
+
+    if (action === 'edufair-absen-apply-filter') {
+      if (!canViewAbsenEdufair()) return;
+      edufairState.absenStartDate = String(document.getElementById('edufair-absen-start')?.value || '').trim();
+      edufairState.absenEndDate = String(document.getElementById('edufair-absen-end')?.value || '').trim();
+      renderEdufairView();
+      return;
+    }
+
+    if (action === 'edufair-absen-reset-filter') {
+      if (!canViewAbsenEdufair()) return;
+      edufairState.absenStartDate = '';
+      edufairState.absenEndDate = '';
+      renderEdufairView();
+      return;
+    }
+
+    if (action === 'edufair-adm-edit-absen') {
+      if (!isAdminOrMaster()) return;
+      edufairState.editingAbsenKey = String(actionEl?.dataset?.key || '').trim();
+      renderEdufairView();
+      return;
+    }
+
+    if (action === 'edufair-adm-save-absen') {
+      if (!isAdminOrMaster()) return;
+      const edufairId = String(actionEl?.dataset?.edufairId || '').trim();
+      const picId = String(actionEl?.dataset?.picId || '').trim();
+      const key = `${edufairId}__${picId}`;
+      const checkIn = String(document.getElementById(`edufair-adm-in-${key}`)?.value || '').trim();
+      const checkOut = String(document.getElementById(`edufair-adm-out-${key}`)?.value || '').trim();
+      const startMin = parseTimeToMinutes(checkIn);
+      const endMin = parseTimeToMinutes(checkOut);
+      if (startMin === null || endMin === null || endMin <= startMin) {
+        showToast('Jam Pulang harus lebih besar dari Jam Masuk.', 'error');
+        return;
+      }
+      await update(ref(db, `edufairs/${edufairId}/attendance/${picId}`), {
+        checkIn,
+        checkOut,
+        updatedAt: nowTs,
+        updatedBy: actor
+      });
+      edufairState.editingAbsenKey = '';
+      showToast('Jam absen Edufair diperbarui.', 'success');
+      return;
+    }
+  } catch (err) {
+    showToast(`Gagal memproses aksi Edufair: ${err?.message || err}`, 'error');
+  }
+}
+
+export {
+  sortEdufairsByDate,
+  computeEdufairWage,
+  ensureEdufairSubscribed,
+  resetEdufairState,
+  renderEdufairView,
+  renderMemberEdufairAttendanceHtml,
+  handleEdufairAction
+};

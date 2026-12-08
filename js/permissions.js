@@ -610,6 +610,49 @@ function canAccessMemberReguler(activeGen) {
   return getSelfAccountGens().includes(target);
 }
 
+// Edufair access helpers:
+// - Ex-BPH: NO access
+// - Ca-BPH: view List Edufair + self-assign only (and submit own Edufair attendance in Absensi)
+// - BPH: List Edufair + BS Edufair (create, assign/self-assign, BS transfer/return/clear, Uang Transport, Cancel; NO delete, NO Absen Edufair)
+// - Admin & Master: full access including delete & Absen Edufair + edit attendance
+function isAdminOrMaster() {
+  if (!state.user || state.accountStatus === 'deactive') return false;
+  if (isMasterUser()) return true;
+  return Boolean(state.isAdmin && !isBphUser() && !isCaBphUser() && !isExBphUser() && !isMemberUser());
+}
+
+function canAccessEdufair() {
+  if (!state.user || state.accountStatus === 'deactive') return false;
+  if (isExBphUser() || isMemberUser()) return false;
+  return isAdminOrMaster() || isBphUser() || isCaBphUser();
+}
+
+function canManageEdufair() {
+  if (!state.user || state.accountStatus === 'deactive') return false;
+  return isAdminOrMaster() || isBphUser();
+}
+
+function canDeleteEdufair() {
+  return isAdminOrMaster();
+}
+
+function canViewAbsenEdufair() {
+  return isAdminOrMaster();
+}
+
+function canSelfAssignEdufair() {
+  if (!state.user || state.accountStatus === 'deactive' || !state.linkedPicId) return false;
+  return isBphUser() || isCaBphUser();
+}
+
+function resolveDefaultBankAccountName(pic, profile) {
+  const explicit = String(profile?.bankAccountName || '').trim();
+  if (explicit) return explicit;
+  const gens = normalizeGensList(pic?.gens || []);
+  if (gens.includes('Gen 14')) return String(pic?.name || '').trim();
+  return '';
+}
+
 export {
   GEN_PRESET_OPTIONS,
   PERMISSION_GROUPS,
@@ -640,6 +683,13 @@ export {
   detectLatestGenTag,
   resolveRegulerActiveGen,
   canAccessMemberReguler,
+  isAdminOrMaster,
+  canAccessEdufair,
+  canManageEdufair,
+  canDeleteEdufair,
+  canViewAbsenEdufair,
+  canSelfAssignEdufair,
+  resolveDefaultBankAccountName,
   getLegacyFallbackPermissions,
   normalizePermissions,
   isMasterUser,

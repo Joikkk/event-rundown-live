@@ -184,6 +184,9 @@
         "bankAccount": {
           ".validate": "newData.isString() && newData.val().length <= 60"
         },
+        "bankAccountName": {
+          ".validate": "newData.isString() && newData.val().length <= 120"
+        },
         "notes": {
           ".validate": "newData.isString() && newData.val().length <= 500"
         },
@@ -530,6 +533,43 @@
             ".validate": "newData.isString() && (newData.val() === 'camvis' || newData.val() === 'edufair' || newData.val() === 'regis_berkas')"
           }
         }
+      }
+    },
+    "edufairs": {
+      ".read": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && root.child('userAccounts').child(auth.uid).child('role').val() !== 'Ex-BPH'))",
+      "$edufairId": {
+        ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && ((root.child('userAccounts').child(auth.uid).child('role').val() === 'Admin' || (!root.child('userAccounts').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22'))) || (root.child('userAccounts').child(auth.uid).child('role').val() === 'BPH' && newData.exists()))))",
+        "schoolName": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 160" },
+        "date": { ".validate": "newData.isString() && newData.val().matches(/^\\d{4}-\\d{2}-\\d{2}$/)" },
+        "departureTime": { ".validate": "newData.isString() && newData.val().matches(/^([01]\\d|2[0-3]):[0-5]\\d$/)" },
+        "status": { ".validate": "newData.isString() && (newData.val() === 'active' || newData.val() === 'cancelled')" },
+        "uangTransport": { ".validate": "newData.isBoolean()" },
+        "bsTfAmount": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000" },
+        "bsReturnAmount": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000" },
+        "bsStatus": { ".validate": "newData.isString() && (newData.val() === 'in_use' || newData.val() === 'pending' || newData.val() === 'clear')" },
+        "assignedPicIds": {
+          "$picId": {
+            ".write": "auth != null && root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userAccounts').child(auth.uid).child('role').val() === 'Ca-BPH' || root.child('userAccounts').child(auth.uid).child('role').val() === 'BPH') && (root.child('pics').child($picId).child('linkedUid').val() === auth.uid || root.child('userAccounts').child(auth.uid).child('linkedPicId').val() === $picId)",
+            ".validate": "newData.isBoolean()"
+          }
+        },
+        "attendance": {
+          "$picId": {
+            ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userAccounts').child(auth.uid).child('role').val() === 'Admin' || (!data.exists() && (root.child('pics').child($picId).child('linkedUid').val() === auth.uid || root.child('userAccounts').child(auth.uid).child('linkedPicId').val() === $picId)))))",
+            "picName": { ".validate": "newData.isString() && newData.val().length <= 120" },
+            "checkIn": { ".validate": "newData.isString() && newData.val().matches(/^([01]\\d|2[0-3]):[0-5]\\d$/)" },
+            "checkOut": { ".validate": "newData.isString() && newData.val().matches(/^([01]\\d|2[0-3]):[0-5]\\d$/)" },
+            "locked": { ".validate": "newData.isBoolean()" },
+            "submittedAt": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+            "submittedBy": { ".validate": "newData.isString() && newData.val().length <= 128" },
+            "updatedAt": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+            "updatedBy": { ".validate": "newData.isString() && newData.val().length <= 128" }
+          }
+        },
+        "createdAt": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+        "createdBy": { ".validate": "newData.isString() && newData.val().length <= 128" },
+        "updatedAt": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+        "updatedBy": { ".validate": "newData.isString() && newData.val().length <= 128" }
       }
     }
   }
