@@ -683,7 +683,7 @@ function renderMiniCalendarHtml() {
   }
 
   return `
-    <div id="jadwal-mini-calendar" class="absolute left-0 top-full mt-2 z-40 w-72 bg-surface border border-line-strong rounded-2xl shadow-2xl p-3.5 space-y-3">
+    <div id="jadwal-mini-calendar" class="fixed z-[65] w-72 bg-surface border border-line-strong rounded-2xl shadow-2xl p-3.5 space-y-3">
       <div class="flex items-center justify-between gap-2">
         <button type="button" data-action="cal-prev-month" class="p-1.5 rounded-lg bg-elevated hover:bg-slate-700 text-slate-200 border border-line transition-colors" title="Bulan Sebelumnya">
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 18 9 12 15 6"></polyline></svg>
@@ -708,6 +708,53 @@ function renderMiniCalendarHtml() {
       </div>
     </div>
   `;
+}
+
+let jadwalCalRepositionCleanup = null;
+
+function syncJadwalMiniCalendarPortal() {
+  if (jadwalCalRepositionCleanup) {
+    jadwalCalRepositionCleanup();
+    jadwalCalRepositionCleanup = null;
+  }
+  const existing = document.getElementById('jadwal-mini-calendar');
+  if (existing) existing.remove();
+
+  if (!state.jadwalCalendarOpen || !state.isAdmin || state.view !== 'jadwal') return;
+  const triggerBtn = document.getElementById('btn-jadwal-calendar');
+  if (!triggerBtn) return;
+
+  document.body.insertAdjacentHTML('beforeend', renderMiniCalendarHtml());
+  const calEl = document.getElementById('jadwal-mini-calendar');
+  if (!calEl) return;
+
+  const positionCalendar = () => {
+    if (!calEl.isConnected || !triggerBtn.isConnected) {
+      if (jadwalCalRepositionCleanup) {
+        jadwalCalRepositionCleanup();
+        jadwalCalRepositionCleanup = null;
+      }
+      return;
+    }
+    const rect = triggerBtn.getBoundingClientRect();
+    const calWidth = calEl.offsetWidth || 288;
+    const calHeight = calEl.offsetHeight || 320;
+    const left = Math.max(12, Math.min(rect.left, window.innerWidth - calWidth - 12));
+    let top = rect.bottom + 8;
+    if (top + calHeight > window.innerHeight - 12 && rect.top - calHeight - 8 > 64) {
+      top = rect.top - calHeight - 8;
+    }
+    calEl.style.left = `${Math.round(left)}px`;
+    calEl.style.top = `${Math.round(top)}px`;
+  };
+
+  positionCalendar();
+  window.addEventListener('scroll', positionCalendar, { passive: true, capture: true });
+  window.addEventListener('resize', positionCalendar, { passive: true });
+  jadwalCalRepositionCleanup = () => {
+    window.removeEventListener('scroll', positionCalendar, { capture: true });
+    window.removeEventListener('resize', positionCalendar);
+  };
 }
 
 function buildJadwalHourTicks(startMin, endMin) {
@@ -772,6 +819,7 @@ function renderJadwalPicView(forceRender = false) {
   const container = document.getElementById('view-jadwal');
   if (!container) return;
   if (!state.isAdmin || state.view !== 'jadwal') {
+    syncJadwalMiniCalendarPortal();
     unmountProtectedView('view-jadwal');
     return;
   }
@@ -1046,7 +1094,6 @@ function renderJadwalPicView(forceRender = false) {
               <polyline points="6 9 12 15 18 9"></polyline>
             </svg>
           </button>
-          ${state.jadwalCalendarOpen ? renderMiniCalendarHtml() : ''}
         </div>
 
         <!-- Start & End Time Range -->
@@ -1112,6 +1159,7 @@ function renderJadwalPicView(forceRender = false) {
       renderJadwalPicView(true);
     });
   }
+  syncJadwalMiniCalendarPortal();
 }
 
 // ---------- 7D-2. HALAMAN 2: DATA PIC (#pic-data) — Matches Reference Daftar PIC ----------

@@ -358,6 +358,7 @@ function purgeProtectedDOM() {
   state.picBulkRows = [];
   state.picBulkSourceName = '';
   state.jadwalCalendarOpen = false;
+  document.getElementById('jadwal-mini-calendar')?.remove();
   state.jadwalGenFilter = 'Gen 14';
   state.picOverrideDraft = null;
   state.editingFeeLateTarget = null;
@@ -1742,6 +1743,7 @@ function navigateTo(view, idParam = null) {
   }
 
   state.jadwalCalendarOpen = false;
+  document.getElementById('jadwal-mini-calendar')?.remove();
   state.view = view;
   state.selectedRoomId = view === 'room' ? idParam : null;
   state.selectedPicId = view === 'pic-detail' ? idParam : null;
@@ -2912,6 +2914,8 @@ document.addEventListener('click', (e) => {
     state.jadwalCalendarOpen = false;
     const calEl = document.getElementById('jadwal-mini-calendar');
     if (calEl) calEl.remove();
+    const calBtn = document.getElementById('btn-jadwal-calendar');
+    if (calBtn) calBtn.classList.remove('is-open');
   }
 
   // Close multi-select Jurusan filter dropdown when clicking outside

@@ -4498,18 +4498,13 @@ html[data-ui-style="v1"][data-theme="light"] .camvis-uistyle-footer-btn {
   }
 }
 
-/* ==================== CALENDAR POPUP (#jadwal-mini-calendar): STACKING + REAL BACKDROP BLUR FOR GLASS STYLES ==================== */
-/* Elevate toolbar stacking context AND release parent backdrop-root while calendar is open so #jadwal-mini-calendar actually blurs filter pills & PIC rows behind it */
+/* ==================== CALENDAR POPUP (#jadwal-mini-calendar): PORTALED TO BODY FOR REAL BACKDROP BLUR ==================== */
 .jtb-toolbar-card {
   position: relative;
   z-index: 30;
 }
-.jtb-toolbar-card:has(#jadwal-mini-calendar) {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
 
-/* 1. Glassmorphism: clean, decisive frosted blur (36px) + balanced dark/light frost */
+/* 1. Glassmorphism: smooth frosted glass blur matching Image 1 reference */
 html:not([data-theme="light"]):not([data-ui-style="liquid-glass"]):not([data-ui-style="liqglass-v2"]):not([data-ui-style="neomorphism"]):not([data-ui-style="claymorphism"]):not([data-ui-style="v1"]) .modal-backdrop .bg-surface {
   backdrop-filter: blur(28px) saturate(135%);
   -webkit-backdrop-filter: blur(28px) saturate(135%);
@@ -4523,28 +4518,30 @@ html:not([data-ui-style="liquid-glass"]):not([data-ui-style="liqglass-v2"]):not(
   -webkit-backdrop-filter: blur(26px) saturate(135%);
 }
 html:not([data-theme="light"]):not([data-ui-style="neomorphism"]):not([data-ui-style="claymorphism"]):not([data-ui-style="v1"]) #jadwal-mini-calendar {
-  background: rgba(10, 20, 32, 0.72) !important;
-  backdrop-filter: blur(36px) saturate(145%);
-  -webkit-backdrop-filter: blur(36px) saturate(145%);
-  border: 1px solid rgba(255, 255, 255, 0.24) !important;
-  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
+  background: rgba(8, 17, 29, 0.74) !important;
+  backdrop-filter: blur(26px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(160%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  border-radius: 22px;
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.54), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
 }
 html[data-theme="light"]:not([data-ui-style="neomorphism"]):not([data-ui-style="claymorphism"]):not([data-ui-style="v1"]) #jadwal-mini-calendar {
   background: rgba(250, 248, 244, 0.78) !important;
-  backdrop-filter: blur(36px) saturate(135%);
-  -webkit-backdrop-filter: blur(36px) saturate(135%);
+  backdrop-filter: blur(26px) saturate(145%) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(145%) !important;
   border: 1px solid rgba(42, 73, 88, 0.22) !important;
+  border-radius: 22px;
   box-shadow: 0 18px 42px rgba(42, 73, 88, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.94) !important;
 }
 
-/* 2. Liquid Glass: deeper iOS liquid blur (28px + high saturate/brightness) + convex dome sheen & caustic rim */
+/* 2. Liquid Glass: deeper iOS liquid blur + convex dome sheen & caustic rim */
 html[data-ui-style="liquid-glass"]:not([data-theme="light"]) #jadwal-mini-calendar {
   background:
     radial-gradient(120% 82% at 14% 0%, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.04) 45%, transparent 72%),
     radial-gradient(95% 75% at 92% 100%, rgba(56, 189, 248, 0.22) 0%, rgba(129, 140, 248, 0.08) 42%, transparent 68%),
-    rgba(9, 20, 34, 0.68) !important;
-  backdrop-filter: blur(28px) saturate(210%) brightness(1.08) contrast(1.04);
-  -webkit-backdrop-filter: blur(28px) saturate(210%) brightness(1.08) contrast(1.04);
+    rgba(8, 18, 32, 0.70) !important;
+  backdrop-filter: blur(26px) saturate(200%) brightness(1.06) contrast(1.04) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(200%) brightness(1.06) contrast(1.04) !important;
   border: 1.5px solid rgba(255, 255, 255, 0.42) !important;
   border-radius: 24px;
   box-shadow:
@@ -4560,8 +4557,8 @@ html[data-ui-style="liquid-glass"][data-theme="light"] #jadwal-mini-calendar {
     radial-gradient(120% 82% at 14% 0%, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.42) 48%, transparent 74%),
     radial-gradient(95% 75% at 92% 100%, rgba(184, 206, 200, 0.46) 0%, rgba(125, 211, 252, 0.18) 44%, transparent 68%),
     rgba(250, 248, 244, 0.74) !important;
-  backdrop-filter: blur(28px) saturate(190%) brightness(1.05) contrast(1.03);
-  -webkit-backdrop-filter: blur(28px) saturate(190%) brightness(1.05) contrast(1.03);
+  backdrop-filter: blur(26px) saturate(185%) brightness(1.04) contrast(1.03) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(185%) brightness(1.04) contrast(1.03) !important;
   border: 1.5px solid rgba(255, 255, 255, 0.96) !important;
   border-radius: 24px;
   box-shadow:
@@ -4572,15 +4569,15 @@ html[data-ui-style="liquid-glass"][data-theme="light"] #jadwal-mini-calendar {
     inset 0 -3.5px 8px rgba(42, 73, 88, 0.18) !important;
 }
 
-/* 3. LiqGlass v2: silky crystal-depth blur (32px + neutral smoked crystal) + twin-corner diagonal Fresnel glints */
+/* 3. LiqGlass v2: silky crystal-depth blur + twin-corner diagonal Fresnel glints */
 html[data-ui-style="liqglass-v2"]:not([data-theme="light"]) #jadwal-mini-calendar {
   background:
     radial-gradient(56% 52% at 0% 0%, rgba(255, 255, 255, 0.24) 0%, transparent 68%),
     radial-gradient(52% 48% at 100% 100%, rgba(255, 255, 255, 0.15) 0%, transparent 70%),
     linear-gradient(160deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 48%, rgba(255, 255, 255, 0.08) 100%),
-    rgba(14, 21, 32, 0.70) !important;
-  backdrop-filter: blur(32px) saturate(170%) brightness(1.08);
-  -webkit-backdrop-filter: blur(32px) saturate(170%) brightness(1.08);
+    rgba(12, 20, 32, 0.72) !important;
+  backdrop-filter: blur(28px) saturate(170%) brightness(1.06) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(170%) brightness(1.06) !important;
   border: 1px solid rgba(255, 255, 255, 0.34) !important;
   border-top-color: rgba(255, 255, 255, 0.68) !important;
   border-left-color: rgba(255, 255, 255, 0.54) !important;
@@ -4598,8 +4595,8 @@ html[data-ui-style="liqglass-v2"][data-theme="light"] #jadwal-mini-calendar {
     radial-gradient(52% 48% at 100% 100%, rgba(255, 255, 255, 0.78) 0%, transparent 70%),
     linear-gradient(160deg, rgba(255, 255, 255, 0.72) 0%, rgba(250, 248, 244, 0.46) 52%, rgba(255, 255, 255, 0.62) 100%),
     rgba(252, 250, 246, 0.76) !important;
-  backdrop-filter: blur(32px) saturate(165%) brightness(1.04);
-  -webkit-backdrop-filter: blur(32px) saturate(165%) brightness(1.04);
+  backdrop-filter: blur(28px) saturate(165%) brightness(1.04) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(165%) brightness(1.04) !important;
   border: 1px solid rgba(255, 255, 255, 0.90) !important;
   border-top-color: rgba(255, 255, 255, 1) !important;
   border-left-color: rgba(255, 255, 255, 0.96) !important;
