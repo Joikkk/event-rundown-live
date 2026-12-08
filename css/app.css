@@ -2993,18 +2993,15 @@ html[data-theme="light"] .camvis-login-input::placeholder {
 
 /* ==================== UI STYLE SWITCHER: DESKTOP FOOTER BUTTON (RIGHT), MOBILE MENU ROW & LIGHTWEIGHT PREVIEW MODAL ==================== */
 .camvis-uistyle-footer-btn {
-  position: absolute;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  margin: auto 0;
-  display: inline-flex;
+  display: none;
+  position: relative;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 38px;
   padding: 0;
-  border-radius: 10px;
+  border-radius: 9999px;
   border: 1px solid rgba(255, 255, 255, 0.16);
   background: rgba(255, 255, 255, 0.06);
   color: #CBD5E1;
@@ -3012,6 +3009,11 @@ html[data-theme="light"] .camvis-login-input::placeholder {
   -webkit-backdrop-filter: blur(18px) saturate(130%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
   cursor: pointer;
+}
+@media (min-width: 768px) {
+  .camvis-uistyle-footer-btn {
+    display: inline-flex;
+  }
 }
 .camvis-uistyle-footer-btn:hover {
   color: #FFFFFF;
