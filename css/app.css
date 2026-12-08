@@ -2356,15 +2356,15 @@ html:not([data-theme="light"]) .bg-canvas {
 /* Frosted Glass Cards across EVERY page & sub-page (matches reference card blur + specular rim) */
 html:not([data-theme="light"]) .bg-surface {
   background-color: var(--deck-surface) !important;
-  backdrop-filter: blur(18px) saturate(128%);
-  -webkit-backdrop-filter: blur(18px) saturate(128%);
+  backdrop-filter: blur(24px) saturate(128%);
+  -webkit-backdrop-filter: blur(24px) saturate(128%);
   border-color: var(--deck-line) !important;
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.13);
 }
 html[data-theme="light"] .bg-surface {
   background-color: rgba(250, 248, 244, 0.68) !important;
-  backdrop-filter: blur(18px) saturate(125%);
-  -webkit-backdrop-filter: blur(18px) saturate(125%);
+  backdrop-filter: blur(24px) saturate(125%);
+  -webkit-backdrop-filter: blur(24px) saturate(125%);
   border-color: rgba(42, 73, 88, 0.16) !important;
   box-shadow: 0 10px 30px rgba(42, 73, 88, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.85);
 }
@@ -2435,8 +2435,8 @@ html:not([data-theme="light"]) .jtb-table-card {
   background: var(--deck-surface);
   border-color: var(--deck-line);
   border-radius: 22px;
-  backdrop-filter: blur(18px) saturate(128%);
-  -webkit-backdrop-filter: blur(18px) saturate(128%);
+  backdrop-filter: blur(24px) saturate(128%);
+  -webkit-backdrop-filter: blur(24px) saturate(128%);
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 html[data-theme="light"] .jtb-toolbar-card,
@@ -2444,8 +2444,8 @@ html[data-theme="light"] .jtb-filter-bar,
 html[data-theme="light"] .jtb-table-card {
   background: rgba(250, 248, 244, 0.68);
   border-radius: 22px;
-  backdrop-filter: blur(18px) saturate(125%);
-  -webkit-backdrop-filter: blur(18px) saturate(125%);
+  backdrop-filter: blur(24px) saturate(125%);
+  -webkit-backdrop-filter: blur(24px) saturate(125%);
   box-shadow: 0 10px 28px rgba(42, 73, 88, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.84);
 }
 html:not([data-theme="light"]) .jtb-search-btn {
@@ -2487,8 +2487,8 @@ body {
   border-radius: 0;
   background: rgba(8, 16, 20, 0.62);
   border-bottom: 1px solid rgba(255, 255, 255, 0.10);
-  backdrop-filter: blur(16px) saturate(130%);
-  -webkit-backdrop-filter: blur(16px) saturate(130%);
+  backdrop-filter: blur(22px) saturate(130%);
+  -webkit-backdrop-filter: blur(22px) saturate(130%);
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.22);
 }
 
@@ -2532,8 +2532,8 @@ html[data-theme="light"] .camvis-utility-capsule {
     overflow-x: auto;
     overflow-y: hidden;
     scrollbar-width: none;
-    backdrop-filter: blur(18px) saturate(135%);
-    -webkit-backdrop-filter: blur(18px) saturate(135%);
+    backdrop-filter: blur(24px) saturate(135%);
+    -webkit-backdrop-filter: blur(24px) saturate(135%);
   }
   .camvis-side-rail::-webkit-scrollbar {
     display: none;
@@ -2780,8 +2780,8 @@ html[data-theme="light"] main table thead {
   border-radius: 9999px;
   border: 1px solid rgba(255, 255, 255, 0.16) !important;
   background: rgba(14, 26, 32, 0.78) !important;
-  backdrop-filter: blur(18px) saturate(135%);
-  -webkit-backdrop-filter: blur(18px) saturate(135%);
+  backdrop-filter: blur(24px) saturate(135%);
+  -webkit-backdrop-filter: blur(24px) saturate(135%);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.15) !important;
 }
 
@@ -2913,13 +2913,13 @@ body {
   /* 5. Mobile 60fps glass balance & sharp field legibility */
   html:not([data-theme="light"]) .bg-surface {
     background-color: rgba(14, 28, 35, 0.74) !important;
-    backdrop-filter: blur(12px) saturate(122%);
-    -webkit-backdrop-filter: blur(12px) saturate(122%);
+    backdrop-filter: blur(18px) saturate(122%);
+    -webkit-backdrop-filter: blur(18px) saturate(122%);
   }
   html[data-theme="light"] .bg-surface {
     background-color: rgba(250, 248, 244, 0.80) !important;
-    backdrop-filter: blur(12px) saturate(120%);
-    -webkit-backdrop-filter: blur(12px) saturate(120%);
+    backdrop-filter: blur(18px) saturate(120%);
+    -webkit-backdrop-filter: blur(18px) saturate(120%);
   }
   main section[id^="view-"] .bg-surface.rounded-2xl {
     border-radius: 18px;
@@ -2942,16 +2942,16 @@ body {
     background: rgba(14, 28, 35, 0.74) !important;
     border-color: rgba(255, 255, 255, 0.13) !important;
     border-radius: 18px;
-    backdrop-filter: blur(12px) saturate(122%);
-    -webkit-backdrop-filter: blur(12px) saturate(122%);
+    backdrop-filter: blur(18px) saturate(122%);
+    -webkit-backdrop-filter: blur(18px) saturate(122%);
   }
   html[data-theme="light"] .jtb-row {
     background: rgba(250, 248, 244, 0.84) !important;
     border-color: rgba(42, 73, 88, 0.18) !important;
     border-radius: 18px;
     box-shadow: 0 6px 18px rgba(42, 73, 88, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.85);
-    backdrop-filter: blur(12px) saturate(120%);
-    -webkit-backdrop-filter: blur(12px) saturate(120%);
+    backdrop-filter: blur(18px) saturate(120%);
+    -webkit-backdrop-filter: blur(18px) saturate(120%);
   }
   html[data-theme="light"] .jtb-row:first-child {
     border-top-color: rgba(42, 73, 88, 0.18) !important;
@@ -3008,8 +3008,8 @@ html[data-theme="light"] .camvis-login-input::placeholder {
   border: 1px solid rgba(255, 255, 255, 0.16);
   background: rgba(255, 255, 255, 0.06);
   color: #CBD5E1;
-  backdrop-filter: blur(12px) saturate(130%);
-  -webkit-backdrop-filter: blur(12px) saturate(130%);
+  backdrop-filter: blur(18px) saturate(130%);
+  -webkit-backdrop-filter: blur(18px) saturate(130%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
   cursor: pointer;
 }
@@ -4509,18 +4509,30 @@ html[data-ui-style="v1"][data-theme="light"] .camvis-uistyle-footer-btn {
   -webkit-backdrop-filter: none !important;
 }
 
-/* 1. Glassmorphism: clean, decisive frosted blur (30px) + balanced dark/light frost */
+/* 1. Glassmorphism: clean, decisive frosted blur (36px) + balanced dark/light frost */
+html:not([data-theme="light"]):not([data-ui-style="liquid-glass"]):not([data-ui-style="liqglass-v2"]):not([data-ui-style="neomorphism"]):not([data-ui-style="claymorphism"]):not([data-ui-style="v1"]) .modal-backdrop .bg-surface {
+  backdrop-filter: blur(28px) saturate(135%);
+  -webkit-backdrop-filter: blur(28px) saturate(135%);
+}
+html[data-theme="light"]:not([data-ui-style="liquid-glass"]):not([data-ui-style="liqglass-v2"]):not([data-ui-style="neomorphism"]):not([data-ui-style="claymorphism"]):not([data-ui-style="v1"]) .modal-backdrop .bg-surface {
+  backdrop-filter: blur(28px) saturate(125%);
+  -webkit-backdrop-filter: blur(28px) saturate(125%);
+}
+html:not([data-ui-style="liquid-glass"]):not([data-ui-style="liqglass-v2"]):not([data-ui-style="neomorphism"]):not([data-ui-style="claymorphism"]):not([data-ui-style="v1"]) .camvis-sheet-panel {
+  backdrop-filter: blur(26px) saturate(135%);
+  -webkit-backdrop-filter: blur(26px) saturate(135%);
+}
 html:not([data-theme="light"]):not([data-ui-style="neomorphism"]):not([data-ui-style="claymorphism"]):not([data-ui-style="v1"]) #jadwal-mini-calendar {
   background: rgba(10, 20, 32, 0.72) !important;
-  backdrop-filter: blur(30px) saturate(145%);
-  -webkit-backdrop-filter: blur(30px) saturate(145%);
+  backdrop-filter: blur(36px) saturate(145%);
+  -webkit-backdrop-filter: blur(36px) saturate(145%);
   border: 1px solid rgba(255, 255, 255, 0.24) !important;
   box-shadow: 0 22px 48px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
 }
 html[data-theme="light"]:not([data-ui-style="neomorphism"]):not([data-ui-style="claymorphism"]):not([data-ui-style="v1"]) #jadwal-mini-calendar {
   background: rgba(250, 248, 244, 0.78) !important;
-  backdrop-filter: blur(30px) saturate(135%);
-  -webkit-backdrop-filter: blur(30px) saturate(135%);
+  backdrop-filter: blur(36px) saturate(135%);
+  -webkit-backdrop-filter: blur(36px) saturate(135%);
   border: 1px solid rgba(42, 73, 88, 0.22) !important;
   box-shadow: 0 18px 42px rgba(42, 73, 88, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.94) !important;
 }
