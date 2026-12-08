@@ -1292,6 +1292,148 @@
     </div>
   </div>
 
+  <!-- Modal 7: UI Style Switcher (5 Visual Styles with Lightweight CSS Previews) -->
+  <div id="modal-ui-style" class="d-none fixed inset-0 z-[70] modal-backdrop flex items-center justify-center p-3 sm:p-4">
+    <div class="camvis-uistyle-dialog bg-surface border border-line-strong rounded-2xl max-w-2xl w-full shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-line flex items-center justify-between gap-3">
+        <div>
+          <h3 class="text-base font-bold text-white flex items-center gap-2">
+            <svg class="w-4 h-4 text-brand shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="12" rx="2"></rect>
+              <path d="M8 20h8"></path>
+              <path d="M12 16v4"></path>
+            </svg>
+            <span>Pilih Tampilan UI</span>
+          </h3>
+          <p class="text-xs text-slate-400 mt-0.5">Ubah gaya visual secara instan &mdash; otomatis sinkron dengan Dark &amp; White Mode.</p>
+        </div>
+        <button type="button" data-close-modal="modal-ui-style" aria-label="Tutup pilihan tampilan UI"
+          class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-elevated transition-colors">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-4 sm:p-5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" role="radiogroup" aria-label="Pilihan Gaya Tampilan UI">
+          <!-- 1. Glassmorphism -->
+          <button type="button" data-action="select-ui-style" data-style="glassmorphism" data-ui-style-card="glassmorphism"
+            aria-pressed="true" class="camvis-uistyle-card is-active text-left">
+            <div class="ui-preview-thumb is-glassmorphism" aria-hidden="true">
+              <span class="uip-pill"></span>
+              <span class="uip-card">
+                <span class="uip-line uip-line-lg"></span>
+                <span class="uip-line uip-line-sm"></span>
+                <span class="uip-btn"></span>
+              </span>
+            </div>
+            <div class="camvis-uistyle-meta">
+              <div class="flex items-center justify-between gap-2">
+                <span class="camvis-uistyle-name">Glassmorphism</span>
+                <span class="camvis-uistyle-badge">Aktif</span>
+              </div>
+              <p class="camvis-uistyle-desc">Kaca buram lembut di atas latar aurora tenang (Default).</p>
+            </div>
+          </button>
+
+          <!-- 2. Liquid Glass -->
+          <button type="button" data-action="select-ui-style" data-style="liquid-glass" data-ui-style-card="liquid-glass"
+            aria-pressed="false" class="camvis-uistyle-card text-left">
+            <div class="ui-preview-thumb is-liquid-glass" aria-hidden="true">
+              <span class="uip-pill"></span>
+              <span class="uip-card">
+                <span class="uip-line uip-line-lg"></span>
+                <span class="uip-line uip-line-sm"></span>
+                <span class="uip-btn"></span>
+              </span>
+            </div>
+            <div class="camvis-uistyle-meta">
+              <div class="flex items-center justify-between gap-2">
+                <span class="camvis-uistyle-name">Liquid Glass</span>
+                <span class="camvis-uistyle-badge">Aktif</span>
+              </div>
+              <p class="camvis-uistyle-desc">Kaca cair reflektif dengan specular rim &amp; aurora penuh warna.</p>
+            </div>
+          </button>
+
+          <!-- 3. Neomorphism -->
+          <button type="button" data-action="select-ui-style" data-style="neomorphism" data-ui-style-card="neomorphism"
+            aria-pressed="false" class="camvis-uistyle-card text-left">
+            <div class="ui-preview-thumb is-neomorphism" aria-hidden="true">
+              <span class="uip-pill"></span>
+              <span class="uip-card">
+                <span class="uip-line uip-line-lg"></span>
+                <span class="uip-line uip-line-sm"></span>
+                <span class="uip-btn"></span>
+              </span>
+            </div>
+            <div class="camvis-uistyle-meta">
+              <div class="flex items-center justify-between gap-2">
+                <span class="camvis-uistyle-name">Neomorphism</span>
+                <span class="camvis-uistyle-badge">Aktif</span>
+              </div>
+              <p class="camvis-uistyle-desc">Permukaan soft-UI timbul &amp; cekung dengan dual shadow halus.</p>
+            </div>
+          </button>
+
+          <!-- 4. Claymorphism -->
+          <button type="button" data-action="select-ui-style" data-style="claymorphism" data-ui-style-card="claymorphism"
+            aria-pressed="false" class="camvis-uistyle-card text-left">
+            <div class="ui-preview-thumb is-claymorphism" aria-hidden="true">
+              <span class="uip-pill"></span>
+              <span class="uip-card">
+                <span class="uip-line uip-line-lg"></span>
+                <span class="uip-line uip-line-sm"></span>
+                <span class="uip-btn"></span>
+              </span>
+            </div>
+            <div class="camvis-uistyle-meta">
+              <div class="flex items-center justify-between gap-2">
+                <span class="camvis-uistyle-name">Claymorphism</span>
+                <span class="camvis-uistyle-badge">Aktif</span>
+              </div>
+              <p class="camvis-uistyle-desc">Bentuk membulat empuk bergaya 3D clay dengan volume lembut.</p>
+            </div>
+          </button>
+
+          <!-- 5. V1 (Classic Pre-Overhaul) -->
+          <button type="button" data-action="select-ui-style" data-style="v1" data-ui-style-card="v1"
+            aria-pressed="false" class="camvis-uistyle-card camvis-uistyle-card-wide sm:col-span-2 text-left">
+            <div class="ui-preview-thumb is-v1" aria-hidden="true">
+              <span class="uip-v1-rail"></span>
+              <span class="uip-v1-top"></span>
+              <span class="uip-card">
+                <span class="uip-line uip-line-lg"></span>
+                <span class="uip-line uip-line-sm"></span>
+                <span class="uip-btn"></span>
+              </span>
+            </div>
+            <div class="camvis-uistyle-meta">
+              <div class="flex items-center justify-between gap-2">
+                <span class="camvis-uistyle-name">V1 <span class="text-[11px] font-semibold opacity-70">(Klasik)</span></span>
+                <span class="camvis-uistyle-badge">Aktif</span>
+              </div>
+              <p class="camvis-uistyle-desc">Tampilan klasik Camvis sebelum perombakan &mdash; sidebar rail kiri vertikal &amp; kartu solid.</p>
+            </div>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Desktop-only Floating UI Style Switcher Trigger (Bottom-Right Corner) -->
+  <button id="btn-ui-style-desktop" type="button" data-action="open-ui-style-modal"
+    aria-label="Ganti Tampilan UI" title="Ganti Tampilan UI (Glassmorphism)"
+    class="camvis-uistyle-fab">
+    <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="3" y="4" width="18" height="12" rx="2"></rect>
+      <path d="M8 20h8"></path>
+      <path d="M12 16v4"></path>
+    </svg>
+    <span id="btn-ui-style-desktop-label" class="camvis-uistyle-fab-label">UI</span>
+  </button>
+
   <!-- ==================== TOAST CONTAINER ==================== -->
   <div id="toast-container" class="fixed bottom-5 right-5 z-[80] flex flex-col gap-2 max-w-sm w-[calc(100vw-2.5rem)] pointer-events-none"></div>
 

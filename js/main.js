@@ -115,7 +115,8 @@ const STATIC_MODAL_IDS = [
   'modal-change-password',
   'modal-pic-schedule-override',
   'modal-edit-fee-late',
-  'modal-confirm'
+  'modal-confirm',
+  'modal-ui-style'
 ];
 
 const MOD_LOADERS = {
@@ -2060,25 +2061,44 @@ function setNavBtnStyle(id, active) {
 
 // Theme manager (Dark Mode / White Mode, persisted in localStorage)
 const THEME_STORAGE_KEY = 'camvis_theme';
+const UI_STYLE_STORAGE_KEY = 'camvis_ui_style';
+const UI_STYLE_META = {
+  glassmorphism: { label: 'Glassmorphism', darkMeta: '#081014', lightMeta: '#EDE8DF' },
+  'liquid-glass': { label: 'Liquid Glass', darkMeta: '#060D17', lightMeta: '#EDE8DF' },
+  neomorphism: { label: 'Neomorphism', darkMeta: '#16202A', lightMeta: '#EDE8DF' },
+  claymorphism: { label: 'Claymorphism', darkMeta: '#151E2B', lightMeta: '#E7ECE9' },
+  v1: { label: 'V1 (Klasik)', darkMeta: '#090B0E', lightMeta: '#EDE8DF' }
+};
 let themeTransitionTimer = null;
+
+function syncMetaThemeColor() {
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (!metaTheme) return;
+  const isLight = document.documentElement.dataset.theme === 'light';
+  const styleKey = document.documentElement.dataset.uiStyle || 'glassmorphism';
+  const meta = UI_STYLE_META[styleKey] || UI_STYLE_META.glassmorphism;
+  metaTheme.setAttribute('content', isLight ? meta.lightMeta : meta.darkMeta);
+}
+
+function triggerThemeTransition() {
+  const root = document.documentElement;
+  root.classList.add('camvis-theme-transition');
+  // Force style flush so starting colors are committed before flipping attributes
+  void root.offsetWidth;
+  clearTimeout(themeTransitionTimer);
+  themeTransitionTimer = setTimeout(() => {
+    root.classList.remove('camvis-theme-transition');
+  }, 380);
+}
 
 function applyTheme(mode, { persist = true, animate = false } = {}) {
   const isLight = mode === 'light';
   const root = document.documentElement;
-  if (animate) {
-    root.classList.add('camvis-theme-transition');
-    // Force style flush so starting colors are committed before flipping data-theme
-    void root.offsetWidth;
-    clearTimeout(themeTransitionTimer);
-    themeTransitionTimer = setTimeout(() => {
-      root.classList.remove('camvis-theme-transition');
-    }, 380);
-  }
+  if (animate) triggerThemeTransition();
   root.dataset.theme = isLight ? 'light' : 'dark';
   root.classList.toggle('dark', !isLight);
 
-  const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) metaTheme.setAttribute('content', isLight ? '#EDE8DF' : '#081014');
+  syncMetaThemeColor();
 
   const btn = document.getElementById('btn-theme-toggle');
   const sunIcon = document.getElementById('theme-icon-sun');
@@ -2099,6 +2119,38 @@ function applyTheme(mode, { persist = true, animate = false } = {}) {
   }
 }
 
+function syncUiStyleModalSelection(activeKey) {
+  const cards = document.querySelectorAll('[data-ui-style-card]');
+  cards.forEach((card) => {
+    const isSelected = card.dataset.uiStyleCard === activeKey;
+    card.classList.toggle('is-active', isSelected);
+    card.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+  });
+  const desktopBtn = document.getElementById('btn-ui-style-desktop');
+  const meta = UI_STYLE_META[activeKey] || UI_STYLE_META.glassmorphism;
+  if (desktopBtn) {
+    desktopBtn.setAttribute('title', `Ganti Tampilan UI (${meta.label})`);
+  }
+}
+
+function applyUiStyle(styleKey, { persist = true, animate = false } = {}) {
+  const nextStyle = Object.prototype.hasOwnProperty.call(UI_STYLE_META, styleKey)
+    ? styleKey
+    : 'glassmorphism';
+  const root = document.documentElement;
+  if (animate) triggerThemeTransition();
+  root.dataset.uiStyle = nextStyle;
+
+  syncUiStyleModalSelection(nextStyle);
+  syncMetaThemeColor();
+
+  if (persist) {
+    try {
+      localStorage.setItem(UI_STYLE_STORAGE_KEY, nextStyle);
+    } catch (_) {}
+  }
+}
+
 (function initTheme() {
   let saved = 'dark';
   try {
@@ -2106,6 +2158,15 @@ function applyTheme(mode, { persist = true, animate = false } = {}) {
     if (raw === 'light' || raw === 'dark') saved = raw;
   } catch (_) {}
   applyTheme(saved, { persist: false, animate: false });
+})();
+
+(function initUiStyle() {
+  let saved = 'glassmorphism';
+  try {
+    const raw = localStorage.getItem(UI_STYLE_STORAGE_KEY);
+    if (raw && Object.prototype.hasOwnProperty.call(UI_STYLE_META, raw)) saved = raw;
+  } catch (_) {}
+  applyUiStyle(saved, { persist: false, animate: false });
 })();
 
 document.getElementById('btn-theme-toggle')?.addEventListener('click', () => {
@@ -3029,6 +3090,16 @@ document.addEventListener('click', (e) => {
     case 'mobile-menu-sheet-nav':
       closeMobileMenuSheet();
       if (actionEl.dataset.route) navigateTo(actionEl.dataset.route);
+      break;
+    case 'open-ui-style-modal':
+      closeMobileMenuSheet();
+      syncUiStyleModalSelection(document.documentElement.dataset.uiStyle || 'glassmorphism');
+      openModal('modal-ui-style');
+      break;
+    case 'select-ui-style':
+      if (actionEl.dataset.style) {
+        applyUiStyle(actionEl.dataset.style, { persist: true, animate: true });
+      }
       break;
     // ---- Modul PIC & Jadwal PIC ----
     case 'cal-toggle': {

@@ -457,6 +457,39 @@ function openMobileMenuSheet() {
     </button>
   `).join('');
 
+  const UI_STYLE_LABELS = {
+    glassmorphism: 'Glassmorphism',
+    'liquid-glass': 'Liquid Glass',
+    neomorphism: 'Neomorphism',
+    claymorphism: 'Claymorphism',
+    v1: 'V1 (Klasik)'
+  };
+  const currentUiStyle = document.documentElement.dataset.uiStyle || 'glassmorphism';
+  const currentUiStyleLabel = UI_STYLE_LABELS[currentUiStyle] || 'Glassmorphism';
+
+  const uiStyleRowHtml = `
+    <div class="camvis-sheet-divider" aria-hidden="true"></div>
+    <button type="button" data-action="open-ui-style-modal"
+      class="camvis-sheet-row camvis-sheet-row-uistyle">
+      <div class="camvis-sheet-row-left">
+        <span class="camvis-sheet-icon-box">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="12" rx="2"></rect>
+            <path d="M8 20h8"></path>
+            <path d="M12 16v4"></path>
+          </svg>
+        </span>
+        <span class="camvis-sheet-row-text">
+          <span class="camvis-sheet-row-label">Tampilan UI</span>
+          <span class="camvis-sheet-row-sub">${currentUiStyleLabel}</span>
+        </span>
+      </div>
+      <svg class="camvis-sheet-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="m9 18 6-6-6-6"></path>
+      </svg>
+    </button>
+  `;
+
   sheetRoot.innerHTML = `
     <div class="camvis-sheet-root">
       <div data-action="mobile-menu-sheet-close" class="camvis-sheet-backdrop"></div>
@@ -475,6 +508,7 @@ function openMobileMenuSheet() {
         </div>
         <div class="camvis-sheet-list">
           ${rowsHtml}
+          ${uiStyleRowHtml}
         </div>
       </div>
     </div>
