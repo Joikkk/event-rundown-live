@@ -2812,20 +2812,20 @@ function renderRegulerAdminView() {
       <!-- Range Config, Target Gen & Access Switch Card -->
       <div class="bg-surface border border-line rounded-2xl p-5 space-y-4">
         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div class="flex flex-wrap items-end gap-3">
-            <div>
+          <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-end gap-2.5 sm:gap-3 w-full lg:w-auto">
+            <div class="min-w-0">
               <label for="reguler-start-date" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Tanggal Mulai</label>
               <input id="reguler-start-date" type="date" value="${escapeHtml(cfg.startDate || todayISO())}" ${!canManage ? 'disabled' : ''}
-                class="h-9 px-3 rounded-xl bg-canvas border border-line-strong text-xs font-mono text-white focus:border-brand focus:outline-none disabled:opacity-50" />
+                class="w-full sm:w-auto h-9 px-3 rounded-xl bg-canvas border border-line-strong text-xs font-mono text-white focus:border-brand focus:outline-none disabled:opacity-50" />
             </div>
-            <div>
+            <div class="min-w-0">
               <label for="reguler-end-date" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Tanggal Selesai</label>
               <input id="reguler-end-date" type="date" value="${escapeHtml(cfg.endDate || cfg.startDate || todayISO())}" ${!canManage ? 'disabled' : ''}
-                class="h-9 px-3 rounded-xl bg-canvas border border-line-strong text-xs font-mono text-white focus:border-brand focus:outline-none disabled:opacity-50" />
+                class="w-full sm:w-auto h-9 px-3 rounded-xl bg-canvas border border-line-strong text-xs font-mono text-white focus:border-brand focus:outline-none disabled:opacity-50" />
             </div>
             ${canManage ? `
               <button type="button" data-action="reguler-save-range"
-                class="h-9 px-3.5 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold inline-flex items-center justify-center transition-colors">
+                class="${hasRange ? '' : 'col-span-2 sm:col-span-1 '}h-9 px-3.5 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold inline-flex items-center justify-center transition-colors">
                 Simpan Range
               </button>
               ${hasRange ? `

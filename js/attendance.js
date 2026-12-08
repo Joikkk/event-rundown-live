@@ -2535,7 +2535,7 @@ function renderPicFeeTabHtml(canWrite) {
               </div>
             ` : ''}
           </div>
-          <div class="grid grid-cols-3 gap-3 shrink-0">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3 w-full sm:w-auto shrink-0">
             <div class="px-3.5 py-2.5 rounded-xl bg-canvas border border-line">
               <div class="text-[10px] font-bold uppercase text-orange-300">Pending</div>
               <div class="font-mono text-sm sm:text-base font-extrabold text-orange-300 mt-0.5">${escapeHtml(formatRupiah(summary.pendingFee))}</div>

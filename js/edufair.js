@@ -1064,19 +1064,19 @@ function renderMemberEdufairAttendanceInnerHtml(pic) {
                     <span class="px-2.5 py-1 rounded-lg bg-canvas border border-line text-slate-200">Pulang: <strong class="text-white">${escapeHtml(rec.checkOut)}</strong></span>
                   </div>
                 ` : `
-                  <div class="flex flex-wrap items-end gap-2 text-xs">
-                    <div>
+                  <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-end gap-2 w-full sm:w-auto text-xs">
+                    <div class="min-w-0">
                       <label for="member-edu-in-${escapeHtml(item.id)}" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Jam Masuk</label>
                       <input id="member-edu-in-${escapeHtml(item.id)}" type="time" value="${escapeHtml(item.departureTime || '07:00')}"
-                        class="px-2.5 py-1.5 rounded-lg bg-canvas border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
+                        class="w-full h-9 px-2.5 rounded-lg bg-canvas border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
                     </div>
-                    <div>
+                    <div class="min-w-0">
                       <label for="member-edu-out-${escapeHtml(item.id)}" class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Jam Pulang</label>
                       <input id="member-edu-out-${escapeHtml(item.id)}" type="time" value="${escapeHtml(computeDefaultCheckoutTime(item.departureTime))}"
-                        class="px-2.5 py-1.5 rounded-lg bg-canvas border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
+                        class="w-full h-9 px-2.5 rounded-lg bg-canvas border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
                     </div>
                     <button type="button" data-action="edufair-member-submit-absen" data-id="${escapeHtml(item.id)}"
-                      class="px-3.5 py-2 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 font-extrabold">
+                      class="col-span-2 sm:col-span-1 h-9 px-3.5 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 font-extrabold inline-flex items-center justify-center">
                       Submit Absen
                     </button>
                   </div>

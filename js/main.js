@@ -3559,6 +3559,219 @@ document.addEventListener('keydown', (e) => {
   }, { passive: false });
 })();
 
+// ==================== 12B. UNIVERSAL CUSTOM CALENDAR FOR ALL <input type="date"> ====================
+(() => {
+  const MONTHS_ID = [
+    'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+  ];
+  let activeInput = null;
+  let viewYear = new Date().getFullYear();
+  let viewMonth = new Date().getMonth();
+  let cleanupPos = null;
+
+  const parseIso = (val) => {
+    const m = String(val || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return null;
+    const y = Number(m[1]);
+    const mo = Number(m[2]) - 1;
+    const d = Number(m[3]);
+    if (!Number.isFinite(y) || mo < 0 || mo > 11 || d < 1 || d > 31) return null;
+    return { year: y, month: mo, day: d };
+  };
+
+  const closeCustomCal = () => {
+    if (cleanupPos) {
+      cleanupPos();
+      cleanupPos = null;
+    }
+    const el = document.getElementById('camvis-custom-calendar');
+    if (el) el.remove();
+    if (activeInput) activeInput.classList.remove('camvis-date-open');
+    activeInput = null;
+  };
+
+  const positionCustomCal = (calEl, inputEl) => {
+    if (!calEl || !calEl.isConnected || !inputEl || !inputEl.isConnected) {
+      closeCustomCal();
+      return;
+    }
+    const rect = inputEl.getBoundingClientRect();
+    const calW = calEl.offsetWidth || 288;
+    const calH = calEl.offsetHeight || 320;
+    const left = Math.max(12, Math.min(rect.left, window.innerWidth - calW - 12));
+    let top = rect.bottom + 8;
+    if (top + calH > window.innerHeight - 12 && rect.top - calH - 8 > 64) {
+      top = rect.top - calH - 8;
+    } else if (top + calH > window.innerHeight - 12) {
+      top = Math.max(64, window.innerHeight - calH - 12);
+    }
+    calEl.style.left = `${Math.round(left)}px`;
+    calEl.style.top = `${Math.round(top)}px`;
+  };
+
+  const applyDateToInput = (iso) => {
+    const target = activeInput;
+    closeCustomCal();
+    if (!target || !target.isConnected || target.disabled || target.readOnly) return;
+    target.value = iso;
+    target.dispatchEvent(new Event('input', { bubbles: true }));
+    target.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+
+  const renderCustomCal = () => {
+    if (!activeInput || !activeInput.isConnected) {
+      closeCustomCal();
+      return;
+    }
+    const prev = document.getElementById('camvis-custom-calendar');
+    if (prev) prev.remove();
+
+    const todayStr = todayISO();
+    const selectedIso = String(activeInput.value || '').trim();
+    const firstDow = new Date(viewYear, viewMonth, 1).getDay();
+    const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+    const cells = [];
+
+    for (let i = 0; i < firstDow; i += 1) {
+      cells.push('<span class="h-8"></span>');
+    }
+    for (let day = 1; day <= daysInMonth; day += 1) {
+      const iso = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      const isSelected = iso === selectedIso;
+      const isToday = iso === todayStr;
+      const dow = new Date(viewYear, viewMonth, day).getDay();
+      let cls = 'h-8 w-8 mx-auto rounded-full text-xs font-bold transition-colors flex items-center justify-center ';
+      if (isSelected) {
+        cls += 'bg-brand text-slate-950 font-extrabold shadow-md shadow-brand/30';
+      } else if (isToday) {
+        cls += 'bg-brand/15 text-brand-soft border border-brand/50 hover:bg-brand/25';
+      } else if (dow === 0) {
+        cls += 'text-slate-500 hover:bg-elevated hover:text-slate-300';
+      } else {
+        cls += 'text-slate-200 hover:bg-elevated hover:text-white';
+      }
+      cells.push(`<button type="button" data-ccal="pick" data-date="${iso}" class="${cls}">${day}</button>`);
+    }
+
+    const canClear = !activeInput.required && Boolean(selectedIso);
+    const html = `
+      <div id="camvis-custom-calendar" class="fixed z-[85] w-72 max-w-[calc(100vw-24px)] bg-surface border border-line-strong rounded-2xl shadow-2xl p-3.5 space-y-3" role="dialog" aria-label="Pilih Tanggal">
+        <div class="flex items-center justify-between gap-2">
+          <button type="button" data-ccal="prev" class="p-1.5 rounded-lg bg-elevated hover:bg-slate-700 text-slate-200 border border-line transition-colors" title="Bulan Sebelumnya" aria-label="Bulan Sebelumnya">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 18 9 12 15 6"></polyline></svg>
+          </button>
+          <div class="text-xs font-extrabold text-white tracking-wide">${MONTHS_ID[viewMonth]} ${viewYear}</div>
+          <button type="button" data-ccal="next" class="p-1.5 rounded-lg bg-elevated hover:bg-slate-700 text-slate-200 border border-line transition-colors" title="Bulan Berikutnya" aria-label="Bulan Berikutnya">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 18 15 12 9 6"></polyline></svg>
+          </button>
+        </div>
+        <div class="grid grid-cols-7 gap-1 text-center text-[10px] font-bold uppercase text-slate-500">
+          <span>Min</span><span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span>
+        </div>
+        <div class="grid grid-cols-7 gap-1 text-center">${cells.join('')}</div>
+        <div class="pt-2 border-t border-line flex items-center justify-between gap-2 text-[11px]">
+          <div class="flex items-center gap-3">
+            <button type="button" data-ccal="today" class="text-brand hover:text-brand-soft font-bold">Hari Ini</button>
+            ${canClear ? '<button type="button" data-ccal="clear" class="text-slate-400 hover:text-red-300 font-semibold">Kosongkan</button>' : ''}
+          </div>
+          <button type="button" data-ccal="close" class="text-slate-400 hover:text-white font-semibold">Tutup</button>
+        </div>
+      </div>
+    `;
+    document.body.insertAdjacentHTML('beforeend', html);
+    const calEl = document.getElementById('camvis-custom-calendar');
+    if (!calEl) return;
+
+    const reposition = () => positionCustomCal(calEl, activeInput);
+    reposition();
+    if (cleanupPos) cleanupPos();
+    window.addEventListener('scroll', reposition, { passive: true, capture: true });
+    window.addEventListener('resize', reposition, { passive: true });
+    cleanupPos = () => {
+      window.removeEventListener('scroll', reposition, { capture: true });
+      window.removeEventListener('resize', reposition);
+    };
+  };
+
+  const openForInput = (inputEl) => {
+    if (!inputEl || inputEl.disabled || inputEl.readOnly) return;
+    if (activeInput === inputEl && document.getElementById('camvis-custom-calendar')) {
+      closeCustomCal();
+      return;
+    }
+    closeCustomCal();
+    activeInput = inputEl;
+    activeInput.classList.add('camvis-date-open');
+    const parsed = parseIso(inputEl.value) || parseIso(todayISO());
+    viewYear = parsed.year;
+    viewMonth = parsed.month;
+    renderCustomCal();
+  };
+
+  document.addEventListener('mousedown', (e) => {
+    const inp = e.target?.closest?.('input[type="date"]');
+    if (inp && !inp.disabled && !inp.readOnly) {
+      e.preventDefault();
+      openForInput(inp);
+    }
+  });
+
+  document.addEventListener('click', (e) => {
+    const calBtn = e.target?.closest?.('#camvis-custom-calendar [data-ccal]');
+    if (calBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const act = calBtn.dataset.ccal;
+      if (act === 'prev') {
+        viewMonth -= 1;
+        if (viewMonth < 0) { viewMonth = 11; viewYear -= 1; }
+        renderCustomCal();
+      } else if (act === 'next') {
+        viewMonth += 1;
+        if (viewMonth > 11) { viewMonth = 0; viewYear += 1; }
+        renderCustomCal();
+      } else if (act === 'pick') {
+        applyDateToInput(calBtn.dataset.date || '');
+      } else if (act === 'today') {
+        applyDateToInput(todayISO());
+      } else if (act === 'clear') {
+        applyDateToInput('');
+      } else if (act === 'close') {
+        closeCustomCal();
+      }
+      return;
+    }
+
+    const inp = e.target?.closest?.('input[type="date"]');
+    if (inp && !inp.disabled && !inp.readOnly) {
+      e.preventDefault();
+      if (!document.getElementById('camvis-custom-calendar') || activeInput !== inp) {
+        openForInput(inp);
+      }
+      return;
+    }
+
+    if (activeInput && !e.target?.closest?.('#camvis-custom-calendar')) {
+      closeCustomCal();
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && activeInput) {
+      closeCustomCal();
+      return;
+    }
+    const inp = e.target?.closest?.('input[type="date"]');
+    if (inp && !inp.disabled && !inp.readOnly && (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown')) {
+      e.preventDefault();
+      openForInput(inp);
+    }
+  });
+
+  window.addEventListener('hashchange', closeCustomCal);
+})();
+
 // Start live 1-second timer engine
 startLiveTimerEngine();
 
