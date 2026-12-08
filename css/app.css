@@ -2989,50 +2989,43 @@ html[data-theme="light"] .camvis-login-input::placeholder {
   -webkit-text-fill-color: var(--cm-ink-subtle) !important;
 }
 
-/* ==================== UI STYLE SWITCHER: DESKTOP FAB, MOBILE MENU ROW & LIGHTWEIGHT PREVIEW MODAL ==================== */
-.camvis-uistyle-fab {
-  display: none;
+/* ==================== UI STYLE SWITCHER: DESKTOP FOOTER BUTTON (RIGHT), MOBILE MENU ROW & LIGHTWEIGHT PREVIEW MODAL ==================== */
+.camvis-uistyle-footer-btn {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #CBD5E1;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.015em;
+  backdrop-filter: blur(12px) saturate(130%);
+  -webkit-backdrop-filter: blur(12px) saturate(130%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  cursor: pointer;
 }
-
-@media (min-width: 768px) {
-  .camvis-uistyle-fab {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    position: fixed;
-    right: 18px;
-    bottom: calc(18px + env(safe-area-inset-bottom, 0px));
-    z-index: 44;
-    height: 40px;
-    padding: 0 13px;
-    border-radius: 12px;
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    background: rgba(12, 24, 32, 0.80);
-    color: #E2E8F0;
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-    backdrop-filter: blur(14px) saturate(135%);
-    -webkit-backdrop-filter: blur(14px) saturate(135%);
-    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.18);
-    cursor: pointer;
-  }
-  .camvis-uistyle-fab:hover {
-    color: #FFFFFF;
-    border-color: rgba(56, 189, 248, 0.55);
-    background: rgba(18, 36, 48, 0.90);
-    transform: translateY(-1px);
-  }
-  html[data-theme="light"] .camvis-uistyle-fab {
-    background: rgba(250, 248, 244, 0.88);
-    border-color: rgba(42, 73, 88, 0.22);
-    color: var(--cm-marea-deep);
-    box-shadow: 0 8px 22px rgba(42, 73, 88, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.90);
-  }
-  html[data-theme="light"] .camvis-uistyle-fab:hover {
-    background: rgba(184, 206, 200, 0.55);
-    border-color: var(--cm-marea);
-  }
+.camvis-uistyle-footer-btn:hover {
+  color: #FFFFFF;
+  border-color: rgba(56, 189, 248, 0.50);
+  background: rgba(56, 189, 248, 0.14);
+}
+html[data-theme="light"] .camvis-uistyle-footer-btn {
+  background: rgba(250, 248, 244, 0.80);
+  border-color: rgba(42, 73, 88, 0.22);
+  color: var(--cm-marea-deep);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.90);
+}
+html[data-theme="light"] .camvis-uistyle-footer-btn:hover {
+  background: rgba(184, 206, 200, 0.55);
+  border-color: var(--cm-marea);
 }
 
 /* Mobile Menu Sheet: Bottom Divider + UI Style Row */
@@ -3499,12 +3492,32 @@ html[data-ui-style="liquid-glass"][data-theme="light"] .modal-backdrop .bg-surfa
     rgba(250, 248, 244, 0.91) !important;
 }
 
-/* Plumper squircle corners for Liquid Glass */
+/* iOS 26 Concentric Squircle Geometry (Outer 28px, Modals 30px, Inner Nested Tiles/Inputs 18px) */
 html[data-ui-style="liquid-glass"] main section[id^="view-"] .bg-surface.rounded-2xl,
 html[data-ui-style="liquid-glass"] .jtb-toolbar-card,
 html[data-ui-style="liquid-glass"] .jtb-filter-bar,
 html[data-ui-style="liquid-glass"] .jtb-table-card {
   border-radius: 28px;
+}
+html[data-ui-style="liquid-glass"] .modal-backdrop .bg-surface {
+  border-radius: 30px;
+}
+html[data-ui-style="liquid-glass"] .bg-surface .bg-canvas,
+html[data-ui-style="liquid-glass"] .bg-surface .bg-canvas\/80,
+html[data-ui-style="liquid-glass"] .bg-surface .bg-canvas\/70,
+html[data-ui-style="liquid-glass"] main input:not([type="checkbox"]):not([type="radio"]),
+html[data-ui-style="liquid-glass"] main select,
+html[data-ui-style="liquid-glass"] main textarea {
+  border-radius: 16px;
+}
+html[data-ui-style="liquid-glass"]:not([data-theme="light"]) main section[id^="view-"] .bg-surface.rounded-2xl:hover {
+  border-color: rgba(255, 255, 255, 0.46) !important;
+}
+html[data-ui-style="liquid-glass"][data-theme="light"] main section[id^="view-"] .bg-surface.rounded-2xl:hover {
+  border-color: rgba(255, 255, 255, 1) !important;
+}
+html[data-ui-style="liquid-glass"] .camvis-uistyle-footer-btn {
+  border-radius: 9999px;
 }
 
 /* Top Bar with Refractive Glass Edge */
@@ -3527,7 +3540,7 @@ html[data-ui-style="liquid-glass"][data-theme="light"] .camvis-top-bar {
 html[data-ui-style="liquid-glass"]:not([data-theme="light"]) .camvis-side-rail,
 html[data-ui-style="liquid-glass"]:not([data-theme="light"]) .camvis-compact-bnav,
 html[data-ui-style="liquid-glass"]:not([data-theme="light"]) #mobile-bottom-nav-root > nav,
-html[data-ui-style="liquid-glass"]:not([data-theme="light"]) .camvis-uistyle-fab {
+html[data-ui-style="liquid-glass"]:not([data-theme="light"]) .camvis-uistyle-footer-btn {
   background:
     radial-gradient(120% 90% at 20% 0%, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.04) 52%, transparent 75%),
     rgba(10, 24, 38, 0.64) !important;
@@ -3544,7 +3557,7 @@ html[data-ui-style="liquid-glass"]:not([data-theme="light"]) .camvis-uistyle-fab
 html[data-ui-style="liquid-glass"][data-theme="light"] .camvis-side-rail,
 html[data-ui-style="liquid-glass"][data-theme="light"] .camvis-compact-bnav,
 html[data-ui-style="liquid-glass"][data-theme="light"] #mobile-bottom-nav-root > nav,
-html[data-ui-style="liquid-glass"][data-theme="light"] .camvis-uistyle-fab {
+html[data-ui-style="liquid-glass"][data-theme="light"] .camvis-uistyle-footer-btn {
   background:
     radial-gradient(120% 90% at 20% 0%, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.42) 52%, transparent 75%),
     rgba(247, 244, 238, 0.68) !important;
@@ -3658,7 +3671,7 @@ html[data-ui-style="neomorphism"] .camvis-side-rail,
 html[data-ui-style="neomorphism"] .camvis-compact-bnav,
 html[data-ui-style="neomorphism"] #mobile-bottom-nav-root > nav,
 html[data-ui-style="neomorphism"] .camvis-sheet-panel,
-html[data-ui-style="neomorphism"] .camvis-uistyle-fab {
+html[data-ui-style="neomorphism"] .camvis-uistyle-footer-btn {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
@@ -3690,7 +3703,7 @@ html[data-ui-style="neomorphism"]:not([data-theme="light"]) .camvis-top-bar {
 html[data-ui-style="neomorphism"]:not([data-theme="light"]) .camvis-side-rail,
 html[data-ui-style="neomorphism"]:not([data-theme="light"]) .camvis-compact-bnav,
 html[data-ui-style="neomorphism"]:not([data-theme="light"]) #mobile-bottom-nav-root > nav,
-html[data-ui-style="neomorphism"]:not([data-theme="light"]) .camvis-uistyle-fab {
+html[data-ui-style="neomorphism"]:not([data-theme="light"]) .camvis-uistyle-footer-btn {
   background: #16202A !important;
   border-color: rgba(255, 255, 255, 0.06) !important;
   box-shadow: 6px 6px 14px rgba(7, 11, 16, 0.76), -4px -4px 12px rgba(42, 60, 78, 0.44) !important;
@@ -3734,7 +3747,7 @@ html[data-ui-style="neomorphism"][data-theme="light"] .camvis-top-bar {
 html[data-ui-style="neomorphism"][data-theme="light"] .camvis-side-rail,
 html[data-ui-style="neomorphism"][data-theme="light"] .camvis-compact-bnav,
 html[data-ui-style="neomorphism"][data-theme="light"] #mobile-bottom-nav-root > nav,
-html[data-ui-style="neomorphism"][data-theme="light"] .camvis-uistyle-fab {
+html[data-ui-style="neomorphism"][data-theme="light"] .camvis-uistyle-footer-btn {
   background: #EDE8DF !important;
   border-color: rgba(42, 73, 88, 0.10) !important;
   box-shadow: 6px 6px 14px rgba(154, 148, 136, 0.48), -5px -5px 12px rgba(255, 254, 250, 0.94) !important;
@@ -3793,7 +3806,7 @@ html[data-ui-style="claymorphism"] .camvis-side-rail,
 html[data-ui-style="claymorphism"] .camvis-compact-bnav,
 html[data-ui-style="claymorphism"] #mobile-bottom-nav-root > nav,
 html[data-ui-style="claymorphism"] .camvis-sheet-panel,
-html[data-ui-style="claymorphism"] .camvis-uistyle-fab {
+html[data-ui-style="claymorphism"] .camvis-uistyle-footer-btn {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
@@ -3828,7 +3841,7 @@ html[data-ui-style="claymorphism"]:not([data-theme="light"]) .camvis-top-bar {
 html[data-ui-style="claymorphism"]:not([data-theme="light"]) .camvis-side-rail,
 html[data-ui-style="claymorphism"]:not([data-theme="light"]) .camvis-compact-bnav,
 html[data-ui-style="claymorphism"]:not([data-theme="light"]) #mobile-bottom-nav-root > nav,
-html[data-ui-style="claymorphism"]:not([data-theme="light"]) .camvis-uistyle-fab {
+html[data-ui-style="claymorphism"]:not([data-theme="light"]) .camvis-uistyle-footer-btn {
   background: #213244 !important;
   border-color: rgba(125, 211, 252, 0.18) !important;
   box-shadow:
@@ -3868,7 +3881,7 @@ html[data-ui-style="claymorphism"][data-theme="light"] .camvis-top-bar {
 html[data-ui-style="claymorphism"][data-theme="light"] .camvis-side-rail,
 html[data-ui-style="claymorphism"][data-theme="light"] .camvis-compact-bnav,
 html[data-ui-style="claymorphism"][data-theme="light"] #mobile-bottom-nav-root > nav,
-html[data-ui-style="claymorphism"][data-theme="light"] .camvis-uistyle-fab {
+html[data-ui-style="claymorphism"][data-theme="light"] .camvis-uistyle-footer-btn {
   background: #FAF7F2 !important;
   border-color: rgba(42, 73, 88, 0.12) !important;
   box-shadow:
@@ -3929,7 +3942,7 @@ html[data-ui-style="v1"] .camvis-side-rail,
 html[data-ui-style="v1"] .camvis-compact-bnav,
 html[data-ui-style="v1"] #mobile-bottom-nav-root > nav,
 html[data-ui-style="v1"] .camvis-sheet-panel,
-html[data-ui-style="v1"] .camvis-uistyle-fab {
+html[data-ui-style="v1"] .camvis-uistyle-footer-btn {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
@@ -3996,13 +4009,13 @@ html[data-ui-style="v1"] .camvis-utility-capsule {
   border-color: transparent !important;
   padding: 0 !important;
 }
-html[data-ui-style="v1"]:not([data-theme="light"]) .camvis-uistyle-fab {
+html[data-ui-style="v1"]:not([data-theme="light"]) .camvis-uistyle-footer-btn {
   background: #11151C !important;
   border-color: #252E3D !important;
   border-radius: 8px;
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45) !important;
 }
-html[data-ui-style="v1"][data-theme="light"] .camvis-uistyle-fab {
+html[data-ui-style="v1"][data-theme="light"] .camvis-uistyle-footer-btn {
   background: #F7F4EE !important;
   border-color: rgba(42, 73, 88, 0.24) !important;
   border-radius: 8px;
