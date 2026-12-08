@@ -236,11 +236,30 @@ function resetEdufairState() {
   edufairState.editingAbsenKey = '';
 }
 
+function getLatestGenRank(gens) {
+  if (!Array.isArray(gens) || gens.length === 0) return -1;
+  let maxNum = -1;
+  gens.forEach((g) => {
+    const m = String(g || '').match(/\d+/);
+    if (m) {
+      const n = Number(m[0]);
+      if (Number.isFinite(n) && n > maxNum) maxNum = n;
+    }
+  });
+  return maxNum;
+}
+
 function getActivePicsSorted() {
   return Object.entries(state.pics || {})
     .filter(([, p]) => p && typeof p === 'object' && p.active !== false)
-    .map(([id, p]) => ({ id, name: String(p.name || id).trim(), gens: p.gens || [] }))
-    .sort((a, b) => a.name.localeCompare(b.name, 'id'));
+    .map(([id, p]) => {
+      const gens = Array.isArray(p.gens) ? p.gens : [];
+      return { id, name: String(p.name || id).trim(), gens, genRank: getLatestGenRank(gens) };
+    })
+    .sort((a, b) => {
+      if (b.genRank !== a.genRank) return b.genRank - a.genRank;
+      return a.name.localeCompare(b.name, 'id', { sensitivity: 'base' });
+    });
 }
 
 function renderPicPickerHtml({ prefix, selectedIds, searchQuery }) {
