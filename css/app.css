@@ -3232,41 +3232,62 @@ html[data-theme="light"] .ui-preview-thumb.is-glassmorphism .uip-card {
 html[data-theme="light"] .ui-preview-thumb.is-glassmorphism .uip-line { background: rgba(42, 73, 88, 0.58); }
 html[data-theme="light"] .ui-preview-thumb.is-glassmorphism .uip-btn { background: #2A4958; }
 
-/* Thumb 2: Liquid Glass */
+/* Thumb 2: Liquid Glass (Thick Convex Lens Bevel + Caustic Rim, Zero backdrop-filter) */
 .ui-preview-thumb.is-liquid-glass {
   background:
-    radial-gradient(circle at 82% 20%, rgba(14, 165, 233, 0.78) 0%, transparent 56%),
-    radial-gradient(circle at 20% 82%, rgba(99, 102, 241, 0.58) 0%, transparent 58%),
-    radial-gradient(circle at 46% 36%, rgba(20, 184, 166, 0.52) 0%, transparent 54%),
-    #060D17;
+    radial-gradient(circle at 84% 16%, rgba(14, 165, 233, 0.88) 0%, transparent 52%),
+    radial-gradient(circle at 16% 84%, rgba(99, 102, 241, 0.72) 0%, transparent 54%),
+    radial-gradient(circle at 48% 42%, rgba(20, 184, 166, 0.56) 0%, transparent 50%),
+    radial-gradient(circle at 18% 18%, rgba(168, 85, 247, 0.36) 0%, transparent 44%),
+    #040A14;
 }
 .ui-preview-thumb.is-liquid-glass .uip-pill,
 .ui-preview-thumb.is-liquid-glass .uip-card {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.08) 55%, rgba(56, 189, 248, 0.22) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.42);
-  box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.62), inset 0 -1px 1px rgba(56, 189, 248, 0.35), 0 6px 14px rgba(0, 0, 0, 0.32);
-  border-radius: 13px;
+  background:
+    radial-gradient(120% 90% at 15% 0%, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.06) 48%, transparent 72%),
+    radial-gradient(90% 80% at 90% 100%, rgba(56, 189, 248, 0.34) 0%, transparent 65%),
+    rgba(10, 22, 36, 0.44);
+  border: 1.5px solid rgba(255, 255, 255, 0.56);
+  box-shadow:
+    0 8px 16px rgba(0, 0, 0, 0.46),
+    inset 0 2px 2px rgba(255, 255, 255, 0.82),
+    inset 1.5px 0 2px rgba(255, 255, 255, 0.38),
+    inset 0 -2.5px 5px rgba(56, 189, 248, 0.52),
+    inset 0 7px 10px -7px rgba(255, 255, 255, 0.48);
+  border-radius: 15px;
 }
-.ui-preview-thumb.is-liquid-glass .uip-line { background: rgba(255, 255, 255, 0.88); }
+.ui-preview-thumb.is-liquid-glass .uip-line { background: rgba(255, 255, 255, 0.92); }
 .ui-preview-thumb.is-liquid-glass .uip-btn {
-  background: linear-gradient(135deg, #7DD3FC, #38BDF8);
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.75);
+  background: linear-gradient(180deg, #BAE6FD 0%, #38BDF8 55%, #0284C7 100%);
+  box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.90), inset 0 -1.5px 2px rgba(7, 89, 133, 0.55), 0 3px 8px rgba(14, 165, 233, 0.45);
 }
 html[data-theme="light"] .ui-preview-thumb.is-liquid-glass {
   background:
-    radial-gradient(circle at 82% 20%, rgba(56, 189, 248, 0.52) 0%, transparent 56%),
-    radial-gradient(circle at 20% 82%, rgba(184, 206, 200, 0.92) 0%, transparent 60%),
-    radial-gradient(circle at 45% 32%, rgba(125, 211, 252, 0.45) 0%, transparent 55%),
+    radial-gradient(circle at 84% 16%, rgba(56, 189, 248, 0.58) 0%, transparent 54%),
+    radial-gradient(circle at 16% 84%, rgba(184, 206, 200, 0.96) 0%, transparent 56%),
+    radial-gradient(circle at 48% 36%, rgba(125, 211, 252, 0.48) 0%, transparent 52%),
+    radial-gradient(circle at 18% 18%, rgba(42, 73, 88, 0.18) 0%, transparent 45%),
     #EDE8DF;
 }
 html[data-theme="light"] .ui-preview-thumb.is-liquid-glass .uip-pill,
 html[data-theme="light"] .ui-preview-thumb.is-liquid-glass .uip-card {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.86) 0%, rgba(247, 244, 238, 0.54) 55%, rgba(184, 206, 200, 0.52) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.92);
-  box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.98), inset 0 -1px 1px rgba(42, 73, 88, 0.16), 0 6px 14px rgba(42, 73, 88, 0.14);
+  background:
+    radial-gradient(120% 90% at 15% 0%, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.42) 50%, transparent 74%),
+    radial-gradient(90% 80% at 90% 100%, rgba(184, 206, 200, 0.62) 0%, transparent 65%),
+    rgba(250, 248, 244, 0.54);
+  border: 1.5px solid rgba(255, 255, 255, 0.98);
+  box-shadow:
+    0 8px 16px rgba(42, 73, 88, 0.20),
+    inset 0 2px 2px rgba(255, 255, 255, 1),
+    inset 1.5px 0 2px rgba(255, 255, 255, 0.85),
+    inset 0 -2.5px 5px rgba(42, 73, 88, 0.24),
+    inset 0 7px 10px -7px rgba(255, 255, 255, 0.92);
 }
-html[data-theme="light"] .ui-preview-thumb.is-liquid-glass .uip-line { background: rgba(28, 52, 64, 0.65); }
-html[data-theme="light"] .ui-preview-thumb.is-liquid-glass .uip-btn { background: #2A4958; }
+html[data-theme="light"] .ui-preview-thumb.is-liquid-glass .uip-line { background: rgba(24, 48, 60, 0.72); }
+html[data-theme="light"] .ui-preview-thumb.is-liquid-glass .uip-btn {
+  background: linear-gradient(180deg, #3D697D 0%, #2A4958 60%, #1B3340 100%);
+  box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.45), 0 3px 7px rgba(42, 73, 88, 0.30);
+}
 
 /* Thumb 3: Neomorphism */
 .ui-preview-thumb.is-neomorphism {
@@ -3387,100 +3408,233 @@ html[data-theme="light"] .ui-preview-thumb.is-v1 .uip-card {
 html[data-theme="light"] .ui-preview-thumb.is-v1 .uip-line { background: rgba(42, 73, 88, 0.58); }
 html[data-theme="light"] .ui-preview-thumb.is-v1 .uip-btn { background: #2A4958; }
 
-/* ==================== STYLE 2: LIQUID GLASS (REFRACTIVE SPECULAR RIM + VIVID LUMINOUS AURORA) ==================== */
+/* ==================== STYLE 2: LIQUID GLASS (THICK CONVEX LENS BEVEL + OPTICAL REFRACTION + VIVID AMBIENT GLOW) ==================== */
 html[data-ui-style="liquid-glass"]:not([data-theme="light"]) body {
-  background-color: #060D17;
+  background-color: #040A14;
 }
 html[data-ui-style="liquid-glass"] body::before {
+  /* Dark Mode: Rich multi-hue luminous ambient pools so curved lens edges catch & amplify light */
   background:
-    radial-gradient(ellipse 68% 62% at 84% 16%, rgba(14, 165, 233, 0.52) 0%, rgba(14, 116, 144, 0.26) 44%, rgba(6, 13, 23, 0) 76%),
-    radial-gradient(ellipse 60% 54% at 14% 84%, rgba(99, 102, 241, 0.36) 0%, rgba(56, 189, 248, 0.16) 46%, rgba(6, 13, 23, 0) 74%),
-    radial-gradient(ellipse 52% 44% at 48% 46%, rgba(20, 184, 166, 0.24) 0%, rgba(6, 13, 23, 0) 70%);
+    radial-gradient(ellipse 64% 58% at 86% 14%, rgba(14, 165, 233, 0.58) 0%, rgba(2, 132, 199, 0.24) 42%, rgba(4, 10, 20, 0) 74%),
+    radial-gradient(ellipse 58% 54% at 12% 84%, rgba(99, 102, 241, 0.44) 0%, rgba(56, 189, 248, 0.18) 44%, rgba(4, 10, 20, 0) 72%),
+    radial-gradient(ellipse 50% 42% at 50% 46%, rgba(20, 184, 166, 0.26) 0%, rgba(4, 10, 20, 0) 68%),
+    radial-gradient(ellipse 40% 34% at 16% 18%, rgba(168, 85, 247, 0.20) 0%, rgba(4, 10, 20, 0) 66%);
 }
 html[data-ui-style="liquid-glass"] body::after {
+  /* White Mode: Shell White #EDE8DF & Watery #B8CEC8 enriched with luminous sky-aqua & prism light arcs */
   background:
-    radial-gradient(ellipse 66% 60% at 82% 16%, rgba(125, 211, 252, 0.46) 0%, rgba(184, 206, 200, 0.48) 44%, rgba(237, 232, 223, 0) 78%),
-    radial-gradient(ellipse 60% 54% at 14% 84%, rgba(184, 206, 200, 0.85) 0%, rgba(174, 180, 171, 0.34) 48%, rgba(237, 232, 223, 0) 74%),
-    radial-gradient(ellipse 50% 42% at 48% 44%, rgba(42, 73, 88, 0.11) 0%, rgba(237, 232, 223, 0) 70%);
+    radial-gradient(ellipse 64% 56% at 84% 14%, rgba(56, 189, 248, 0.36) 0%, rgba(184, 206, 200, 0.56) 44%, rgba(237, 232, 223, 0) 76%),
+    radial-gradient(ellipse 60% 54% at 12% 84%, rgba(184, 206, 200, 0.92) 0%, rgba(174, 180, 171, 0.36) 46%, rgba(237, 232, 223, 0) 74%),
+    radial-gradient(ellipse 48% 40% at 48% 42%, rgba(125, 211, 252, 0.26) 0%, rgba(237, 232, 223, 0) 68%),
+    radial-gradient(ellipse 38% 32% at 16% 18%, rgba(42, 73, 88, 0.14) 0%, rgba(237, 232, 223, 0) 64%);
 }
 
+/* Thick Convex Lens Cards: Crisp optical clarity (lower blur + high saturate/brightness) + 6-layer curved bevel */
 html[data-ui-style="liquid-glass"]:not([data-theme="light"]) .bg-surface,
 html[data-ui-style="liquid-glass"]:not([data-theme="light"]) .jtb-toolbar-card,
 html[data-ui-style="liquid-glass"]:not([data-theme="light"]) .jtb-filter-bar,
 html[data-ui-style="liquid-glass"]:not([data-theme="light"]) .jtb-table-card {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.045) 52%, rgba(56, 189, 248, 0.10) 100%) !important;
-  backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  border-color: rgba(255, 255, 255, 0.26) !important;
+  background:
+    radial-gradient(120% 82% at 14% 0%, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.04) 44%, transparent 72%),
+    radial-gradient(95% 75% at 92% 100%, rgba(56, 189, 248, 0.20) 0%, rgba(129, 140, 248, 0.09) 42%, transparent 70%),
+    rgba(10, 22, 36, 0.48) !important;
+  backdrop-filter: blur(11px) saturate(200%) brightness(1.07) contrast(1.04);
+  -webkit-backdrop-filter: blur(11px) saturate(200%) brightness(1.07) contrast(1.04);
+  border: 1.5px solid rgba(255, 255, 255, 0.34) !important;
   box-shadow:
-    0 18px 42px rgba(0, 0, 0, 0.34),
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.42),
-    inset 0 -1px 1px rgba(56, 189, 248, 0.24),
-    inset 1px 0 1px rgba(255, 255, 255, 0.16) !important;
+    0 22px 48px -12px rgba(0, 0, 0, 0.48),
+    0 0 0 1px rgba(255, 255, 255, 0.12),
+    inset 0 2.5px 2px rgba(255, 255, 255, 0.62),
+    inset 2px 0 3px rgba(255, 255, 255, 0.28),
+    inset 0 12px 22px -12px rgba(255, 255, 255, 0.32),
+    inset 0 -3.5px 8px rgba(56, 189, 248, 0.34),
+    inset -3px -10px 18px -10px rgba(4, 10, 20, 0.52) !important;
 }
 html[data-ui-style="liquid-glass"][data-theme="light"] .bg-surface,
 html[data-ui-style="liquid-glass"][data-theme="light"] .jtb-toolbar-card,
 html[data-ui-style="liquid-glass"][data-theme="light"] .jtb-filter-bar,
 html[data-ui-style="liquid-glass"][data-theme="light"] .jtb-table-card {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.80) 0%, rgba(250, 248, 244, 0.52) 52%, rgba(184, 206, 200, 0.38) 100%) !important;
-  backdrop-filter: blur(22px) saturate(165%);
-  -webkit-backdrop-filter: blur(22px) saturate(165%);
-  border-color: rgba(255, 255, 255, 0.88) !important;
+  background:
+    radial-gradient(120% 82% at 14% 0%, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0.36) 46%, transparent 74%),
+    radial-gradient(95% 75% at 92% 100%, rgba(184, 206, 200, 0.48) 0%, rgba(125, 211, 252, 0.20) 44%, transparent 70%),
+    rgba(250, 248, 244, 0.60) !important;
+  backdrop-filter: blur(11px) saturate(185%) brightness(1.04) contrast(1.03);
+  -webkit-backdrop-filter: blur(11px) saturate(185%) brightness(1.04) contrast(1.03);
+  border: 1.5px solid rgba(255, 255, 255, 0.94) !important;
   box-shadow:
-    0 16px 36px rgba(42, 73, 88, 0.12),
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.96),
-    inset 0 -1px 1px rgba(42, 73, 88, 0.14),
-    inset 1px 0 1px rgba(255, 255, 255, 0.72) !important;
+    0 20px 44px -12px rgba(42, 73, 88, 0.18),
+    0 0 0 1px rgba(42, 73, 88, 0.10),
+    inset 0 2.5px 2px rgba(255, 255, 255, 1),
+    inset 2px 0 3px rgba(255, 255, 255, 0.82),
+    inset 0 12px 22px -12px rgba(255, 255, 255, 0.85),
+    inset 0 -3.5px 8px rgba(42, 73, 88, 0.18),
+    inset -3px -10px 18px -10px rgba(174, 180, 171, 0.34) !important;
 }
+
+/* Nested Tiles inside Liquid Cards keep crisp inner glass clarity */
+html[data-ui-style="liquid-glass"]:not([data-theme="light"]) .bg-surface .bg-canvas,
+html[data-ui-style="liquid-glass"]:not([data-theme="light"]) .bg-surface .bg-canvas\/80,
+html[data-ui-style="liquid-glass"]:not([data-theme="light"]) .bg-surface .bg-canvas\/70 {
+  background-color: rgba(6, 16, 28, 0.46) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.22), inset 0 -1.5px 3px rgba(56, 189, 248, 0.16);
+}
+html[data-ui-style="liquid-glass"][data-theme="light"] .bg-surface .bg-canvas,
+html[data-ui-style="liquid-glass"][data-theme="light"] .bg-surface .bg-canvas\/80,
+html[data-ui-style="liquid-glass"][data-theme="light"] .bg-surface .bg-canvas\/70 {
+  background-color: rgba(255, 255, 255, 0.52) !important;
+  border-color: rgba(255, 255, 255, 0.88) !important;
+  box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.96), inset 0 -1.5px 3px rgba(42, 73, 88, 0.10);
+}
+
+/* Modals retain strong legibility with thick convex rim */
 html[data-ui-style="liquid-glass"]:not([data-theme="light"]) .modal-backdrop .bg-surface {
-  background: linear-gradient(135deg, rgba(16, 32, 46, 0.90) 0%, rgba(10, 22, 34, 0.86) 100%) !important;
+  background:
+    radial-gradient(120% 78% at 14% 0%, rgba(255, 255, 255, 0.18) 0%, transparent 62%),
+    rgba(10, 22, 36, 0.86) !important;
 }
 html[data-ui-style="liquid-glass"][data-theme="light"] .modal-backdrop .bg-surface {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.94) 0%, rgba(247, 244, 238, 0.90) 100%) !important;
+  background:
+    radial-gradient(120% 78% at 14% 0%, rgba(255, 255, 255, 0.96) 0%, transparent 64%),
+    rgba(250, 248, 244, 0.91) !important;
 }
-html[data-ui-style="liquid-glass"] main section[id^="view-"] .bg-surface.rounded-2xl {
-  border-radius: 26px;
+
+/* Plumper squircle corners for Liquid Glass */
+html[data-ui-style="liquid-glass"] main section[id^="view-"] .bg-surface.rounded-2xl,
+html[data-ui-style="liquid-glass"] .jtb-toolbar-card,
+html[data-ui-style="liquid-glass"] .jtb-filter-bar,
+html[data-ui-style="liquid-glass"] .jtb-table-card {
+  border-radius: 28px;
 }
+
+/* Top Bar with Refractive Glass Edge */
 html[data-ui-style="liquid-glass"]:not([data-theme="light"]) .camvis-top-bar {
-  background: linear-gradient(180deg, rgba(14, 28, 42, 0.72) 0%, rgba(8, 18, 28, 0.58) 100%);
-  border-bottom-color: rgba(255, 255, 255, 0.22);
-  backdrop-filter: blur(22px) saturate(175%);
-  -webkit-backdrop-filter: blur(22px) saturate(175%);
+  background: linear-gradient(180deg, rgba(16, 34, 52, 0.72) 0%, rgba(8, 18, 30, 0.56) 100%);
+  border-bottom: 1.5px solid rgba(255, 255, 255, 0.28);
+  backdrop-filter: blur(14px) saturate(195%) brightness(1.06);
+  -webkit-backdrop-filter: blur(14px) saturate(195%) brightness(1.06);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34), inset 0 -2px 5px rgba(56, 189, 248, 0.22);
 }
 html[data-ui-style="liquid-glass"][data-theme="light"] .camvis-top-bar {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.80) 0%, rgba(247, 244, 238, 0.66) 100%);
-  border-bottom-color: rgba(255, 255, 255, 0.88);
-  backdrop-filter: blur(22px) saturate(165%);
-  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.84) 0%, rgba(247, 244, 238, 0.66) 100%);
+  border-bottom: 1.5px solid rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(14px) saturate(180%) brightness(1.04);
+  -webkit-backdrop-filter: blur(14px) saturate(180%) brightness(1.04);
+  box-shadow: 0 8px 24px rgba(42, 73, 88, 0.12), inset 0 -2px 4px rgba(42, 73, 88, 0.10);
 }
+
+/* Convex Liquid Capsules: Floating Pill Nav, Mobile Bottom Nav & Desktop FAB */
 html[data-ui-style="liquid-glass"]:not([data-theme="light"]) .camvis-side-rail,
 html[data-ui-style="liquid-glass"]:not([data-theme="light"]) .camvis-compact-bnav,
-html[data-ui-style="liquid-glass"]:not([data-theme="light"]) #mobile-bottom-nav-root > nav {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.16) 0%, rgba(14, 30, 44, 0.72) 100%) !important;
-  border-color: rgba(255, 255, 255, 0.32) !important;
-  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.38), inset 0 1.5px 1px rgba(255, 255, 255, 0.45), inset 0 -1px 1px rgba(56, 189, 248, 0.28) !important;
+html[data-ui-style="liquid-glass"]:not([data-theme="light"]) #mobile-bottom-nav-root > nav,
+html[data-ui-style="liquid-glass"]:not([data-theme="light"]) .camvis-uistyle-fab {
+  background:
+    radial-gradient(120% 90% at 20% 0%, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.04) 52%, transparent 75%),
+    rgba(10, 24, 38, 0.64) !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.42) !important;
+  backdrop-filter: blur(12px) saturate(210%) brightness(1.08);
+  -webkit-backdrop-filter: blur(12px) saturate(210%) brightness(1.08);
+  box-shadow:
+    0 18px 40px -8px rgba(0, 0, 0, 0.50),
+    0 0 0 1px rgba(255, 255, 255, 0.14),
+    inset 0 2.5px 2px rgba(255, 255, 255, 0.72),
+    inset 0 -3px 6px rgba(56, 189, 248, 0.40),
+    inset 0 10px 14px -10px rgba(255, 255, 255, 0.36) !important;
 }
 html[data-ui-style="liquid-glass"][data-theme="light"] .camvis-side-rail,
 html[data-ui-style="liquid-glass"][data-theme="light"] .camvis-compact-bnav,
-html[data-ui-style="liquid-glass"][data-theme="light"] #mobile-bottom-nav-root > nav {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.88) 0%, rgba(247, 244, 238, 0.72) 100%) !important;
-  border-color: rgba(255, 255, 255, 0.94) !important;
-  box-shadow: 0 14px 34px rgba(42, 73, 88, 0.15), inset 0 1.5px 1px rgba(255, 255, 255, 0.98), inset 0 -1px 1px rgba(42, 73, 88, 0.14) !important;
+html[data-ui-style="liquid-glass"][data-theme="light"] #mobile-bottom-nav-root > nav,
+html[data-ui-style="liquid-glass"][data-theme="light"] .camvis-uistyle-fab {
+  background:
+    radial-gradient(120% 90% at 20% 0%, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.42) 52%, transparent 75%),
+    rgba(247, 244, 238, 0.68) !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.96) !important;
+  backdrop-filter: blur(12px) saturate(190%) brightness(1.05);
+  -webkit-backdrop-filter: blur(12px) saturate(190%) brightness(1.05);
+  box-shadow:
+    0 16px 36px -8px rgba(42, 73, 88, 0.22),
+    0 0 0 1px rgba(42, 73, 88, 0.12),
+    inset 0 2.5px 2px rgba(255, 255, 255, 1),
+    inset 0 -3px 6px rgba(42, 73, 88, 0.20),
+    inset 0 10px 14px -10px rgba(255, 255, 255, 0.90) !important;
 }
+
+/* Active Nav Pill & Primary CTA Buttons: Plump Liquid-Droplet Lens */
+html[data-ui-style="liquid-glass"]:not([data-theme="light"]) .camvis-rail-item.is-active,
+html[data-ui-style="liquid-glass"]:not([data-theme="light"]) .camvis-compact-bnav-btn.is-active {
+  background:
+    radial-gradient(120% 100% at 20% 0%, rgba(255, 255, 255, 0.36) 0%, rgba(56, 189, 248, 0.22) 60%, rgba(14, 165, 233, 0.16) 100%) !important;
+  border-color: rgba(255, 255, 255, 0.55) !important;
+  box-shadow:
+    0 8px 18px rgba(0, 0, 0, 0.32),
+    inset 0 2px 2px rgba(255, 255, 255, 0.78),
+    inset 0 -2px 5px rgba(56, 189, 248, 0.48) !important;
+}
+html[data-ui-style="liquid-glass"][data-theme="light"] .camvis-rail-item.is-active,
+html[data-ui-style="liquid-glass"][data-theme="light"] .camvis-compact-bnav-btn.is-active {
+  box-shadow:
+    0 8px 18px rgba(42, 73, 88, 0.26),
+    inset 0 2px 2px rgba(255, 255, 255, 0.42),
+    inset 0 -2px 5px rgba(15, 31, 40, 0.38) !important;
+}
+html[data-ui-style="liquid-glass"]:not([data-theme="light"]) .bg-brand {
+  box-shadow:
+    0 10px 24px -4px rgba(14, 165, 233, 0.48),
+    inset 0 2.5px 2px rgba(255, 255, 255, 0.72),
+    inset 0 -3px 6px rgba(3, 105, 161, 0.52) !important;
+}
+html[data-ui-style="liquid-glass"][data-theme="light"] .bg-brand {
+  box-shadow:
+    0 10px 22px -4px rgba(42, 73, 88, 0.34),
+    inset 0 2.5px 2px rgba(255, 255, 255, 0.38),
+    inset 0 -3px 6px rgba(14, 29, 38, 0.48) !important;
+}
+html[data-ui-style="liquid-glass"]:not([data-theme="light"]) .camvis-sheet-panel {
+  background:
+    radial-gradient(120% 60% at 50% 0%, rgba(255, 255, 255, 0.16) 0%, transparent 55%),
+    rgba(10, 22, 36, 0.84);
+  border-color: rgba(255, 255, 255, 0.34);
+  box-shadow: 0 -18px 42px rgba(0, 0, 0, 0.52), inset 0 2.5px 2px rgba(255, 255, 255, 0.52);
+}
+html[data-ui-style="liquid-glass"][data-theme="light"] .camvis-sheet-panel {
+  background:
+    radial-gradient(120% 60% at 50% 0%, rgba(255, 255, 255, 0.96) 0%, transparent 55%),
+    rgba(250, 248, 244, 0.88);
+  border-color: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 -16px 38px rgba(42, 73, 88, 0.20), inset 0 2.5px 2px rgba(255, 255, 255, 1);
+}
+
 @media (max-width: 767px) {
+  html[data-ui-style="liquid-glass"] main section[id^="view-"] .bg-surface.rounded-2xl {
+    border-radius: 22px;
+  }
   html[data-ui-style="liquid-glass"]:not([data-theme="light"]) .bg-surface,
   html[data-ui-style="liquid-glass"]:not([data-theme="light"]) .jtb-row {
-    background: linear-gradient(135deg, rgba(22, 44, 62, 0.80) 0%, rgba(12, 26, 38, 0.72) 100%) !important;
-    border-color: rgba(255, 255, 255, 0.24) !important;
-    backdrop-filter: blur(14px) saturate(160%);
-    -webkit-backdrop-filter: blur(14px) saturate(160%);
+    background:
+      radial-gradient(120% 80% at 14% 0%, rgba(255, 255, 255, 0.20) 0%, transparent 62%),
+      rgba(12, 26, 40, 0.68) !important;
+    border: 1.5px solid rgba(255, 255, 255, 0.32) !important;
+    border-radius: 22px;
+    backdrop-filter: blur(9px) saturate(175%) brightness(1.05);
+    -webkit-backdrop-filter: blur(9px) saturate(175%) brightness(1.05);
+    box-shadow:
+      0 14px 30px -8px rgba(0, 0, 0, 0.44),
+      inset 0 2px 2px rgba(255, 255, 255, 0.55),
+      inset 0 -2.5px 6px rgba(56, 189, 248, 0.30) !important;
   }
   html[data-ui-style="liquid-glass"][data-theme="light"] .bg-surface,
   html[data-ui-style="liquid-glass"][data-theme="light"] .jtb-row {
-    background: linear-gradient(135deg, rgba(255, 255, 255, 0.88) 0%, rgba(247, 244, 238, 0.76) 100%) !important;
-    border-color: rgba(255, 255, 255, 0.92) !important;
-    backdrop-filter: blur(14px) saturate(150%);
-    -webkit-backdrop-filter: blur(14px) saturate(150%);
+    background:
+      radial-gradient(120% 80% at 14% 0%, rgba(255, 255, 255, 0.94) 0%, transparent 64%),
+      rgba(250, 248, 244, 0.74) !important;
+    border: 1.5px solid rgba(255, 255, 255, 0.94) !important;
+    border-radius: 22px;
+    backdrop-filter: blur(9px) saturate(165%) brightness(1.03);
+    -webkit-backdrop-filter: blur(9px) saturate(165%) brightness(1.03);
+    box-shadow:
+      0 14px 28px -8px rgba(42, 73, 88, 0.16),
+      inset 0 2px 2px rgba(255, 255, 255, 1),
+      inset 0 -2.5px 6px rgba(42, 73, 88, 0.16) !important;
   }
 }
 
