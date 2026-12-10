@@ -5058,10 +5058,215 @@ html[data-theme="light"] input[type="date"].camvis-date-open {
   }
 }
 
+/* 10. Glassmorphism-Only Unified Clear Frosted Glass Surfaces (Matches Jadwal PIC Date/Time Glass) */
+/* 10A. Dark Mode — Primary cards & panels (Desktop & Mobile) */
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .bg-surface:not(input):not(select):not(textarea):not(button):not(span):not(#jadwal-mini-calendar):not(#camvis-custom-calendar):not(#pic-major-filter-menu),
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .bg-surface\/90:not(#mobile-sub-nav),
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .bg-surface\/80,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .bg-surface\/70,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .bg-surface\/60,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .jtb-toolbar-card,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .jtb-filter-bar,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .jtb-table-card,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) #view-workspace .bg-canvas\/90 {
+  background-color: rgba(255, 255, 255, 0.065) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+/* Dark Mode — Form controls using .bg-surface (keep backdrop-filter: none from Section 3) */
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) input.bg-surface,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) select.bg-surface,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) textarea.bg-surface,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) button.bg-surface {
+  background-color: rgba(255, 255, 255, 0.065) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10) !important;
+}
+
+/* Dark Mode — Nested tiles, table headers, strips & inner panels (no stacked blur for 60fps) */
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .bg-canvas,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .bg-canvas\/90,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .bg-canvas\/85,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .bg-canvas\/80,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .bg-canvas\/75,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .bg-canvas\/70,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .bg-canvas\/60,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .bg-canvas\/50,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .jtb-table-head {
+  background-color: rgba(255, 255, 255, 0.05) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .bg-elevated,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .bg-elevated\/80,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .bg-elevated\/70,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .bg-elevated\/60,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .bg-elevated\/55,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .bg-elevated\/50,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .bg-elevated\/40,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .bg-elevated\/35,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .bg-elevated\/30 {
+  background-color: rgba(255, 255, 255, 0.075) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .jtb-row:hover {
+  background: rgba(255, 255, 255, 0.05) !important;
+}
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .jtb-detail-btn {
+  background: rgba(255, 255, 255, 0.075) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  color: #E2E8F0 !important;
+}
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .jtb-detail-btn:hover {
+  background: rgba(56, 189, 248, 0.15) !important;
+  border-color: rgba(56, 189, 248, 0.48) !important;
+  color: #FFFFFF !important;
+}
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .jtb-pill-all {
+  --pill-bg: rgba(255, 255, 255, 0.08);
+  --pill-bd: rgba(255, 255, 255, 0.16);
+}
+
+/* Dark Mode — Preserve higher-opacity readability on floating overlays/modals/dropdowns/toasts */
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .modal-backdrop .bg-surface:not(input):not(select):not(textarea):not(button):not(span) {
+  background-color: rgba(12, 24, 34, 0.84) !important;
+  backdrop-filter: blur(28px) saturate(140%);
+  -webkit-backdrop-filter: blur(28px) saturate(140%);
+}
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) #pic-major-filter-menu {
+  background-color: rgba(10, 20, 32, 0.82) !important;
+  border-color: rgba(255, 255, 255, 0.20) !important;
+  backdrop-filter: blur(24px) saturate(150%);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+}
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) #mobile-sub-nav {
+  background-color: rgba(8, 16, 24, 0.72) !important;
+}
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) #toast-container .bg-elevated\/95 {
+  background-color: rgba(12, 24, 36, 0.90) !important;
+}
+
+/* 10B. Light Mode — Clear frosted glass matching Jadwal PIC Date/Time controls */
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] .bg-surface:not(input):not(select):not(textarea):not(button):not(span):not(#jadwal-mini-calendar):not(#camvis-custom-calendar):not(#pic-major-filter-menu),
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] .bg-surface\/90:not(#mobile-sub-nav),
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] .bg-surface\/80,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] .bg-surface\/70,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] .bg-surface\/60,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] .jtb-toolbar-card,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] .jtb-filter-bar,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] .jtb-table-card,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] #view-workspace .bg-canvas\/90 {
+  background-color: rgba(255, 255, 255, 0.56) !important;
+  border-color: rgba(42, 73, 88, 0.16) !important;
+  backdrop-filter: blur(22px) saturate(135%);
+  -webkit-backdrop-filter: blur(22px) saturate(135%);
+  box-shadow: 0 10px 28px rgba(42, 73, 88, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.88);
+}
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] input.bg-surface,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] select.bg-surface,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] textarea.bg-surface,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] button.bg-surface {
+  background-color: rgba(255, 255, 255, 0.54) !important;
+  border-color: rgba(42, 73, 88, 0.16) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
+}
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] .bg-canvas,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] .bg-canvas\/90,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] .bg-canvas\/85,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] .bg-canvas\/80,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] .bg-canvas\/75,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] .bg-canvas\/70,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] .bg-canvas\/60,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] .bg-canvas\/50,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] .jtb-table-head {
+  background-color: rgba(255, 255, 255, 0.44) !important;
+  border-color: rgba(42, 73, 88, 0.14) !important;
+}
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] .bg-elevated,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] .bg-elevated\/80,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] .bg-elevated\/70,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] .bg-elevated\/60,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] .bg-elevated\/55,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] .bg-elevated\/50,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] .bg-elevated\/40,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] .bg-elevated\/35,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] .bg-elevated\/30 {
+  background-color: rgba(255, 255, 255, 0.50) !important;
+  border-color: rgba(42, 73, 88, 0.15) !important;
+}
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] .jtb-detail-btn {
+  background: rgba(255, 255, 255, 0.54) !important;
+  border-color: rgba(42, 73, 88, 0.18) !important;
+}
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] .modal-backdrop .bg-surface:not(input):not(select):not(textarea):not(button):not(span) {
+  background-color: rgba(250, 248, 244, 0.90) !important;
+  backdrop-filter: blur(28px) saturate(130%);
+  -webkit-backdrop-filter: blur(28px) saturate(130%);
+}
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] #pic-major-filter-menu {
+  background-color: rgba(250, 248, 244, 0.88) !important;
+  border-color: rgba(42, 73, 88, 0.22) !important;
+  backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+}
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] #mobile-sub-nav {
+  background-color: rgba(247, 244, 238, 0.78) !important;
+}
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] #toast-container .bg-elevated\/95 {
+  background-color: rgba(250, 248, 244, 0.94) !important;
+}
+
+/* 10C. Mobile (< 768px) — Keep .jtb-table-card wrapper transparent & unify .jtb-row + cards to clear glass */
+@media (max-width: 767px) {
+  html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]) .jtb-table-card {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .bg-surface:not(input):not(select):not(textarea):not(button):not(span):not(#jadwal-mini-calendar):not(#camvis-custom-calendar):not(#pic-major-filter-menu),
+  html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .jtb-row {
+    background: rgba(255, 255, 255, 0.065) !important;
+    border-color: rgba(255, 255, 255, 0.14) !important;
+    backdrop-filter: blur(18px) saturate(135%);
+    -webkit-backdrop-filter: blur(18px) saturate(135%);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  }
+  html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] .bg-surface:not(input):not(select):not(textarea):not(button):not(span):not(#jadwal-mini-calendar):not(#camvis-custom-calendar):not(#pic-major-filter-menu),
+  html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] .jtb-row {
+    background: rgba(255, 255, 255, 0.56) !important;
+    border-color: rgba(42, 73, 88, 0.16) !important;
+    backdrop-filter: blur(18px) saturate(130%);
+    -webkit-backdrop-filter: blur(18px) saturate(130%);
+    box-shadow: 0 8px 22px rgba(42, 73, 88, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  }
+  html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .modal-backdrop .bg-surface:not(input):not(select):not(textarea):not(button):not(span) {
+    background: rgba(12, 24, 34, 0.86) !important;
+  }
+  html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] .modal-backdrop .bg-surface:not(input):not(select):not(textarea):not(button):not(span) {
+    background: rgba(250, 248, 244, 0.92) !important;
+  }
+}
+
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html:not([data-theme="light"]) .bg-surface,
+  html:not([data-theme="light"]) .jtb-toolbar-card,
+  html:not([data-theme="light"]) .jtb-filter-bar,
+  html:not([data-theme="light"]) .jtb-table-card,
+  html:not([data-theme="light"]) .jtb-row,
+  html:not([data-theme="light"]) #jadwal-mini-calendar,
   html:not([data-theme="light"]) #camvis-custom-calendar {
     background-color: rgba(14, 24, 34, 0.94) !important;
   }
+  html[data-theme="light"] .bg-surface,
+  html[data-theme="light"] .jtb-toolbar-card,
+  html[data-theme="light"] .jtb-filter-bar,
+  html[data-theme="light"] .jtb-table-card,
+  html[data-theme="light"] .jtb-row,
+  html[data-theme="light"] #jadwal-mini-calendar,
   html[data-theme="light"] #camvis-custom-calendar {
     background-color: rgba(250, 248, 244, 0.96) !important;
   }
