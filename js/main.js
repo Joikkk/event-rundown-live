@@ -2095,8 +2095,6 @@ const THEME_STORAGE_KEY = 'camvis_theme';
 const UI_STYLE_STORAGE_KEY = 'camvis_ui_style';
 const UI_STYLE_META = {
   glassmorphism: { label: 'Glassmorphism', darkMeta: '#040A14', lightMeta: '#EDE8DF' },
-  'liquid-glass': { label: 'Liquid Glass', darkMeta: '#040A14', lightMeta: '#EDE8DF' },
-  'liqglass-v2': { label: 'LiqGlass v2', darkMeta: '#040A14', lightMeta: '#EDE8DF' },
   neomorphism: { label: 'Neomorphism', darkMeta: '#16202A', lightMeta: '#EDE8DF' },
   claymorphism: { label: 'Claymorphism', darkMeta: '#151E2B', lightMeta: '#E7ECE9' },
   v1: { label: 'V1 (Klasik)', darkMeta: '#090B0E', lightMeta: '#EDE8DF' }
@@ -2194,11 +2192,16 @@ function applyUiStyle(styleKey, { persist = true, animate = false } = {}) {
 
 (function initUiStyle() {
   let saved = 'glassmorphism';
+  let needsMigration = false;
   try {
     const raw = localStorage.getItem(UI_STYLE_STORAGE_KEY);
-    if (raw && Object.prototype.hasOwnProperty.call(UI_STYLE_META, raw)) saved = raw;
+    if (raw && Object.prototype.hasOwnProperty.call(UI_STYLE_META, raw)) {
+      saved = raw;
+    } else if (raw) {
+      needsMigration = true;
+    }
   } catch (_) {}
-  applyUiStyle(saved, { persist: false, animate: false });
+  applyUiStyle(saved, { persist: needsMigration, animate: false });
 })();
 
 document.getElementById('btn-theme-toggle')?.addEventListener('click', () => {
