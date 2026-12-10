@@ -4462,6 +4462,32 @@ html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="ligh
   }
 }
 
+/* 10D. Glassmorphism Mobile Bottom Navbar — Clear Frosted Glass Capsule (Dark & Light) */
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .camvis-compact-bnav,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) #mobile-bottom-nav-root > nav {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  backdrop-filter: blur(22px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(160%) !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.20) !important;
+}
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] .camvis-compact-bnav,
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] #mobile-bottom-nav-root > nav {
+  background: rgba(255, 255, 255, 0.56) !important;
+  border: 1px solid rgba(42, 73, 88, 0.18) !important;
+  backdrop-filter: blur(22px) saturate(150%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(150%) !important;
+  box-shadow: 0 10px 28px rgba(42, 73, 88, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
+}
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .camvis-compact-bnav-btn.is-active {
+  background: rgba(255, 255, 255, 0.14) !important;
+  color: #FFFFFF !important;
+}
+html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] .camvis-compact-bnav-btn.is-active {
+  background: rgba(184, 206, 200, 0.48) !important;
+  color: var(--cm-marea-deep) !important;
+}
+
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   html:not([data-theme="light"]) .bg-surface,
   html:not([data-theme="light"]) .jtb-toolbar-card,
