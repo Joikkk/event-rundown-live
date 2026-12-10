@@ -399,7 +399,11 @@
         "picProfilesRead": { ".validate": "newData.isBoolean()" },
         "picProfilesWrite": { ".validate": "newData.isBoolean()" },
         "picAttendanceRead": { ".validate": "newData.isBoolean()" },
-        "picAttendanceWrite": { ".validate": "newData.isBoolean()" }
+        "picAttendanceWrite": { ".validate": "newData.isBoolean()" },
+        "edufairRead": { ".validate": "newData.isBoolean()" },
+        "edufairWrite": { ".validate": "newData.isBoolean()" },
+        "uangKasRead": { ".validate": "newData.isBoolean()" },
+        "uangKasWrite": { ".validate": "newData.isBoolean()" }
       }
     },
     "accountLogs": {
@@ -413,7 +417,7 @@
     "uangKas": {
       "config": {
         ".read": "auth != null && root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive'",
-        ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && root.child('userAccounts').child(auth.uid).child('role').val() !== 'Ca-BPH' && root.child('userAccounts').child(auth.uid).child('role').val() !== 'Ex-BPH' && root.child('userAccounts').child(auth.uid).child('role').val() !== 'Member' && (root.child('userPermissions').child(auth.uid).child('picAttendanceWrite').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))",
+        ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && root.child('userAccounts').child(auth.uid).child('role').val() !== 'Ca-BPH' && root.child('userAccounts').child(auth.uid).child('role').val() !== 'Ex-BPH' && root.child('userAccounts').child(auth.uid).child('role').val() !== 'Member' && (root.child('userPermissions').child(auth.uid).child('uangKasWrite').val() === true || (!root.child('userPermissions').child(auth.uid).child('uangKasWrite').exists() && root.child('userPermissions').child(auth.uid).child('picAttendanceWrite').val() === true) || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))",
         "activeGen": {
           ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 32"
         },
@@ -425,10 +429,10 @@
         }
       },
       "ledgers": {
-        ".read": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && root.child('userAccounts').child(auth.uid).child('role').val() !== 'Ca-BPH' && root.child('userAccounts').child(auth.uid).child('role').val() !== 'Ex-BPH' && root.child('userAccounts').child(auth.uid).child('role').val() !== 'Member' && (root.child('userPermissions').child(auth.uid).child('picAttendanceRead').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))",
+        ".read": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && root.child('userAccounts').child(auth.uid).child('role').val() !== 'Ca-BPH' && root.child('userAccounts').child(auth.uid).child('role').val() !== 'Ex-BPH' && root.child('userAccounts').child(auth.uid).child('role').val() !== 'Member' && (root.child('userPermissions').child(auth.uid).child('uangKasRead').val() === true || (!root.child('userPermissions').child(auth.uid).child('uangKasRead').exists() && root.child('userPermissions').child(auth.uid).child('picAttendanceRead').val() === true) || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))",
         "$gen": {
           ".read": "auth != null && root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && root.child('userAccounts').child(auth.uid).child('role').val() === 'Ex-BPH' && (root.child('userAccounts').child(auth.uid).child('gens/0').val() === $gen || root.child('userAccounts').child(auth.uid).child('gens/1').val() === $gen || root.child('userAccounts').child(auth.uid).child('gens/2').val() === $gen || root.child('userAccounts').child(auth.uid).child('gens/3').val() === $gen || root.child('userAccounts').child(auth.uid).child('gens/4').val() === $gen || root.child('userAccounts').child(auth.uid).child('gens/5').val() === $gen)",
-          ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && root.child('userAccounts').child(auth.uid).child('role').val() !== 'Ca-BPH' && root.child('userAccounts').child(auth.uid).child('role').val() !== 'Ex-BPH' && root.child('userAccounts').child(auth.uid).child('role').val() !== 'Member' && (root.child('userPermissions').child(auth.uid).child('picAttendanceWrite').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))",
+          ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && root.child('userAccounts').child(auth.uid).child('role').val() !== 'Ca-BPH' && root.child('userAccounts').child(auth.uid).child('role').val() !== 'Ex-BPH' && root.child('userAccounts').child(auth.uid).child('role').val() !== 'Member' && (root.child('userPermissions').child(auth.uid).child('uangKasWrite').val() === true || (!root.child('userPermissions').child(auth.uid).child('uangKasWrite').exists() && root.child('userPermissions').child(auth.uid).child('picAttendanceWrite').val() === true) || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))",
           "targetAmount": {
             ".read": "auth != null && root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive'",
             ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000"
@@ -536,9 +540,9 @@
       }
     },
     "edufairs": {
-      ".read": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && root.child('userAccounts').child(auth.uid).child('role').val() !== 'Ex-BPH'))",
+      ".read": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && root.child('userAccounts').child(auth.uid).child('role').val() !== 'Ex-BPH' && (root.child('userAccounts').child(auth.uid).child('role').val() === 'Member' || root.child('userPermissions').child(auth.uid).child('edufairRead').val() === true || root.child('userPermissions').child(auth.uid).child('edufairWrite').val() === true || !root.child('userPermissions').child(auth.uid).child('edufairRead').exists())))",
       "$edufairId": {
-        ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && ((root.child('userAccounts').child(auth.uid).child('role').val() !== 'Ca-BPH' && root.child('userAccounts').child(auth.uid).child('role').val() !== 'Ex-BPH' && root.child('userAccounts').child(auth.uid).child('role').val() !== 'Member' && root.child('userAccounts').child(auth.uid).child('role').val() !== 'BPH') || (root.child('userAccounts').child(auth.uid).child('role').val() === 'BPH' && newData.exists()))))",
+        ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('edufairWrite').val() === true || !root.child('userPermissions').child(auth.uid).child('edufairWrite').exists()) && ((root.child('userAccounts').child(auth.uid).child('role').val() !== 'Ca-BPH' && root.child('userAccounts').child(auth.uid).child('role').val() !== 'Ex-BPH' && root.child('userAccounts').child(auth.uid).child('role').val() !== 'Member' && root.child('userAccounts').child(auth.uid).child('role').val() !== 'BPH') || (root.child('userAccounts').child(auth.uid).child('role').val() === 'BPH' && newData.exists()))))",
         "schoolName": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 160" },
         "date": { ".validate": "newData.isString() && newData.val().matches(/^\\d{4}-\\d{2}-\\d{2}$/)" },
         "departureTime": { ".validate": "newData.isString() && newData.val().matches(/^([01]\\d|2[0-3]):[0-5]\\d$/)" },

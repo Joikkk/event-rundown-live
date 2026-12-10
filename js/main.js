@@ -1240,7 +1240,7 @@ const ADMIN_ROUTE_PERMS = {
     navDeniedMsg: 'Akun Anda tidak memiliki izin untuk melihat Absensi PIC.'
   },
   'uang-kas': {
-    perm: 'picAttendanceRead',
+    perm: 'uangKasRead',
     requireKasLedger: true,
     deniedMsg: 'Akun Anda tidak memiliki izin untuk mengakses halaman Uang Kas.',
     navDeniedMsg: 'Akun Anda tidak memiliki izin untuk melihat Uang Kas.'
@@ -1821,7 +1821,15 @@ window.addEventListener('hashchange', () => {
 
 // Re-evaluate Desktop Workspace vs Mobile Bottom Nav when viewport crosses 768px
 let resizeGuardTimer = null;
+let lastResizeWidth = window.innerWidth;
 window.addEventListener('resize', () => {
+  const nextWidth = window.innerWidth;
+  const widthChanged = nextWidth !== lastResizeWidth;
+  lastResizeWidth = nextWidth;
+  // Mobile virtual keyboard open/close only changes innerHeight; avoid wiping focused inputs
+  const activeEl = document.activeElement;
+  const isTyping = Boolean(activeEl && /^(INPUT|TEXTAREA|SELECT)$/.test(activeEl.tagName));
+  if (!widthChanged && isTyping) return;
   if (resizeGuardTimer) clearTimeout(resizeGuardTimer);
   resizeGuardTimer = setTimeout(() => {
     if (!state.authResolved || !state.loaded) return;

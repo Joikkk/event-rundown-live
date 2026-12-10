@@ -367,7 +367,7 @@ function renderAccountsView() {
           </div>
           <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">Account Management</h1>
           <p class="text-sm text-slate-400 mt-1">
-            Kelola akun <strong class="role-text-member">Member (PIC)</strong>, <strong class="role-text-cabph">Ca-BPH</strong>, <strong class="role-text-bph">BPH</strong> &amp; <strong class="role-text-admin">Admin</strong>
+            Kelola akun <strong class="role-text-member">Member (PIC)</strong>, <strong class="role-text-exbph">Ex-BPH</strong>, <strong class="role-text-cabph">Ca-BPH</strong>, <strong class="role-text-bph">BPH</strong> &amp; <strong class="role-text-admin">Admin</strong>
           </p>
         </div>
 
@@ -1010,10 +1010,10 @@ function openAddAccountModal() {
         });
         if (permsTitle) {
           permsTitle.textContent = selectedRole === 'Ca-BPH'
-            ? 'Hak Akses Awal — Ca-BPH (Portal Pribadi + Kelola Rundown & Assign PIC + Lihat Jadwal & List PIC + API AI)'
+            ? 'Hak Akses Awal — Ca-BPH (Portal Pribadi + Rundown + List/Jadwal PIC + Edufair Read + API AI)'
             : (selectedRole === 'Ex-BPH'
-              ? 'Hak Akses Awal — Ex-BPH (Default sama seperti Member; dapat dikustomisasi manual oleh Master)'
-              : `Hak Akses Awal — ${selectedRole} (Akses Penuh Operasional, dapat dikustomisasi)`);
+              ? 'Hak Akses Awal — Ex-BPH (Monitor + Uang Kas Gen sendiri; dapat dikustomisasi manual oleh Master)'
+              : `Hak Akses Awal — ${selectedRole} (Akses Penuh 9 Modul, dapat dikustomisasi)`);
         }
       }
     };

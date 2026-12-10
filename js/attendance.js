@@ -3096,7 +3096,7 @@ function resolveSelfKasGen() {
 function ensureUangKasSubscribed() {
   if (!state.user || state.accountStatus === 'deactive') return;
   const selfGens = getSelfAccountGens();
-  const mode = (isMasterUser() || (state.isAdmin && !isCaBphUser() && hasPermission('picAttendanceRead')))
+  const mode = (isMasterUser() || (state.isAdmin && !isCaBphUser() && hasPermission('uangKasRead')))
     ? 'admin'
     : (isExBphUser() ? 'exbph' : (canSubmitOwnUangKasPayment() ? 'member' : 'none'));
   if (mode === 'none') return;

@@ -86,19 +86,19 @@ const PERMISSION_GROUPS = [
   },
   {
     node: 'picSchedules',
-    title: 'Jadwal PIC',
-    description: 'Kontrol akses pencarian ketersediaan dan jadwal rutin mingguan PIC.',
+    title: 'Jadwal PIC (+ Reguler)',
+    description: 'Kontrol akses pencarian ketersediaan, jadwal rutin mingguan PIC, dan jadwal Reguler.',
     accent: 'orange',
     items: [
       {
         key: 'picSchedulesRead',
-        label: 'Lihat Jadwal PIC',
-        hint: 'Membuka halaman Cek Jadwal PIC dan melihat jadwal kuliah/kosong PIC.'
+        label: 'Lihat Jadwal PIC & Reguler',
+        hint: 'Membuka halaman Cek Jadwal PIC, melihat jadwal kuliah/kosong PIC, dan rekap jadwal Reguler.'
       },
       {
         key: 'picSchedulesWrite',
-        label: 'Kelola / Edit Jadwal PIC',
-        hint: 'Menambah atau mengubah slot jadwal mingguan PIC (termasuk lewat Import Bulk).'
+        label: 'Kelola / Edit Jadwal PIC & Reguler',
+        hint: 'Menambah/mengubah slot jadwal mingguan PIC (termasuk Import Bulk) serta mengelola range & plotting Reguler.'
       }
     ]
   },
@@ -122,19 +122,55 @@ const PERMISSION_GROUPS = [
   },
   {
     node: 'picAttendance',
-    title: 'Absensi PIC',
-    description: 'Kontrol akses modul kehadiran & rekap absensi PIC.',
+    title: 'Absensi PIC (+ Fee & Keterlambatan)',
+    description: 'Kontrol akses modul kehadiran, rekap absensi, serta edit fee & keterlambatan PIC.',
     accent: 'teal',
     items: [
       {
         key: 'picAttendanceRead',
         label: 'Lihat Absensi PIC',
-        hint: 'Melihat modul dan rekap kehadiran Absensi PIC.'
+        hint: 'Melihat modul dan rekap kehadiran, fee, serta status pembayaran Absensi PIC.'
       },
       {
         key: 'picAttendanceWrite',
-        label: 'Kelola / Edit Absensi PIC',
-        hint: 'Mencatat, mengubah, dan mengelola data kehadiran Absensi PIC.'
+        label: 'Kelola / Edit Absensi, Fee & Keterlambatan',
+        hint: 'Mencatat/mengubah kehadiran, approval, status bayar, serta edit Fee & Keterlambatan PIC.'
+      }
+    ]
+  },
+  {
+    node: 'edufairs',
+    title: 'Edufair',
+    description: 'Kontrol akses modul Edufair (List Edufair, BS Edufair, dan Absen Edufair khusus Admin/Master).',
+    accent: 'sky',
+    items: [
+      {
+        key: 'edufairRead',
+        label: 'Lihat Edufair',
+        hint: 'Membuka modul Edufair (List Edufair & self-assign bagi Ca-BPH/BPH; tab Absen Edufair tetap khusus Admin & Master).'
+      },
+      {
+        key: 'edufairWrite',
+        label: 'Kelola / Edit Edufair & BS Edufair',
+        hint: 'Membuat/edit jadwal Edufair, atur PIC, toggle Uang Transport, kelola BS Edufair, dan Cancel (hapus list & edit absen tetap khusus Admin & Master).'
+      }
+    ]
+  },
+  {
+    node: 'uangKas',
+    title: 'Uang Kas',
+    description: 'Kontrol akses buku kas PIC per Gen, approval pembayaran kas, dan catatan pemasukan/pengeluaran.',
+    accent: 'emerald',
+    items: [
+      {
+        key: 'uangKasRead',
+        label: 'Lihat Uang Kas',
+        hint: 'Membuka halaman Uang Kas dan melihat buku kas per Gen (Ex-BPH tetap terbatas pada Gen sendiri).'
+      },
+      {
+        key: 'uangKasWrite',
+        label: 'Kelola / Edit Uang Kas',
+        hint: 'Mengubah target kas, menyetujui/menolak pembayaran PIC, mencatat kas masuk/keluar, dan mengganti Active Gen.'
       }
     ]
   }
@@ -159,19 +195,24 @@ function getMemberDefaultPermissions() {
   return buildPerms(['roomsRead']);
 }
 
+function getExBphDefaultPermissions() {
+  return buildPerms(['roomsRead', 'uangKasRead']);
+}
+
 function getDefaultPermissionsForNewAccount() {
   return getMemberDefaultPermissions();
 }
 
 function getCaBphDefaultPermissions() {
-  return buildPerms(['roomsRead', 'roomsWrite', 'picsRead', 'picSchedulesRead', 'adminSecretsRead']);
+  return buildPerms(['roomsRead', 'roomsWrite', 'picsRead', 'picSchedulesRead', 'adminSecretsRead', 'edufairRead']);
 }
 
 function getDefaultPermissionsForRole(role) {
   const normalized = normalizeAccountRole(role, 'Member');
-  if (normalized === 'Member' || normalized === 'Ex-BPH') return getMemberDefaultPermissions();
+  if (normalized === 'Member') return getMemberDefaultPermissions();
+  if (normalized === 'Ex-BPH') return getExBphDefaultPermissions();
   if (normalized === 'Ca-BPH') return getCaBphDefaultPermissions();
-  // BPH (ex-Koor) & Admin get full operational access by default (customizable via Master switches)
+  // BPH & Admin get full operational access by default (customizable via Master switches)
   return getFullPermissions();
 }
 
@@ -268,6 +309,19 @@ function normalizePermissions(raw, fallbackUid = null) {
   ALL_PERMISSION_KEYS.forEach((k) => {
     normalized[k] = raw[k] === true;
   });
+  // Backward compatibility for legacy accounts saved before edufair* & uangKas* keys existed
+  if (raw.uangKasRead === undefined) {
+    normalized.uangKasRead = raw.picAttendanceRead === true;
+  }
+  if (raw.uangKasWrite === undefined) {
+    normalized.uangKasWrite = raw.picAttendanceWrite === true;
+  }
+  if (raw.edufairRead === undefined) {
+    normalized.edufairRead = raw.roomsWrite === true || raw.picAttendanceRead === true;
+  }
+  if (raw.edufairWrite === undefined) {
+    normalized.edufairWrite = raw.picAttendanceWrite === true;
+  }
   return normalized;
 }
 
@@ -510,14 +564,17 @@ function getSelfAccountGens() {
 }
 
 function canManageUangKas() {
-  return canEditFeeAndLateness();
+  if (!state.isAdmin || !state.user || state.accountStatus === 'deactive') return false;
+  if (isMasterUser()) return true;
+  if (isCaBphUser() || isMemberUser() || isExBphUser()) return false;
+  return hasPermission('uangKasWrite');
 }
 
 function canViewUangKasLedger() {
   if (!state.user || state.accountStatus === 'deactive') return false;
   if (isMasterUser()) return true;
   if (isExBphUser()) return getSelfAccountGens().length > 0;
-  if (state.isAdmin && !isCaBphUser()) return hasPermission('picAttendanceRead');
+  if (state.isAdmin && !isCaBphUser()) return hasPermission('uangKasRead') || hasPermission('uangKasWrite');
   return false;
 }
 
@@ -610,9 +667,9 @@ function canAccessMemberReguler(activeGen) {
 
 // Edufair access helpers:
 // - Ex-BPH: NO access
-// - Ca-BPH: view List Edufair + self-assign only (and submit own Edufair attendance in Absensi)
-// - BPH: List Edufair + BS Edufair (create, assign/self-assign, BS transfer/return/clear, Uang Transport, Cancel; NO delete, NO Absen Edufair)
-// - Admin & Master: full access including delete & Absen Edufair + edit attendance
+// - Ca-BPH: view List Edufair + self-assign only (requires edufairRead)
+// - BPH: List Edufair + BS Edufair (requires edufairWrite to manage; NO delete, NO Absen Edufair)
+// - Admin & Master: full access including delete & Absen Edufair + edit attendance (Admin respects edufairRead/Write)
 function isAdminOrMaster() {
   if (!state.user || state.accountStatus === 'deactive') return false;
   if (isMasterUser()) return true;
@@ -621,26 +678,36 @@ function isAdminOrMaster() {
 
 function canAccessEdufair() {
   if (!state.user || state.accountStatus === 'deactive') return false;
+  if (isMasterUser()) return true;
   if (isExBphUser() || isMemberUser()) return false;
-  return isAdminOrMaster() || isBphUser() || isCaBphUser();
+  if (isAdminOrMaster() || isBphUser() || isCaBphUser()) {
+    return hasPermission('edufairRead') || hasPermission('edufairWrite');
+  }
+  return false;
 }
 
 function canManageEdufair() {
   if (!state.user || state.accountStatus === 'deactive') return false;
-  return isAdminOrMaster() || isBphUser();
+  if (isMasterUser()) return true;
+  if (isAdminOrMaster() || isBphUser()) {
+    return hasPermission('edufairWrite');
+  }
+  return false;
 }
 
 function canDeleteEdufair() {
-  return isAdminOrMaster();
+  if (isMasterUser()) return true;
+  return isAdminOrMaster() && hasPermission('edufairWrite');
 }
 
 function canViewAbsenEdufair() {
-  return isAdminOrMaster();
+  if (isMasterUser()) return true;
+  return isAdminOrMaster() && (hasPermission('edufairRead') || hasPermission('edufairWrite'));
 }
 
 function canSelfAssignEdufair() {
   if (!state.user || state.accountStatus === 'deactive' || !state.linkedPicId) return false;
-  return isBphUser() || isCaBphUser();
+  return (isBphUser() || isCaBphUser()) && (hasPermission('edufairRead') || hasPermission('edufairWrite'));
 }
 
 function resolveDefaultBankAccountName(pic, profile) {
@@ -659,6 +726,7 @@ export {
   getDefaultPermissionsForNewAccount,
   getDefaultPermissionsForRole,
   getMemberDefaultPermissions,
+  getExBphDefaultPermissions,
   getCaBphDefaultPermissions,
   normalizeEmail,
   encodeEmailIndexKey,

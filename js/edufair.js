@@ -941,12 +941,15 @@ function renderAbsenEdufairTabHtml(allItems) {
 }
 
 // ==================== MAIN EDUFAIR VIEW ====================
-function renderEdufairView() {
+function renderEdufairView({ force = false } = {}) {
   const container = document.getElementById('view-bs-edufair');
   if (!container) return;
   if (!canAccessEdufair()) {
     container.innerHTML = '';
     container.classList.add('d-none');
+    return;
+  }
+  if (!force && container.dataset.mounted === '1' && isEditingInside(container)) {
     return;
   }
   ensureEdufairSubscribed();
@@ -1009,7 +1012,7 @@ function renderEdufairView() {
       } else {
         edufairState.editPicSearch = e.target.value;
       }
-      renderEdufairView();
+      renderEdufairView({ force: true });
       const restored = container.querySelector(`[data-edufair-pic-search="${prefix}"]`);
       if (restored) {
         restored.focus();
@@ -1122,7 +1125,7 @@ async function handleEdufairAction(action, actionEl) {
       edufairState.editingPicsId = '';
       edufairState.editingTransportId = '';
       edufairState.editingAbsenKey = '';
-      renderEdufairView();
+      renderEdufairView({ force: true });
       return;
     }
 
@@ -1132,7 +1135,7 @@ async function handleEdufairAction(action, actionEl) {
       if (edufairState.addOpen && !edufairState.addDate) {
         edufairState.addDate = todayISO();
       }
-      renderEdufairView();
+      renderEdufairView({ force: true });
       return;
     }
 
@@ -1140,7 +1143,7 @@ async function handleEdufairAction(action, actionEl) {
       if (!canManageEdufair()) return;
       syncAddEdufairDraftFromDom();
       edufairState.addTransport = !edufairState.addTransport;
-      renderEdufairView();
+      renderEdufairView({ force: true });
       return;
     }
 
@@ -1152,7 +1155,7 @@ async function handleEdufairAction(action, actionEl) {
       } else {
         edufairState.editPicOpen = !edufairState.editPicOpen;
       }
-      renderEdufairView();
+      renderEdufairView({ force: true });
       return;
     }
 
@@ -1171,7 +1174,7 @@ async function handleEdufairAction(action, actionEl) {
           ? edufairState.editPicIds.filter((x) => x !== pid)
           : [...edufairState.editPicIds, pid];
       }
-      renderEdufairView();
+      renderEdufairView({ force: true });
       return;
     }
 
@@ -1246,7 +1249,7 @@ async function handleEdufairAction(action, actionEl) {
       edufairState.editingTransportId = '';
       edufairState.editingBsId = '';
       edufairState.editingPicsId = '';
-      renderEdufairView();
+      renderEdufairView({ force: true });
       return;
     }
 
@@ -1282,7 +1285,7 @@ async function handleEdufairAction(action, actionEl) {
         });
         edufairState.editingDetailId = '';
         showToast(`Detail Edufair "${schoolName}" diperbarui.`, 'success');
-        renderEdufairView();
+        renderEdufairView({ force: true });
       } finally {
         edufairInFlight.delete(lockKey);
         if (actionEl) actionEl.disabled = false;
@@ -1301,7 +1304,7 @@ async function handleEdufairAction(action, actionEl) {
         edufairState.editingTransportId = id;
         edufairState.editingDetailId = '';
         edufairState.editingBsId = '';
-        renderEdufairView();
+        renderEdufairView({ force: true });
         return;
       }
       await update(ref(db, `edufairs/${id}`), {
@@ -1313,7 +1316,7 @@ async function handleEdufairAction(action, actionEl) {
         edufairState.editingTransportId = '';
       }
       showToast(`Uang Transport ${nextVal ? 'ON' : 'OFF'}.`, 'info');
-      renderEdufairView();
+      renderEdufairView({ force: true });
       return;
     }
 
@@ -1351,7 +1354,7 @@ async function handleEdufairAction(action, actionEl) {
       edufairState.editingTransportId = '';
       edufairState.editingBsId = '';
       edufairState.editingPicsId = '';
-      renderEdufairView();
+      renderEdufairView({ force: true });
       return;
     }
 
@@ -1361,7 +1364,7 @@ async function handleEdufairAction(action, actionEl) {
       edufairState.editingBsId = edufairState.editingBsId === id ? '' : id;
       edufairState.editingDetailId = '';
       edufairState.editingTransportId = '';
-      renderEdufairView();
+      renderEdufairView({ force: true });
       return;
     }
 
@@ -1427,7 +1430,7 @@ async function handleEdufairAction(action, actionEl) {
         edufairState.editPicIds = item ? [...item.assignedPicIds] : [];
         edufairState.editPicSearch = '';
       }
-      renderEdufairView();
+      renderEdufairView({ force: true });
       return;
     }
 
@@ -1590,7 +1593,7 @@ async function handleEdufairAction(action, actionEl) {
       }
       edufairState.absenStartDate = s;
       edufairState.absenEndDate = e;
-      renderEdufairView();
+      renderEdufairView({ force: true });
       return;
     }
 
@@ -1598,14 +1601,14 @@ async function handleEdufairAction(action, actionEl) {
       if (!canViewAbsenEdufair()) return;
       edufairState.absenStartDate = '';
       edufairState.absenEndDate = '';
-      renderEdufairView();
+      renderEdufairView({ force: true });
       return;
     }
 
     if (action === 'edufair-adm-edit-absen') {
       if (!isAdminOrMaster()) return;
       edufairState.editingAbsenKey = String(actionEl?.dataset?.key || '').trim();
-      renderEdufairView();
+      renderEdufairView({ force: true });
       return;
     }
 
