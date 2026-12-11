@@ -1,0 +1,821 @@
+import { db, onValue, ref, set, update } from './firebase.js';
+import {
+  computeApplicantProgress,
+  getSortedFields,
+  getSortedSections
+} from './form-builder.js';
+import { normalizePhone62 } from './login-page.js';
+import { state } from './state.js';
+import {
+  escapeHtml,
+  handleWriteError,
+  serverNow,
+  showToast
+} from './utils.js';
+
+let periodMeta = null;
+let liveActivePeriodId = null;
+let applicantResults = {};
+let applicantAssignments = {};
+let applicantSlots = {};
+let autosaveTimer = null;
+let countdownInterval = null;
+let lastSavedAt = 0;
+
+function unsubscribeApplicantData() {
+  if (Array.isArray(state.applicantUnsubs)) {
+    state.applicantUnsubs.forEach((u) => {
+      try { if (typeof u === 'function') u(); } catch (_) {}
+    });
+  }
+  state.applicantUnsubs = [];
+  clearTimeout(autosaveTimer);
+  clearInterval(countdownInterval);
+  countdownInterval = null;
+  periodMeta = null;
+  liveActivePeriodId = null;
+  applicantResults = {};
+  applicantAssignments = {};
+  applicantSlots = {};
+}
+
+function subscribeApplicantData(periodId, uid) {
+  unsubscribeApplicantData();
+  if (!periodId || !uid) return;
+
+  const rerender = () => {
+    if (state.isApplicant && state.view === 'apply') {
+      renderApplicantPortalView();
+    }
+  };
+
+  const unsubs = [
+    onValue(ref(db, 'recruitment/activePeriodId'), (snap) => {
+      liveActivePeriodId = snap.val() || null;
+      rerender();
+    }),
+    onValue(ref(db, `recruitment/periodList/${periodId}`), (snap) => {
+      periodMeta = snap.val() || null;
+      rerender();
+    }),
+    onValue(ref(db, `recruitment/periods/${periodId}/config`), (snap) => {
+      state.applicantConfig = snap.val() || {};
+      rerender();
+    }),
+    onValue(ref(db, `recruitment/periods/${periodId}/sections`), (snap) => {
+      state.applicantSections = snap.val() || {};
+      rerender();
+    }),
+    onValue(ref(db, `recruitment/periods/${periodId}/applicants/${uid}`), (snap) => {
+      const val = snap.val();
+      state.applicantData = val || null;
+      if (val && val.status === 'deleted') {
+        showToast('Pendaftaran kamu telah dihapus. Hubungi tim Camvis.', 'error');
+        window.location.reload();
+        return;
+      }
+      rerender();
+    }),
+    onValue(ref(db, `recruitment/periods/${periodId}/forms/${uid}`), (snap) => {
+      state.applicantForms = snap.val() || {};
+      const active = document.activeElement;
+      const isEditing = Boolean(active && document.getElementById('view-apply')?.contains(active) && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName));
+      if (!isEditing) rerender();
+    }),
+    onValue(ref(db, `recruitment/periods/${periodId}/photos/${uid}`), (snap) => {
+      state.applicantPhoto = snap.val() || '';
+      rerender();
+    }),
+    onValue(ref(db, `recruitment/periods/${periodId}/results/${uid}`), (snap) => {
+      applicantResults = snap.val() || {};
+      rerender();
+    }),
+    onValue(ref(db, `recruitment/periods/${periodId}/schedules/assignments/${uid}`), (snap) => {
+      applicantAssignments = snap.val() || {};
+      rerender();
+    }),
+    onValue(ref(db, `recruitment/periods/${periodId}/schedules/slots`), (snap) => {
+      applicantSlots = snap.val() || {};
+      rerender();
+    })
+  ];
+
+  state.applicantUnsubs = unsubs;
+
+  countdownInterval = setInterval(() => {
+    const el = document.getElementById('apply-deadline-countdown');
+    if (el && state.applicantConfig?.closeAt) {
+      el.textContent = formatCountdownText(state.applicantConfig.closeAt);
+    }
+  }, 1000);
+}
+
+function isApplicantEditable() {
+  const cfg = state.applicantConfig || {};
+  const app = state.applicantData || {};
+  if (!state.applicantPeriodId) return false;
+  if (liveActivePeriodId && liveActivePeriodId !== state.applicantPeriodId) return false;
+  if (cfg.isOpen !== true) return false;
+  if (cfg.closeAt && serverNow() >= Number(cfg.closeAt)) return false;
+  if ((app.status || 'draft') !== 'draft') return false;
+  return true;
+}
+
+function formatCountdownText(closeAt) {
+  if (!closeAt) return 'Tidak ada batas waktu';
+  const diff = Number(closeAt) - serverNow();
+  if (diff <= 0) return 'Waktu pendaftaran telah berakhir';
+  const totalSec = Math.floor(diff / 1000);
+  const days = Math.floor(totalSec / 86400);
+  const hrs = Math.floor((totalSec % 86400) / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  const pad = (n) => String(n).padStart(2, '0');
+  return days > 0 ? `${days} hari ${pad(hrs)}:${pad(mins)}:${pad(secs)}` : `${pad(hrs)}:${pad(mins)}:${pad(secs)}`;
+}
+
+function extractMajorCode(val) {
+  const s = String(val || '').trim();
+  if (!s) return '';
+  const m = s.match(/^([A-Z]{2,5})\s*-/);
+  return m ? m[1] : s.slice(0, 40);
+}
+
+async function saveSectionAnswers(sectionId, answers, { silent = true } = {}) {
+  if (!isApplicantEditable()) return;
+  const periodId = state.applicantPeriodId;
+  const uid = state.user?.uid;
+  if (!periodId || !uid || !sectionId) return;
+
+  state.applicantSaving = true;
+  updateSaveIndicator('Menyimpan...');
+
+  try {
+    const now = serverNow();
+    // Update local cache first
+    state.applicantForms = {
+      ...(state.applicantForms || {}),
+      [sectionId]: { answers, updatedAt: now }
+    };
+
+    const formVersion = Number(state.applicantConfig?.formVersion) || 1;
+    const progress = computeApplicantProgress(
+      state.applicantSections,
+      state.applicantForms,
+      state.applicantPhoto,
+      formVersion
+    );
+
+    // Build summary fields from systemKey fields across all active sections
+    const summaryPatch = {};
+    const allSecs = getSortedSections(state.applicantSections, false);
+    allSecs.forEach((sec) => {
+      const secAns = state.applicantForms?.[sec.id]?.answers || {};
+      getSortedFields(sec, false).forEach((f) => {
+        if (!f.systemKey) return;
+        const raw = secAns[f.id];
+        if (f.systemKey === 'fullName' && typeof raw === 'string') {
+          summaryPatch.fullName = raw.trim().slice(0, 120);
+        } else if (f.systemKey === 'nim' && typeof raw === 'string') {
+          summaryPatch.nim = raw.trim().slice(0, 40);
+        } else if (f.systemKey === 'major' && typeof raw === 'string') {
+          summaryPatch.major = extractMajorCode(raw);
+        } else if (f.systemKey === 'phone' && typeof raw === 'string') {
+          const norm = normalizePhone62(raw);
+          if (norm) summaryPatch.phone = norm;
+        }
+      });
+    });
+
+    // Write form answers + allowed applicant summary fields (never touching locked status/followUp/eliminatedAt)
+    const baseApp = `recruitment/periods/${periodId}/applicants/${uid}`;
+    const multiPatch = {
+      [`recruitment/periods/${periodId}/forms/${uid}/${sectionId}`]: {
+        answers,
+        updatedAt: now
+      },
+      [`${baseApp}/lastActiveAt`]: now,
+      [`${baseApp}/progress`]: progress
+    };
+    Object.entries(summaryPatch).forEach(([k, v]) => {
+      multiPatch[`${baseApp}/${k}`] = v;
+    });
+
+    await update(ref(db), multiPatch);
+    lastSavedAt = Date.now();
+    updateSaveIndicator('Tersimpan otomatis');
+    if (!silent) showToast('Jawaban berhasil disimpan.', 'success');
+  } catch (err) {
+    updateSaveIndicator('Gagal menyimpan');
+    handleWriteError(err, 'Gagal menyimpan jawaban form');
+  } finally {
+    state.applicantSaving = false;
+  }
+}
+
+function updateSaveIndicator(text) {
+  const el = document.getElementById('apply-save-status');
+  if (el) el.textContent = text;
+}
+
+function renderApplicantPortalView() {
+  const el = document.getElementById('view-apply');
+  if (!el || !state.isApplicant) return;
+  el.classList.remove('d-none');
+
+  const cfg = state.applicantConfig || {};
+  const app = state.applicantData || {};
+  const sections = getSortedSections(state.applicantSections, false);
+  const editable = isApplicantEditable();
+  const isFormOpen = cfg.isOpen === true && (!cfg.closeAt || serverNow() < Number(cfg.closeAt));
+  const formVersion = Number(cfg.formVersion) || 1;
+  const liveProgress = computeApplicantProgress(state.applicantSections, state.applicantForms, state.applicantPhoto, formVersion);
+  const completedMap = liveProgress.completed || {};
+  const completedCount = sections.filter((s) => completedMap[s.id] === true).length;
+  const totalCount = sections.length;
+  const pct = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+  const periodName = periodMeta?.name || `Open Recruitment ${periodMeta?.gen || ''}`.trim();
+
+  const statusBanner = renderApplicantStatusBanner(app.status, editable, isFormOpen);
+
+  if (state.applicantActiveSectionId) {
+    const activeSec = sections.find((s) => s.id === state.applicantActiveSectionId);
+    if (activeSec) {
+      el.innerHTML = renderSectionFormView({
+        periodName,
+        sec: activeSec,
+        sections,
+        editable,
+        completedMap
+      });
+      bindSectionFormEvents(activeSec, editable);
+      return;
+    }
+    state.applicantActiveSectionId = null;
+  }
+
+  el.innerHTML = `
+    <div class="max-w-4xl mx-auto space-y-6 pb-10">
+      <!-- Header Card -->
+      <div class="bg-surface border border-line rounded-2xl p-5 sm:p-6 space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div class="text-xs font-bold uppercase tracking-wider text-brand">Panel Pendaftar</div>
+            <h1 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight mt-0.5">${escapeHtml(periodName)}</h1>
+            <p class="text-xs sm:text-sm text-slate-400 mt-1">
+              Halo, <span class="text-white font-semibold">${escapeHtml(app.fullName || state.user?.email || 'Calon PIC')}</span>! Lengkapi seluruh sub-folder di bawah ini sebelum batas waktu berakhir.
+            </p>
+          </div>
+          <div class="flex flex-col items-end gap-1.5">
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${isFormOpen ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300' : 'bg-slate-700/70 border border-line text-slate-300'}">
+              <span class="w-2 h-2 rounded-full ${isFormOpen ? 'bg-emerald-400' : 'bg-slate-400'}"></span>
+              ${isFormOpen ? 'Form Dibuka' : 'Form Ditutup'}
+            </span>
+            ${cfg.closeAt ? `
+              <div class="text-[11px] text-amber-300 font-mono font-semibold">
+                Sisa waktu: <span id="apply-deadline-countdown">${escapeHtml(formatCountdownText(cfg.closeAt))}</span>
+              </div>
+            ` : ''}
+            <button type="button" data-action="apply-preview-cv"
+              class="mt-1 px-3 py-1.5 rounded-xl bg-elevated hover:bg-slate-700 border border-brand/45 text-xs font-bold text-brand-soft transition-colors">
+              Preview CV
+            </button>
+          </div>
+        </div>
+
+        <!-- Progress Bar -->
+        <div class="space-y-1.5 pt-1">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-bold text-slate-300">Progres Pengisian</span>
+            <span class="font-mono font-extrabold ${completedCount === totalCount && totalCount > 0 ? 'text-emerald-400' : 'text-brand'}">${completedCount}/${totalCount} sub-folder (${pct}%)</span>
+          </div>
+          <div class="h-2.5 w-full rounded-full bg-canvas border border-line overflow-hidden">
+            <div class="h-full rounded-full ${completedCount === totalCount && totalCount > 0 ? 'bg-emerald-400' : 'bg-brand'} transition-all duration-300" style="width: ${pct}%"></div>
+          </div>
+        </div>
+      </div>
+
+      ${statusBanner}
+      ${renderApplicantScheduleCards()}
+      ${renderApplicantTimelineCard(app.status)}
+
+      <!-- Sub-Folder Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        ${sections.length === 0 ? `
+          <div class="sm:col-span-2 bg-surface border border-line rounded-2xl p-8 text-center text-sm text-slate-400">
+            Memuat struktur formulir pendaftaran...
+          </div>
+        ` : sections.map((sec, idx) => {
+          const done = completedMap[sec.id] === true;
+          const fieldCount = getSortedFields(sec, false).length;
+          return `
+            <button type="button" data-action="apply-open-section" data-sec-id="${escapeHtml(sec.id)}"
+              class="text-left group bg-surface hover:bg-elevated/80 border ${done ? 'border-emerald-500/45' : 'border-line hover:border-brand/60'} rounded-2xl p-5 flex flex-col justify-between gap-4 transition-all">
+              <div class="space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-mono text-[11px] font-bold px-2 py-0.5 rounded-md bg-canvas border border-line text-slate-400">Bagian ${idx + 1}</span>
+                  ${done
+                    ? `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-[11px] font-bold text-emerald-300">&#10003; Lengkap</span>`
+                    : `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/12 border border-amber-500/35 text-[11px] font-bold text-amber-300">Belum lengkap</span>`
+                  }
+                </div>
+                <h2 class="text-base font-extrabold text-white group-hover:text-brand-soft transition-colors">${escapeHtml(sec.title)}</h2>
+                ${sec.description ? `<p class="text-xs text-slate-400 leading-relaxed">${escapeHtml(sec.description)}</p>` : ''}
+              </div>
+              <div class="flex items-center justify-between pt-2 border-t border-line/60 text-xs">
+                <span class="text-slate-400">${fieldCount} pertanyaan</span>
+                <span class="font-bold text-brand group-hover:translate-x-0.5 transition-transform">${editable ? (done ? 'Lihat / Edit &rarr;' : 'Isi Sekarang &rarr;') : 'Lihat Jawaban &rarr;'}</span>
+              </div>
+            </button>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  `;
+}
+
+const TIMELINE_STAGES = [
+  { key: 'cv', label: 'Seleksi CV' },
+  { key: 'interview', label: 'Wawancara' },
+  { key: 'tutor1', label: 'Tutor 1' },
+  { key: 'tutor2', label: 'Tutor 2' },
+  { key: 'tutor3', label: 'Tutor 3' },
+  { key: 'final', label: 'Hasil Akhir' }
+];
+
+function renderApplicantTimelineCard(status) {
+  const hasAnyResult = TIMELINE_STAGES.some((s) => applicantResults?.[s.key]);
+  if (!hasAnyResult && (!status || status === 'draft')) return '';
+
+  return `
+    <div class="bg-surface border border-line rounded-2xl p-5 space-y-3">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="text-sm sm:text-base font-extrabold text-white">Timeline Seleksi</h2>
+        <span class="text-[11px] text-slate-400">Hasil tampil setelah diumumkan BPH</span>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+        ${TIMELINE_STAGES.map((st) => {
+          const res = applicantResults?.[st.key];
+          let badge = `<span class="text-[10px] font-bold text-slate-400">Menunggu</span>`;
+          let border = 'border-line bg-canvas/60';
+          if (res === 'pass') {
+            badge = `<span class="text-[10px] font-extrabold text-emerald-300">&#10003; Lolos</span>`;
+            border = 'border-emerald-500/45 bg-emerald-500/10';
+          } else if (res === 'fail') {
+            badge = `<span class="text-[10px] font-extrabold text-red-300">&times; Tidak Lolos</span>`;
+            border = 'border-red-500/45 bg-red-500/10';
+          }
+          return `
+            <div class="p-3 rounded-xl border ${border} text-center space-y-1">
+              <div class="text-xs font-bold text-white">${st.label}</div>
+              <div>${badge}</div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function renderApplicantScheduleCards() {
+  const stageLabels = { interview: 'Wawancara', tutor1: 'Tutor 1', tutor2: 'Tutor 2', tutor3: 'Tutor 3' };
+  const entries = Object.entries(applicantAssignments || {})
+    .map(([stage, slotId]) => ({ stage, slot: applicantSlots?.[slotId] }))
+    .filter((it) => it.slot);
+  if (entries.length === 0) return '';
+
+  return `
+    <div class="bg-surface border border-brand/40 rounded-2xl p-5 space-y-3">
+      <h2 class="text-sm sm:text-base font-extrabold text-white">Jadwal Seleksi Kamu</h2>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        ${entries.map(({ stage, slot }) => `
+          <div class="p-3.5 rounded-xl bg-canvas border border-line space-y-1 text-xs">
+            <div class="text-[11px] font-extrabold uppercase tracking-wider text-brand">${escapeHtml(stageLabels[stage] || stage)}</div>
+            <div class="font-bold text-white">${escapeHtml(slot.date || '-')} &bull; ${escapeHtml(slot.start || '')}&ndash;${escapeHtml(slot.end || '')}</div>
+            <div class="text-slate-300">Lokasi: <strong>${escapeHtml(slot.location || '-')}</strong></div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function renderApplicantStatusBanner(status, editable, isFormOpen) {
+  if (status === 'passed') {
+    return `
+      <div class="p-4 rounded-2xl bg-emerald-500/12 border border-emerald-400/45 text-xs sm:text-sm text-emerald-200 leading-relaxed">
+        <div class="font-bold text-emerald-100 mb-1">Selamat! Kamu dinyatakan Lolos Final!</div>
+        Tim Camvis akan segera mengaktifkan akun kamu menjadi akun Member. Pada login berikutnya setelah aktivasi, kamu akan otomatis masuk ke Portal Member.
+      </div>
+    `;
+  }
+  if (status === 'eliminated') {
+    return `
+      <div class="p-4 rounded-2xl bg-surface border border-line-strong text-xs sm:text-sm text-slate-300 leading-relaxed">
+        <div class="font-bold text-white mb-1">Terima kasih atas partisipasimu</div>
+        Mohon maaf, kamu belum dapat melanjutkan ke tahap berikutnya pada periode ini. Kamu tetap dapat melihat kembali isian formulirmu dalam mode baca (read-only).
+      </div>
+    `;
+  }
+  if (status === 'in_selection') {
+    return `
+      <div class="p-4 rounded-2xl bg-sky-500/12 border border-sky-400/40 text-xs sm:text-sm text-sky-200 leading-relaxed">
+        Pendaftaran kamu sudah masuk <strong>tahap seleksi</strong>. Formulir sekarang dalam mode baca (read-only). Pantau informasi tahap selanjutnya dari tim Camvis.
+      </div>
+    `;
+  }
+  if (!editable && !isFormOpen) {
+    return `
+      <div class="p-4 rounded-2xl bg-amber-500/12 border border-amber-400/40 text-xs sm:text-sm text-amber-200 leading-relaxed">
+        Periode pengisian form sudah <strong>ditutup</strong>. Jawaban kamu tetap tersimpan dan dapat dilihat kembali dalam mode baca (read-only).
+      </div>
+    `;
+  }
+  return '';
+}
+
+function renderSectionFormView({ periodName, sec, sections, editable, completedMap }) {
+  const fields = getSortedFields(sec, false);
+  const secAnswers = state.applicantForms?.[sec.id]?.answers || {};
+  const idx = sections.findIndex((s) => s.id === sec.id);
+  const prevSec = idx > 0 ? sections[idx - 1] : null;
+  const nextSec = idx < sections.length - 1 ? sections[idx + 1] : null;
+  const isDone = completedMap[sec.id] === true;
+
+  return `
+    <div class="max-w-3xl mx-auto space-y-5 pb-12">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <button type="button" data-action="apply-back-overview"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-elevated hover:bg-slate-700 border border-line text-xs font-bold text-slate-200 transition-colors">
+          &larr; Kembali ke Ringkasan
+        </button>
+        <div class="flex items-center gap-2 text-xs">
+          ${editable ? `<span id="apply-save-status" class="text-slate-400">${lastSavedAt ? 'Tersimpan otomatis' : 'Autosave aktif'}</span>` : `<span class="px-2.5 py-0.5 rounded-full bg-slate-700 text-slate-300 font-bold">Mode Baca (Read-Only)</span>`}
+          ${isDone ? `<span class="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-bold">&#10003; Lengkap</span>` : ''}
+        </div>
+      </div>
+
+      <div class="bg-surface border border-line rounded-2xl p-5 sm:p-6 space-y-5">
+        <div class="border-b border-line/70 pb-4">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-brand">${escapeHtml(periodName)} &bull; Bagian ${idx + 1}/${sections.length}</div>
+          <h2 class="text-xl sm:text-2xl font-extrabold text-white mt-0.5">${escapeHtml(sec.title)}</h2>
+          ${sec.description ? `<p class="text-xs sm:text-sm text-slate-400 mt-1">${escapeHtml(sec.description)}</p>` : ''}
+        </div>
+
+        <div id="apply-section-fields" class="space-y-5">
+          ${fields.map((f) => renderDynamicFieldHtml(f, secAnswers[f.id], editable)).join('')}
+        </div>
+
+        <div class="pt-4 border-t border-line/70 flex flex-wrap items-center justify-between gap-2.5">
+          <div>
+            ${prevSec ? `
+              <button type="button" data-action="apply-open-section" data-sec-id="${escapeHtml(prevSec.id)}"
+                class="px-3.5 py-2 rounded-xl bg-elevated hover:bg-slate-700 border border-line text-xs font-bold text-slate-200">
+                &larr; ${escapeHtml(prevSec.title)}
+              </button>
+            ` : ''}
+          </div>
+          <div class="flex items-center gap-2">
+            ${editable ? `
+              <button type="button" data-action="apply-save-now" data-sec-id="${escapeHtml(sec.id)}"
+                class="px-4 py-2 rounded-xl bg-elevated hover:bg-slate-700 border border-brand/50 text-xs font-bold text-brand-soft">
+                Simpan Sekarang
+              </button>
+            ` : ''}
+            ${nextSec ? `
+              <button type="button" data-action="apply-open-section" data-sec-id="${escapeHtml(nextSec.id)}"
+                class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold">
+                ${escapeHtml(nextSec.title)} &rarr;
+              </button>
+            ` : `
+              <button type="button" data-action="apply-back-overview"
+                class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold">
+                Selesai &amp; Lihat Ringkasan
+              </button>
+            `}
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderDynamicFieldHtml(field, rawVal, editable) {
+  const fid = field.id;
+  const dis = editable ? '' : 'disabled';
+  const reqMark = field.required ? '<span class="text-red-400 ml-0.5">*</span>' : '';
+  const helpHtml = field.helpText ? `<p class="text-[11px] text-slate-400 mt-1">${escapeHtml(field.helpText)}</p>` : '';
+  let val = rawVal;
+  if ((val === undefined || val === '') && field.systemKey === 'phone' && state.applicantData?.phone) {
+    val = state.applicantData.phone;
+  }
+
+  if (field.type === 'photo') {
+    const src = state.applicantPhoto || '';
+    return `
+      <div class="space-y-2">
+        <label class="block text-xs sm:text-sm font-bold text-white">${escapeHtml(field.label)}${reqMark}</label>
+        <div class="flex flex-wrap items-center gap-4">
+          <div class="w-24 h-24 rounded-2xl bg-canvas border border-line overflow-hidden flex items-center justify-center shrink-0">
+            ${src
+              ? `<img src="${escapeHtml(src)}" alt="Pas Foto" class="w-full h-full object-cover" />`
+              : `<span class="text-[11px] text-slate-500 text-center px-2">Belum ada foto</span>`
+            }
+          </div>
+          ${editable ? `
+            <div class="space-y-2">
+              <label class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold cursor-pointer transition-colors">
+                <span>${src ? 'Ganti Foto' : 'Pilih &amp; Crop Foto'}</span>
+                <input type="file" accept="image/*" data-apply-photo-input="${escapeHtml(fid)}" class="hidden" />
+              </label>
+              <p class="text-[11px] text-slate-400">Format JPG/PNG, akan di-crop otomatis 1:1.</p>
+            </div>
+          ` : ''}
+        </div>
+        ${helpHtml}
+      </div>
+    `;
+  }
+
+  if (field.type === 'list') {
+    const items = Array.isArray(val) ? val : [];
+    return `
+      <div class="space-y-2" data-apply-list-field="${escapeHtml(fid)}">
+        <div class="flex items-center justify-between gap-2">
+          <label class="block text-xs sm:text-sm font-bold text-white">${escapeHtml(field.label)}${reqMark}</label>
+          ${editable ? `
+            <button type="button" data-action="apply-list-add" data-field-id="${escapeHtml(fid)}"
+              class="px-2.5 py-1 rounded-lg bg-brand/15 hover:bg-brand/25 border border-brand/40 text-[11px] font-bold text-brand-soft">
+              + Tambah Entri
+            </button>
+          ` : ''}
+        </div>
+        ${helpHtml}
+        <div class="space-y-2.5">
+          ${items.length === 0 ? `<div class="p-3 rounded-xl bg-canvas/60 border border-dashed border-line text-xs text-slate-500">Belum ada entri ditambahkan.</div>` : items.map((item, i) => `
+            <div class="p-3 rounded-xl bg-canvas border border-line grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+              <input type="text" data-list-item="${escapeHtml(fid)}" data-idx="${i}" data-prop="title" value="${escapeHtml(item?.title || '')}" ${dis}
+                placeholder="Jabatan / Peran / Nama Prestasi"
+                class="sm:col-span-5 px-3 py-2 rounded-lg bg-surface border border-line text-xs text-white focus:border-brand focus:outline-none" />
+              <input type="text" data-list-item="${escapeHtml(fid)}" data-idx="${i}" data-prop="org" value="${escapeHtml(item?.org || '')}" ${dis}
+                placeholder="Organisasi / Acara / Penyelenggara"
+                class="sm:col-span-4 px-3 py-2 rounded-lg bg-surface border border-line text-xs text-white focus:border-brand focus:outline-none" />
+              <input type="text" data-list-item="${escapeHtml(fid)}" data-idx="${i}" data-prop="year" value="${escapeHtml(item?.year || '')}" ${dis}
+                placeholder="Tahun"
+                class="sm:col-span-2 px-3 py-2 rounded-lg bg-surface border border-line text-xs text-white focus:border-brand focus:outline-none" />
+              ${editable ? `
+                <button type="button" data-action="apply-list-remove" data-field-id="${escapeHtml(fid)}" data-idx="${i}"
+                  class="sm:col-span-1 px-2 py-2 rounded-lg bg-red-950/70 hover:bg-red-900 border border-red-800 text-xs font-bold text-red-200">&times;</button>
+              ` : ''}
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  if (field.type === 'long_text') {
+    const str = String(val ?? '');
+    const min = Number(field.minChars) || 0;
+    const max = Number(field.maxChars) || 0;
+    const countColor = min && str.trim().length < min ? 'text-amber-300' : 'text-emerald-400';
+    return `
+      <div>
+        <label for="apply-f-${escapeHtml(fid)}" class="block text-xs sm:text-sm font-bold text-white mb-1.5">${escapeHtml(field.label)}${reqMark}</label>
+        <textarea id="apply-f-${escapeHtml(fid)}" data-apply-field="${escapeHtml(fid)}" rows="4" ${dis} ${max ? `maxlength="${max}"` : ''}
+          class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-line text-sm text-white focus:border-brand focus:outline-none leading-relaxed">${escapeHtml(str)}</textarea>
+        <div class="flex items-center justify-between gap-2 mt-1">
+          <div class="text-[11px] text-slate-400">${escapeHtml(field.helpText || '')}</div>
+          ${(min || max) ? `<div id="apply-cnt-${escapeHtml(fid)}" class="text-[11px] font-mono ${countColor}">${str.trim().length}${min ? ` / min ${min}` : ''}${max ? ` (max ${max})` : ''} kar</div>` : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  if (field.type === 'select') {
+    const str = String(val ?? '');
+    const opts = Array.isArray(field.options) ? field.options : [];
+    return `
+      <div>
+        <label for="apply-f-${escapeHtml(fid)}" class="block text-xs sm:text-sm font-bold text-white mb-1.5">${escapeHtml(field.label)}${reqMark}</label>
+        <select id="apply-f-${escapeHtml(fid)}" data-apply-field="${escapeHtml(fid)}" ${dis}
+          class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-line text-sm text-white focus:border-brand focus:outline-none">
+          <option value="">-- Pilih --</option>
+          ${opts.map((o) => `<option value="${escapeHtml(o)}" ${str === o ? 'selected' : ''}>${escapeHtml(o)}</option>`).join('')}
+        </select>
+        ${helpHtml}
+      </div>
+    `;
+  }
+
+  if (field.type === 'multi_select') {
+    const selected = Array.isArray(val) ? val : [];
+    const opts = Array.isArray(field.options) ? field.options : [];
+    return `
+      <div>
+        <div class="block text-xs sm:text-sm font-bold text-white mb-1.5">${escapeHtml(field.label)}${reqMark}</div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          ${opts.map((o) => `
+            <label class="flex items-center gap-2.5 p-2.5 rounded-xl bg-canvas border border-line text-xs text-slate-200 cursor-pointer">
+              <input type="checkbox" data-apply-multi="${escapeHtml(fid)}" value="${escapeHtml(o)}" ${selected.includes(o) ? 'checked' : ''} ${dis} class="w-4 h-4 accent-brand" />
+              <span>${escapeHtml(o)}</span>
+            </label>
+          `).join('')}
+        </div>
+        ${helpHtml}
+      </div>
+    `;
+  }
+
+  const inputType = field.type === 'number' ? 'number' : (field.type === 'date' ? 'date' : (field.type === 'url' ? 'url' : (field.type === 'phone' ? 'tel' : 'text')));
+  return `
+    <div>
+      <label for="apply-f-${escapeHtml(fid)}" class="block text-xs sm:text-sm font-bold text-white mb-1.5">${escapeHtml(field.label)}${reqMark}</label>
+      <input id="apply-f-${escapeHtml(fid)}" data-apply-field="${escapeHtml(fid)}" type="${inputType}" value="${escapeHtml(String(val ?? ''))}" ${dis}
+        class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-line text-sm text-white focus:border-brand focus:outline-none" />
+      ${helpHtml}
+    </div>
+  `;
+}
+
+function collectCurrentSectionAnswers(sec) {
+  const existing = { ...(state.applicantForms?.[sec.id]?.answers || {}) };
+  const fields = getSortedFields(sec, false);
+  fields.forEach((f) => {
+    if (f.type === 'photo') return;
+    if (f.type === 'list') {
+      const inputs = document.querySelectorAll(`[data-list-item="${CSS.escape(f.id)}"]`);
+      const map = {};
+      inputs.forEach((inp) => {
+        const idx = Number(inp.dataset.idx);
+        const prop = inp.dataset.prop;
+        if (!map[idx]) map[idx] = { title: '', org: '', year: '' };
+        map[idx][prop] = inp.value;
+      });
+      existing[f.id] = Object.keys(map).sort((a, b) => Number(a) - Number(b)).map((k) => map[k]);
+      return;
+    }
+    if (f.type === 'multi_select') {
+      const checked = Array.from(document.querySelectorAll(`[data-apply-multi="${CSS.escape(f.id)}"]:checked`)).map((c) => c.value);
+      existing[f.id] = checked;
+      return;
+    }
+    const el = document.querySelector(`[data-apply-field="${CSS.escape(f.id)}"]`);
+    if (el) {
+      let v = el.value;
+      if (f.type === 'phone' && v.trim()) v = normalizePhone62(v);
+      existing[f.id] = v;
+    }
+  });
+  return existing;
+}
+
+function bindSectionFormEvents(sec, editable) {
+  if (!editable) return;
+  const wrap = document.getElementById('apply-section-fields');
+  if (!wrap) return;
+
+  const scheduleAutosave = (immediate = false) => {
+    clearTimeout(autosaveTimer);
+    updateSaveIndicator('Menunggu simpan...');
+    const run = () => {
+      const answers = collectCurrentSectionAnswers(sec);
+      saveSectionAnswers(sec.id, answers, { silent: true });
+    };
+    if (immediate) run();
+    else autosaveTimer = setTimeout(run, 700);
+  };
+
+  wrap.addEventListener('input', (e) => {
+    const target = e.target;
+    if (target.dataset?.applyField) {
+      const f = sec.fields?.[target.dataset.applyField];
+      if (f && f.type === 'long_text') {
+        const cntEl = document.getElementById(`apply-cnt-${target.dataset.applyField}`);
+        if (cntEl) {
+          const len = target.value.trim().length;
+          const min = Number(f.minChars) || 0;
+          const max = Number(f.maxChars) || 0;
+          cntEl.textContent = `${len}${min ? ` / min ${min}` : ''}${max ? ` (max ${max})` : ''} kar`;
+          cntEl.className = `text-[11px] font-mono ${min && len < min ? 'text-amber-300' : 'text-emerald-400'}`;
+        }
+      }
+    }
+    scheduleAutosave(false);
+  });
+
+  wrap.addEventListener('change', (e) => {
+    const target = e.target;
+    if (target.dataset?.applyPhotoInput) {
+      const file = target.files?.[0];
+      target.value = '';
+      if (!file) return;
+      import('./cropper.js').then((cropper) => {
+        state.picCropOnApply = async (dataUrl) => {
+          try {
+            const periodId = state.applicantPeriodId;
+            const uid = state.user?.uid;
+            if (!periodId || !uid) return;
+            await set(ref(db, `recruitment/periods/${periodId}/photos/${uid}`), dataUrl);
+            state.applicantPhoto = dataUrl;
+            const answers = collectCurrentSectionAnswers(sec);
+            await saveSectionAnswers(sec.id, answers, { silent: true });
+            showToast('Pas foto berhasil disimpan!', 'success');
+            renderApplicantPortalView();
+          } catch (err) {
+            handleWriteError(err, 'Gagal menyimpan pas foto');
+          }
+        };
+        cropper.openPicCropModal(file);
+      });
+      return;
+    }
+    scheduleAutosave(true);
+  });
+}
+
+async function handleApplicantAction(action, actionEl) {
+  if (!state.isApplicant) return;
+  const sections = getSortedSections(state.applicantSections, false);
+
+  if (action === 'apply-preview-cv') {
+    const mod = await import('./cv-template.js');
+    mod.openCvPreviewModal({
+      periodName: periodMeta?.name || `Open Recruitment ${periodMeta?.gen || ''}`.trim(),
+      applicant: state.applicantData || {},
+      sections: state.applicantSections || {},
+      forms: state.applicantForms || {},
+      photoDataUrl: state.applicantPhoto || ''
+    });
+    return;
+  }
+
+  if (action === 'apply-open-section') {
+    const nextSecId = actionEl.dataset.secId;
+    if (state.applicantActiveSectionId && isApplicantEditable()) {
+      const prevSec = sections.find((s) => s.id === state.applicantActiveSectionId);
+      if (prevSec) {
+        clearTimeout(autosaveTimer);
+        await saveSectionAnswers(prevSec.id, collectCurrentSectionAnswers(prevSec), { silent: true });
+      }
+    }
+    state.applicantActiveSectionId = nextSecId || null;
+    renderApplicantPortalView();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    return;
+  }
+
+  if (action === 'apply-back-overview') {
+    if (state.applicantActiveSectionId && isApplicantEditable()) {
+      const curSec = sections.find((s) => s.id === state.applicantActiveSectionId);
+      if (curSec) {
+        clearTimeout(autosaveTimer);
+        await saveSectionAnswers(curSec.id, collectCurrentSectionAnswers(curSec), { silent: true });
+      }
+    }
+    state.applicantActiveSectionId = null;
+    renderApplicantPortalView();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    return;
+  }
+
+  if (action === 'apply-save-now') {
+    const curSec = sections.find((s) => s.id === (actionEl.dataset.secId || state.applicantActiveSectionId));
+    if (curSec) {
+      clearTimeout(autosaveTimer);
+      await saveSectionAnswers(curSec.id, collectCurrentSectionAnswers(curSec), { silent: false });
+      renderApplicantPortalView();
+    }
+    return;
+  }
+
+  if (action === 'apply-list-add' || action === 'apply-list-remove') {
+    if (!isApplicantEditable()) return;
+    const curSec = sections.find((s) => s.id === state.applicantActiveSectionId);
+    const fid = actionEl.dataset.fieldId;
+    if (!curSec || !fid) return;
+    const answers = collectCurrentSectionAnswers(curSec);
+    const list = Array.isArray(answers[fid]) ? [...answers[fid]] : [];
+    if (action === 'apply-list-add') {
+      list.push({ title: '', org: '', year: '' });
+    } else {
+      const idx = Number(actionEl.dataset.idx);
+      if (idx >= 0 && idx < list.length) list.splice(idx, 1);
+    }
+    answers[fid] = list;
+    state.applicantForms = {
+      ...(state.applicantForms || {}),
+      [curSec.id]: { answers, updatedAt: serverNow() }
+    };
+    renderApplicantPortalView();
+    saveSectionAnswers(curSec.id, answers, { silent: true });
+  }
+}
+
+export {
+  handleApplicantAction,
+  isApplicantEditable,
+  renderApplicantPortalView,
+  subscribeApplicantData,
+  unsubscribeApplicantData
+};

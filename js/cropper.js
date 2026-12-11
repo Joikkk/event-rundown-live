@@ -537,7 +537,9 @@ async function openPicCropModal(file) {
 
 function applyPicCrop() {
   const session = state.picCropSession;
-  if (!session || !state.picEditDraft) {
+  const customCb = typeof state.picCropOnApply === 'function' ? state.picCropOnApply : null;
+  if (!session || (!state.picEditDraft && !customCb)) {
+    state.picCropOnApply = null;
     closePicCropModal();
     return;
   }
@@ -560,6 +562,12 @@ function applyPicCrop() {
   octx.drawImage(session.img, -session.img.naturalWidth / 2, -session.img.naturalHeight / 2);
 
   const croppedDataUrl = outCanvas.toDataURL('image/jpeg', 0.8);
+  if (customCb) {
+    state.picCropOnApply = null;
+    closePicCropModal();
+    customCb(croppedDataUrl);
+    return;
+  }
   state.picEditDraft.photoDataUrl = croppedDataUrl;
   closePicCropModal();
   renderPicFormModal();

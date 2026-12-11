@@ -173,6 +173,24 @@ const PERMISSION_GROUPS = [
         hint: 'Mengubah target kas, menyetujui/menolak pembayaran PIC, mencatat kas masuk/keluar, dan mengganti Active Gen.'
       }
     ]
+  },
+  {
+    node: 'recruitment',
+    title: 'Recruitment (Oprec)',
+    description: 'Kontrol akses modul Open Recruitment (folder Oprec, pendaftar, form builder, follow-up, seleksi, dan aktivasi).',
+    accent: 'brand',
+    items: [
+      {
+        key: 'recruitmentRead',
+        label: 'Lihat Recruitment',
+        hint: 'Membuka dashboard Recruitment, melihat daftar pendaftar, progres pengisian, dan riwayat follow-up.'
+      },
+      {
+        key: 'recruitmentWrite',
+        label: 'Kelola Recruitment & Form',
+        hint: 'Membuat folder Oprec baru, mengatur form builder & jadwal buka/tutup, follow-up, seleksi, serta menghapus pendaftar draft.'
+      }
+    ]
   }
 ];
 
@@ -321,6 +339,14 @@ function normalizePermissions(raw, fallbackUid = null) {
   }
   if (raw.edufairWrite === undefined) {
     normalized.edufairWrite = raw.picAttendanceWrite === true;
+  }
+  if (raw.recruitmentRead === undefined) {
+    const isBphOrAdminRole = state.accountRole === 'bph' || state.accountRole === 'admin';
+    normalized.recruitmentRead = isBphOrAdminRole;
+  }
+  if (raw.recruitmentWrite === undefined) {
+    const isBphOrAdminRole = state.accountRole === 'bph' || state.accountRole === 'admin';
+    normalized.recruitmentWrite = isBphOrAdminRole;
   }
   return normalized;
 }
@@ -718,6 +744,29 @@ function resolveDefaultBankAccountName(pic, profile) {
   return '';
 }
 
+function isApplicantUser() {
+  return Boolean(
+    state.isApplicant &&
+    state.user &&
+    !state.isMaster &&
+    !state.isAdmin &&
+    !state.isMember &&
+    state.accountRole === 'applicant'
+  );
+}
+
+function canAccessRecruitment() {
+  if (!state.user || state.accountStatus === 'deactive' || isApplicantUser()) return false;
+  if (isMasterUser()) return true;
+  return state.permissions?.recruitmentRead === true || state.permissions?.recruitmentWrite === true;
+}
+
+function canManageRecruitment() {
+  if (!state.user || state.accountStatus === 'deactive' || isApplicantUser()) return false;
+  if (isMasterUser()) return true;
+  return state.permissions?.recruitmentWrite === true;
+}
+
 export {
   GEN_PRESET_OPTIONS,
   PERMISSION_GROUPS,
@@ -755,6 +804,9 @@ export {
   canDeleteEdufair,
   canViewAbsenEdufair,
   canSelfAssignEdufair,
+  isApplicantUser,
+  canAccessRecruitment,
+  canManageRecruitment,
   resolveDefaultBankAccountName,
   getLegacyFallbackPermissions,
   normalizePermissions,

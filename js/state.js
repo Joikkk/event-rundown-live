@@ -118,6 +118,47 @@ const state = {
   importTarget: 'room', // 'draft' | 'room'
   importPendingFile: null, // { file, kind: 'image'|'pdf'|'spreadsheet', previewUrl }
   importItems: [], // editable parsed rows inside modal-import
+  // Recruitment & Applicant Mode State
+  isApplicant: false,
+  applicantPeriodId: null,
+  applicantData: null,
+  applicantConfig: null,
+  applicantSections: null,
+  applicantForms: {},
+  applicantPhoto: '',
+  applicantUnsubs: [],
+  applicantActiveSectionId: null,
+  applicantSaving: false,
+  pendingRedirectHash: '',
+  roomsUnsub: null,
+  publicOprecStatus: {
+    loaded: false,
+    activePeriodId: null,
+    name: '',
+    gen: '',
+    isOpen: false,
+    closeAt: null
+  },
+  // BPH Recruitment Dashboard State
+  recruitmentActivePeriodId: null,
+  recruitmentPeriodList: {},
+  recruitmentSelectedPeriodId: null,
+  recruitmentConfig: null,
+  recruitmentSections: {},
+  recruitmentApplicants: {},
+  recruitmentTab: 'applicants', // 'applicants' | 'settings' (Phase 2/3: 'selection' | 'schedule')
+  recruitmentSearch: '',
+  recruitmentFilterProgress: 'all', // 'all' | 'incomplete' | 'zero' | 'complete'
+  recruitmentFilterFollowUp: 'all', // 'all' | 'none' | 'done'
+  recruitmentFilterMajor: 'all',
+  recruitmentFilterStatus: 'all',
+  recruitmentPage: 1,
+  recruitmentSelectedUids: [],
+  recruitmentDetailUid: null,
+  recruitmentUnsubs: [],
+  recruitmentPeriodUnsubs: [],
+  recruitmentLoaded: false,
+  picCropOnApply: null,
   confirmCallback: null
 };
 
