@@ -3764,6 +3764,8 @@ document.addEventListener('keydown', (e) => {
     }
 
     if (activeInput && !e.target?.closest?.('#camvis-custom-calendar')) {
+      const lbl = e.target?.closest?.('label[for]');
+      if (lbl && activeInput.id && lbl.htmlFor === activeInput.id) return;
       closeCustomCal();
     }
   });

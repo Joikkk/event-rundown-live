@@ -4208,6 +4208,10 @@ input[type="date"]::-webkit-clear-button {
   margin: 0 !important;
   padding: 0 !important;
 }
+#camvis-custom-calendar {
+  z-index: 9999 !important;
+  max-width: calc(100vw - 24px);
+}
 input[type="date"].camvis-date-open {
   border-color: rgba(56, 189, 248, 0.72) !important;
   box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.16) !important;
