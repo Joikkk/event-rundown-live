@@ -356,6 +356,8 @@ function purgeProtectedDOM() {
   if (recModalRoot) recModalRoot.innerHTML = '';
   const fbModalRoot = document.getElementById('fb-editor-modal-root');
   if (fbModalRoot) fbModalRoot.innerHTML = '';
+  document.getElementById('cv-preview-modal-root')?.remove();
+  document.body.classList.remove('cv-print-active');
   const picFormMount = document.getElementById('pic-form-mount');
   if (picFormMount) picFormMount.innerHTML = '';
   const picCropMount = document.getElementById('pic-crop-mount');
@@ -711,14 +713,16 @@ async function activateApplicantSession(user, registryVal, wasJustLoggedIn = fal
   } catch (_) {}
   const appVal = appSnap ? appSnap.val() : null;
 
-  if (appVal && appVal.status === 'deleted') {
+  if (!appVal || appVal.status === 'deleted') {
     resetSessionState({ accountStatus: 'guest', authResolved: true, clearActivity: true, stopIdle: true });
     state.loaded = true;
     guardAndResolveRoute({ silentRedirect: true });
     updateAuthUI();
     renderAll();
     try { await signOut(auth); } catch (_) {}
-    const delMsg = 'Pendaftaran kamu telah dihapus. Hubungi tim Camvis.';
+    const delMsg = appVal?.status === 'deleted'
+      ? 'Pendaftaran kamu telah dihapus. Hubungi tim Camvis.'
+      : 'Data pendaftaran tidak ditemukan atau periode telah dihapus. Hubungi tim Camvis.';
     loadMod('loginPage').then((m) => m.showLoginPageError(delMsg));
     showToast(delMsg, 'error');
     return true;
@@ -910,6 +914,7 @@ onAuthStateChanged(auth, async (user) => {
       }
       const deactiveMsg = 'Akun Anda sedang dinonaktifkan (Deactive). Hubungi Master Admin untuk mengaktifkan kembali.';
       if (wasJustLoggedIn) {
+        loadMod('loginPage').then((m) => m.showLoginPageError(deactiveMsg));
         const errBox = document.getElementById('login-error');
         if (errBox) {
           errBox.textContent = deactiveMsg;
@@ -2001,10 +2006,8 @@ window.addEventListener('resize', () => {
   const nextWidth = window.innerWidth;
   const widthChanged = nextWidth !== lastResizeWidth;
   lastResizeWidth = nextWidth;
-  // Mobile virtual keyboard open/close only changes innerHeight; avoid wiping focused inputs
-  const activeEl = document.activeElement;
-  const isTyping = Boolean(activeEl && /^(INPUT|TEXTAREA|SELECT)$/.test(activeEl.tagName));
-  if (!widthChanged && isTyping) return;
+  // Mobile virtual keyboard / URL bar only changes innerHeight; never rebuild views on height-only resize
+  if (!widthChanged) return;
   if (resizeGuardTimer) clearTimeout(resizeGuardTimer);
   resizeGuardTimer = setTimeout(() => {
     if (!state.authResolved || !state.loaded) return;
@@ -2567,7 +2570,13 @@ document.getElementById('btn-logout').addEventListener('click', () => {
 });
 
 // Password visibility toggle on Login Page
-document.getElementById('btn-toggle-login-password')?.addEventListener('click', () => {
+const modalLoginToggleBtn = document.getElementById('btn-toggle-login-password');
+modalLoginToggleBtn?.addEventListener('mousedown', (e) => {
+  e.preventDefault();
+});
+modalLoginToggleBtn?.addEventListener('click', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
   const passEl = document.getElementById('login-password');
   const eyeOff = document.getElementById('icon-login-eye-off');
   const eyeOn = document.getElementById('icon-login-eye-on');
@@ -2671,8 +2680,16 @@ document.getElementById('form-login').addEventListener('submit', async (e) => {
     state.justLoggedIn = false;
     clearAdminActivity();
     let msg = 'Login gagal. Periksa kembali email dan password Anda.';
-    if (err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password' || err.code === 'auth/user-not-found') {
-      msg = 'Email atau password tidak sesuai.';
+    if (err.code === 'auth/user-not-found') {
+      msg = 'Email tidak terdaftar di sistem Camvis.';
+    } else if (err.code === 'auth/wrong-password') {
+      msg = 'Password yang dimasukkan salah.';
+    } else if (err.code === 'auth/invalid-credential') {
+      msg = 'Email tidak terdaftar atau password salah.';
+    } else if (err.code === 'auth/invalid-email') {
+      msg = 'Format alamat email tidak valid.';
+    } else if (err.code === 'auth/user-disabled') {
+      msg = 'Akun ini dinonaktifkan. Hubungi admin Camvis.';
     } else if (err.code === 'auth/too-many-requests') {
       msg = 'Terlalu banyak percobaan login. Silakan coba beberapa saat lagi.';
     } else if (err.code === 'auth/network-request-failed') {
@@ -2680,6 +2697,8 @@ document.getElementById('form-login').addEventListener('submit', async (e) => {
     }
     errBox.textContent = msg;
     errBox.classList.remove('d-none');
+    try { errBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
+    showToast(msg, 'error');
   } finally {
     submitBtn.disabled = false;
     if (submitLabel) submitLabel.textContent = 'Login';
@@ -3262,7 +3281,11 @@ document.addEventListener('click', (e) => {
   }
 
   if (action.startsWith('rec-')) {
-    loadMod('recruitment').then((m) => m.handleRecruitmentAction(action, actionEl));
+    if (modCache.recruitment) {
+      modCache.recruitment.handleRecruitmentAction(action, actionEl);
+    } else {
+      loadMod('recruitment').then((m) => m.handleRecruitmentAction(action, actionEl));
+    }
     return;
   }
 
@@ -3751,6 +3774,11 @@ document.addEventListener('keydown', (e) => {
       callIfLoaded('accounts', 'closeAddAccountModal');
       return;
     }
+    if (document.getElementById('cv-preview-modal-root')) {
+      document.getElementById('cv-preview-modal-root').remove();
+      document.body.classList.remove('cv-print-active');
+      return;
+    }
     const fbRoot = document.getElementById('fb-editor-modal-root');
     if (fbRoot && fbRoot.innerHTML !== '') {
       fbRoot.innerHTML = '';
@@ -3927,14 +3955,32 @@ document.addEventListener('keydown', (e) => {
     }
 
     const canClear = !activeInput.required && Boolean(selectedIso);
+    const curYear = new Date().getFullYear();
+    const minYear = Math.min(1950, viewYear);
+    const maxYear = Math.max(curYear + 10, viewYear);
+    const yearOpts = [];
+    for (let y = maxYear; y >= minYear; y -= 1) {
+      yearOpts.push(`<option value="${y}" ${y === viewYear ? 'selected' : ''}>${y}</option>`);
+    }
+    const monthOpts = MONTHS_ID.map(
+      (label, idx) => `<option value="${idx}" ${idx === viewMonth ? 'selected' : ''}>${label}</option>`
+    ).join('');
+
     const html = `
-      <div id="camvis-custom-calendar" class="fixed z-[85] w-72 max-w-[calc(100vw-24px)] bg-surface border border-line-strong rounded-2xl shadow-2xl p-3.5 space-y-3" role="dialog" aria-label="Pilih Tanggal">
-        <div class="flex items-center justify-between gap-2">
-          <button type="button" data-ccal="prev" class="p-1.5 rounded-lg bg-elevated hover:bg-slate-700 text-slate-200 border border-line transition-colors" title="Bulan Sebelumnya" aria-label="Bulan Sebelumnya">
+      <div id="camvis-custom-calendar" class="fixed z-[85] w-80 max-w-[calc(100vw-24px)] bg-surface border border-line-strong rounded-2xl shadow-2xl p-3.5 space-y-3" role="dialog" aria-label="Pilih Tanggal">
+        <div class="flex items-center justify-between gap-1.5">
+          <button type="button" data-ccal="prev" class="p-1.5 rounded-lg bg-elevated hover:bg-slate-700 text-slate-200 border border-line transition-colors shrink-0" title="Bulan Sebelumnya" aria-label="Bulan Sebelumnya">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 18 9 12 15 6"></polyline></svg>
           </button>
-          <div class="text-xs font-extrabold text-white tracking-wide">${MONTHS_ID[viewMonth]} ${viewYear}</div>
-          <button type="button" data-ccal="next" class="p-1.5 rounded-lg bg-elevated hover:bg-slate-700 text-slate-200 border border-line transition-colors" title="Bulan Berikutnya" aria-label="Bulan Berikutnya">
+          <div class="flex items-center gap-1.5 flex-1 min-w-0">
+            <select data-ccal-month aria-label="Pilih Bulan" class="flex-1 min-w-0 px-2 py-1 rounded-lg bg-canvas border border-line text-xs font-extrabold text-white focus:border-brand focus:outline-none cursor-pointer">
+              ${monthOpts}
+            </select>
+            <select data-ccal-year aria-label="Pilih Tahun" class="w-[74px] shrink-0 px-2 py-1 rounded-lg bg-canvas border border-line text-xs font-extrabold font-mono text-white focus:border-brand focus:outline-none cursor-pointer">
+              ${yearOpts.join('')}
+            </select>
+          </div>
+          <button type="button" data-ccal="next" class="p-1.5 rounded-lg bg-elevated hover:bg-slate-700 text-slate-200 border border-line transition-colors shrink-0" title="Bulan Berikutnya" aria-label="Bulan Berikutnya">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 18 15 12 9 6"></polyline></svg>
           </button>
         </div>
@@ -3955,6 +4001,21 @@ document.addEventListener('keydown', (e) => {
     const calEl = document.getElementById('camvis-custom-calendar');
     if (!calEl) return;
 
+    calEl.querySelector('[data-ccal-month]')?.addEventListener('change', (ev) => {
+      const nextMo = Number(ev.target.value);
+      if (Number.isInteger(nextMo) && nextMo >= 0 && nextMo <= 11) {
+        viewMonth = nextMo;
+        renderCustomCal();
+      }
+    });
+    calEl.querySelector('[data-ccal-year]')?.addEventListener('change', (ev) => {
+      const nextYr = Number(ev.target.value);
+      if (Number.isInteger(nextYr) && nextYr >= 1900 && nextYr <= 2200) {
+        viewYear = nextYr;
+        renderCustomCal();
+      }
+    });
+
     const reposition = () => positionCustomCal(calEl, activeInput);
     reposition();
     if (cleanupPos) cleanupPos();
@@ -3965,6 +4026,8 @@ document.addEventListener('keydown', (e) => {
       window.removeEventListener('resize', reposition);
     };
   };
+
+  let closedOnMouseDownInput = null;
 
   const openForInput = (inputEl) => {
     if (!inputEl || inputEl.disabled || inputEl.readOnly) return;
@@ -3985,7 +4048,13 @@ document.addEventListener('keydown', (e) => {
     const inp = e.target?.closest?.('input[type="date"]');
     if (inp && !inp.disabled && !inp.readOnly) {
       e.preventDefault();
-      openForInput(inp);
+      if (activeInput === inp && document.getElementById('camvis-custom-calendar')) {
+        closedOnMouseDownInput = inp;
+        closeCustomCal();
+      } else {
+        closedOnMouseDownInput = null;
+        openForInput(inp);
+      }
     }
   });
 
@@ -4018,6 +4087,10 @@ document.addEventListener('keydown', (e) => {
     const inp = e.target?.closest?.('input[type="date"]');
     if (inp && !inp.disabled && !inp.readOnly) {
       e.preventDefault();
+      if (closedOnMouseDownInput === inp) {
+        closedOnMouseDownInput = null;
+        return;
+      }
       if (!document.getElementById('camvis-custom-calendar') || activeInput !== inp) {
         openForInput(inp);
       }

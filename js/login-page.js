@@ -17,6 +17,30 @@ const STUDENT_EMAIL_RE = /^[^@\s]+@student\.umn\.ac\.id$/i;
 let currentPane = 'login'; // 'login' | 'forgot' | 'signup'
 let oprecFetchPromise = null;
 let onSignupCompleteCb = null;
+let pendingLoginError = '';
+
+const PRESERVED_LOGIN_FIELDS = [
+  'lp-login-email',
+  'lp-login-password',
+  'lp-forgot-email',
+  'lp-signup-email',
+  'lp-signup-phone',
+  'lp-signup-pass',
+  'lp-signup-pass2'
+];
+
+function formatAuthErrorMessage(err) {
+  const code = err?.code || '';
+  if (code === 'auth/user-not-found') return 'Email tidak terdaftar di sistem Camvis.';
+  if (code === 'auth/wrong-password') return 'Password yang dimasukkan salah.';
+  if (code === 'auth/invalid-credential') return 'Email tidak terdaftar atau password salah.';
+  if (code === 'auth/invalid-email') return 'Format alamat email tidak valid.';
+  if (code === 'auth/user-disabled') return 'Akun ini dinonaktifkan. Hubungi admin Camvis.';
+  if (code === 'auth/missing-password') return 'Password wajib diisi.';
+  if (code === 'auth/too-many-requests') return 'Terlalu banyak percobaan login. Silakan coba beberapa saat lagi.';
+  if (code === 'auth/network-request-failed') return 'Koneksi internet bermasalah. Periksa jaringan lalu coba lagi.';
+  return 'Login gagal. Periksa kembali email dan password Anda.';
+}
 
 function normalizePhone62(raw) {
   let digits = String(raw || '').replace(/\D+/g, '');
@@ -102,10 +126,11 @@ function setLoginSignupCallback(cb) {
 
 function setLoginPagePane(pane) {
   currentPane = pane;
-  renderLoginPageView({ keepPane: true });
+  pendingLoginError = '';
+  renderLoginPageView({ keepPane: true, force: true });
 }
 
-function renderLoginPageView({ isDaftarRoute = false, keepPane = false } = {}) {
+function renderLoginPageView({ isDaftarRoute = false, keepPane = false, force = false } = {}) {
   const container = document.getElementById('view-login');
   if (!container) return;
 
@@ -123,7 +148,35 @@ function renderLoginPageView({ isDaftarRoute = false, keepPane = false } = {}) {
 
   const showClosedNotice = isDaftarRoute && s.loaded && !oprecOpen;
   const deadlineText = s.closeAt ? formatDeadlineReadable(s.closeAt) : '';
+  const renderKey = `${currentPane}|${oprecOpen ? 1 : 0}|${showClosedNotice ? 1 : 0}|${genLabel}|${deadlineText}`;
 
+  // Skip rebuilding DOM when pane & Oprec state are unchanged so typed values & focus never disappear
+  if (!force && container.dataset.renderedKey === renderKey && container.children.length > 0) {
+    if (pendingLoginError && currentPane === 'login') {
+      showLoginPageError(pendingLoginError, { scroll: false });
+    }
+    return;
+  }
+
+  // Snapshot typed values, visibility types, active error, and focus before any structural re-render
+  const savedValues = {};
+  const savedTypes = {};
+  PRESERVED_LOGIN_FIELDS.forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) {
+      savedValues[id] = el.value;
+      if (el.type === 'text' || el.type === 'password') savedTypes[id] = el.type;
+    }
+  });
+  const activeErrEl = document.getElementById('lp-login-error');
+  const existingErrMsg = (activeErrEl && !activeErrEl.classList.contains('d-none'))
+    ? activeErrEl.textContent
+    : '';
+  const prevFocusId = document.activeElement?.id || '';
+  const prevSelStart = typeof document.activeElement?.selectionStart === 'number' ? document.activeElement.selectionStart : null;
+  const prevSelEnd = typeof document.activeElement?.selectionEnd === 'number' ? document.activeElement.selectionEnd : null;
+
+  container.dataset.renderedKey = renderKey;
   container.innerHTML = `
     <div class="camvis-login-shell">
       <!-- Mobile Hero -->
@@ -167,6 +220,34 @@ function renderLoginPageView({ isDaftarRoute = false, keepPane = false } = {}) {
   `;
 
   bindLoginPageEvents();
+
+  PRESERVED_LOGIN_FIELDS.forEach((id) => {
+    const el = document.getElementById(id);
+    if (el && savedValues[id]) el.value = savedValues[id];
+    if (el && savedTypes[id] === 'text' && el.type === 'password') {
+      el.type = 'text';
+      const prefix = id === 'lp-login-password' ? 'lp' : (id === 'lp-signup-pass' ? 'lps' : (id === 'lp-signup-pass2' ? 'lps2' : ''));
+      if (prefix) {
+        document.getElementById(`${prefix}-eye-off`)?.classList.add('d-none');
+        document.getElementById(`${prefix}-eye-on`)?.classList.remove('d-none');
+      }
+    }
+  });
+
+  const restoredErr = pendingLoginError || existingErrMsg;
+  if (restoredErr && currentPane === 'login') {
+    showLoginPageError(restoredErr, { scroll: false });
+  }
+
+  if (prevFocusId && PRESERVED_LOGIN_FIELDS.includes(prevFocusId)) {
+    const nextFocusEl = document.getElementById(prevFocusId);
+    if (nextFocusEl) {
+      nextFocusEl.focus();
+      if (prevSelStart !== null && prevSelEnd !== null && typeof nextFocusEl.setSelectionRange === 'function') {
+        try { nextFocusEl.setSelectionRange(prevSelStart, prevSelEnd); } catch (_) {}
+      }
+    }
+  }
 }
 
 function eyeToggleIconsHtml(prefix) {
@@ -195,8 +276,8 @@ function renderLoginPaneHtml(oprecOpen, genLabel) {
         </p>
       </div>
 
-      <form id="lp-form-login" autocomplete="on" class="space-y-4">
-        <div id="lp-login-error" class="d-none p-3 rounded-xl bg-red-950/80 border border-red-700 text-xs font-medium text-red-200 text-center"></div>
+      <form id="lp-form-login" autocomplete="on" novalidate class="space-y-4">
+        <div id="lp-login-error" role="alert" aria-live="assertive" class="d-none p-3.5 rounded-xl bg-red-950/90 border border-red-500/70 text-xs sm:text-sm font-semibold text-red-100 text-center shadow-lg"></div>
 
         <div>
           <label for="lp-login-email" class="camvis-sr-only">Email</label>
@@ -221,7 +302,7 @@ function renderLoginPaneHtml(oprecOpen, genLabel) {
             <input id="lp-login-password" type="password" required autocomplete="current-password"
               placeholder="Password"
               class="camvis-login-input text-sm" />
-            <button id="lp-toggle-pass" type="button" class="text-slate-400 hover:text-white transition-colors shrink-0 p-0.5" aria-label="Tampilkan atau sembunyikan password">
+            <button id="lp-toggle-pass" type="button" class="text-slate-400 hover:text-white transition-colors shrink-0 p-1" aria-label="Tampilkan atau sembunyikan password">
               ${eyeToggleIconsHtml('lp')}
             </button>
           </div>
@@ -235,7 +316,7 @@ function renderLoginPaneHtml(oprecOpen, genLabel) {
         <div class="pt-1">
           <button id="lp-btn-submit-login" type="submit"
             class="camvis-login-btn w-full py-3.5 px-5 rounded-xl text-sm font-extrabold tracking-wide flex items-center justify-center gap-1.5">
-            <span>Login</span>
+            <span id="lp-btn-submit-login-text">Login</span>
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="9 18 15 12 9 6"></polyline>
             </svg>
@@ -357,7 +438,7 @@ function renderSignupPaneHtml(genLabel, deadlineText) {
             <input id="lp-signup-pass" type="password" required minlength="6" autocomplete="new-password"
               placeholder="Minimal 6 karakter"
               class="camvis-login-input text-sm" />
-            <button id="lp-toggle-signup-pass" type="button" class="text-slate-400 hover:text-white transition-colors shrink-0 p-0.5" aria-label="Tampilkan atau sembunyikan password">
+            <button id="lp-toggle-signup-pass" type="button" class="text-slate-400 hover:text-white transition-colors shrink-0 p-1" aria-label="Tampilkan atau sembunyikan password">
               ${eyeToggleIconsHtml('lps')}
             </button>
           </div>
@@ -373,6 +454,9 @@ function renderSignupPaneHtml(genLabel, deadlineText) {
             <input id="lp-signup-pass2" type="password" required minlength="6" autocomplete="new-password"
               placeholder="Ulangi password"
               class="camvis-login-input text-sm" />
+            <button id="lp-toggle-signup-pass2" type="button" class="text-slate-400 hover:text-white transition-colors shrink-0 p-1" aria-label="Tampilkan atau sembunyikan konfirmasi password">
+              ${eyeToggleIconsHtml('lps2')}
+            </button>
           </div>
         </div>
 
@@ -392,7 +476,15 @@ function renderSignupPaneHtml(genLabel, deadlineText) {
 }
 
 function bindPasswordToggle(btnId, inputId, eyePrefix) {
-  document.getElementById(btnId)?.addEventListener('click', () => {
+  const btn = document.getElementById(btnId);
+  if (!btn) return;
+  // Keep focus inside the password field so mobile keyboard does not dismiss and trigger layout jitter
+  btn.addEventListener('mousedown', (e) => {
+    e.preventDefault();
+  });
+  btn.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
     const passEl = document.getElementById(inputId);
     if (!passEl) return;
     const showing = passEl.type === 'text';
@@ -405,6 +497,7 @@ function bindPasswordToggle(btnId, inputId, eyePrefix) {
 function bindLoginPageEvents() {
   bindPasswordToggle('lp-toggle-pass', 'lp-login-password', 'lp');
   bindPasswordToggle('lp-toggle-signup-pass', 'lp-signup-pass', 'lps');
+  bindPasswordToggle('lp-toggle-signup-pass2', 'lp-signup-pass2', 'lps2');
 
   document.getElementById('lp-btn-forgot')?.addEventListener('click', () => {
     const prefill = document.getElementById('lp-login-email')?.value?.trim() || '';
@@ -440,32 +533,35 @@ function bindLoginPageEvents() {
     const password = document.getElementById('lp-login-password')?.value || '';
     const errBox = document.getElementById('lp-login-error');
     const btn = document.getElementById('lp-btn-submit-login');
+    const btnLabel = document.getElementById('lp-btn-submit-login-text');
+    pendingLoginError = '';
     if (errBox) errBox.classList.add('d-none');
-    if (btn) {
-      btn.disabled = true;
-      btn.textContent = 'Memproses...';
+
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      const msg = 'Masukkan alamat email yang valid terlebih dahulu.';
+      showLoginPageError(msg);
+      showToast(msg, 'error');
+      return;
     }
+    if (!password) {
+      const msg = 'Password wajib diisi.';
+      showLoginPageError(msg);
+      showToast(msg, 'error');
+      return;
+    }
+
+    if (btn) btn.disabled = true;
+    if (btnLabel) btnLabel.textContent = 'Memproses...';
     try {
       state.justLoggedIn = true;
       await signInWithEmailAndPassword(auth, email, password);
     } catch (err) {
       state.justLoggedIn = false;
-      let msg = 'Login gagal. Periksa kembali email dan password Anda.';
-      if (err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password' || err.code === 'auth/user-not-found') {
-        msg = 'Email atau password tidak sesuai.';
-      } else if (err.code === 'auth/too-many-requests') {
-        msg = 'Terlalu banyak percobaan login. Silakan coba beberapa saat lagi.';
-      } else if (err.code === 'auth/network-request-failed') {
-        msg = 'Koneksi internet bermasalah. Coba lagi.';
-      }
-      if (errBox) {
-        errBox.textContent = msg;
-        errBox.classList.remove('d-none');
-      }
-      if (btn) {
-        btn.disabled = false;
-        btn.textContent = 'Login';
-      }
+      const msg = formatAuthErrorMessage(err);
+      showLoginPageError(msg);
+      showToast(msg, 'error');
+      if (btn) btn.disabled = false;
+      if (btnLabel) btnLabel.textContent = 'Login';
     }
   });
 
@@ -481,10 +577,12 @@ function bindLoginPageEvents() {
     okBox?.classList.add('d-none');
 
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      const msg = 'Masukkan alamat email yang valid terlebih dahulu.';
       if (errBox) {
-        errBox.textContent = 'Masukkan alamat email yang valid terlebih dahulu.';
+        errBox.textContent = msg;
         errBox.classList.remove('d-none');
       }
+      showToast(msg, 'error');
       return;
     }
 
@@ -501,10 +599,12 @@ function bindLoginPageEvents() {
       if (err?.code === 'auth/invalid-email') msg = 'Format alamat email tidak valid.';
       else if (err?.code === 'auth/user-not-found') msg = 'Email tidak terdaftar di sistem Camvis.';
       else if (err?.code === 'auth/too-many-requests') msg = 'Terlalu banyak permintaan reset. Coba beberapa menit lagi.';
+      else if (err?.code === 'auth/network-request-failed') msg = 'Koneksi internet bermasalah. Coba lagi.';
       if (errBox) {
         errBox.textContent = msg;
         errBox.classList.remove('d-none');
       }
+      showToast(msg, 'error');
     } finally {
       if (btn) { btn.disabled = false; btn.textContent = 'Kirim Link Reset'; }
     }
@@ -524,7 +624,9 @@ function bindLoginPageEvents() {
       if (errBox) {
         errBox.textContent = msg;
         errBox.classList.remove('d-none');
+        errBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }
+      showToast(msg, 'error');
     };
     errBox?.classList.add('d-none');
 
@@ -558,9 +660,12 @@ function bindLoginPageEvents() {
 
     const periodId = state.publicOprecStatus.activePeriodId;
     state.applicantSignupInProgress = true;
+    let createdUser = null;
+    let registryWritten = false;
     try {
       const cred = await createUserWithEmailAndPassword(auth, email, pass);
       const user = cred.user;
+      createdUser = user;
       const now = serverNow();
 
       // Sequential writes so RTDB rules on applicants/$uid can verify registry/$uid/periodId
@@ -569,6 +674,7 @@ function bindLoginPageEvents() {
         email,
         createdAt: now
       });
+      registryWritten = true;
 
       let formVersion = 1;
       try {
@@ -597,12 +703,17 @@ function bindLoginPageEvents() {
       });
 
       state.applicantSignupInProgress = false;
+      pendingLoginError = '';
       showToast('Akun pendaftar berhasil dibuat! Selamat mengisi form.', 'success');
       if (typeof onSignupCompleteCb === 'function') {
         await onSignupCompleteCb(user);
       }
     } catch (err) {
       state.applicantSignupInProgress = false;
+      // Avoid leaving an orphan Auth account if RTDB rejected registry write (e.g. Oprec closed mid-submit)
+      if (createdUser && !registryWritten) {
+        try { await createdUser.delete(); } catch (_) {}
+      }
       if (auth.currentUser) {
         try { await signOut(auth); } catch (_) {}
       }
@@ -625,17 +736,31 @@ function bindLoginPageEvents() {
   });
 }
 
-function showLoginPageError(msg) {
+function showLoginPageError(msg, { scroll = true } = {}) {
+  pendingLoginError = msg || '';
   const errBox = document.getElementById('lp-login-error');
   if (errBox) {
+    if (!msg) {
+      errBox.textContent = '';
+      errBox.classList.add('d-none');
+      return;
+    }
     errBox.textContent = msg;
     errBox.classList.remove('d-none');
+    if (scroll) {
+      try { errBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
+    }
   }
+  const btn = document.getElementById('lp-btn-submit-login');
+  const btnLabel = document.getElementById('lp-btn-submit-login-text');
+  if (btn) btn.disabled = false;
+  if (btnLabel) btnLabel.textContent = 'Login';
 }
 
 export {
   STUDENT_EMAIL_RE,
   fetchPublicOprecStatus,
+  formatAuthErrorMessage,
   formatDeadlineReadable,
   isPublicOprecOpen,
   normalizePhone62,

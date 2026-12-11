@@ -313,6 +313,7 @@ function closePicCropModal() {
   }
   state.picCropSession = null;
   state.picCropMode = null;
+  state.picCropOnApply = null;
   const mount = document.getElementById('pic-crop-mount');
   if (mount) mount.innerHTML = '';
   closeModal('modal-pic-crop');
@@ -434,7 +435,12 @@ function openPicPhotoPickerModal() {
 }
 
 async function openPicCropModal(file) {
-  if (!requireAdmin() || !state.picEditDraft) return;
+  const hasCustomApply = typeof state.picCropOnApply === 'function';
+  if (hasCustomApply) {
+    if (!state.user) return;
+  } else if (!requireAdmin() || !state.picEditDraft) {
+    return;
+  }
   try {
     if (isHeicImageFile(file)) {
       showToast('Mengonversi foto HEIC/HEIF...', 'info');
@@ -561,9 +567,12 @@ function applyPicCrop() {
   octx.scale(scale * ratio, scale * ratio);
   octx.drawImage(session.img, -session.img.naturalWidth / 2, -session.img.naturalHeight / 2);
 
-  const croppedDataUrl = outCanvas.toDataURL('image/jpeg', 0.8);
+  let croppedDataUrl = outCanvas.toDataURL('image/jpeg', 0.8);
+  for (const q of [0.68, 0.56, 0.45]) {
+    if (croppedDataUrl.length <= 58000) break;
+    croppedDataUrl = outCanvas.toDataURL('image/jpeg', q);
+  }
   if (customCb) {
-    state.picCropOnApply = null;
     closePicCropModal();
     customCb(croppedDataUrl);
     return;

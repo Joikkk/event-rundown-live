@@ -10,7 +10,7 @@ import {
   getSortedSections,
   renderFormBuilderTab
 } from './form-builder.js';
-import { formatDeadlineReadable } from './login-page.js';
+import { formatDeadlineReadable, normalizePhone62 } from './login-page.js';
 import {
   canAccessRecruitment,
   canManageRecruitment,
@@ -56,6 +56,42 @@ let scheduleStage = 'interview';
 let recruitmentSelection = {};
 let recruitmentResults = {};
 let recruitmentSchedules = {};
+let lastContactChannelByUid = {};
+
+function openWhatsAppTab(rawPhone, message) {
+  const phone = normalizePhone62(rawPhone);
+  if (!phone) {
+    showToast('Nomor WhatsApp pendaftar tidak valid.', 'warning');
+    return false;
+  }
+  const url = `https://wa.me/${encodeURIComponent(phone)}?text=${encodeURIComponent(message || '')}`;
+  const win = window.open(url, '_blank', 'noopener,noreferrer');
+  if (!win) {
+    const a = document.createElement('a');
+    a.href = url;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+  return true;
+}
+
+function openEmailComposer(mailtoUrl) {
+  const a = document.createElement('a');
+  a.href = mailtoUrl;
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+function isTypingInRecruitment() {
+  const active = document.activeElement;
+  const root = document.getElementById('view-recruitment');
+  return Boolean(active && root?.contains(active) && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName));
+}
 
 function unsubscribePeriodData() {
   if (Array.isArray(state.recruitmentPeriodUnsubs)) {
@@ -70,6 +106,7 @@ function unsubscribePeriodData() {
   recruitmentSelection = {};
   recruitmentResults = {};
   recruitmentSchedules = {};
+  lastContactChannelByUid = {};
 }
 
 function unsubscribeRecruitmentData() {
@@ -91,11 +128,8 @@ function subscribeSelectedPeriod(periodId) {
     return;
   }
   const rerender = () => {
-    if (canAccessRecruitment() && state.view === 'recruitment') {
-      const active = document.activeElement;
-      const root = document.getElementById('view-recruitment');
-      const isTyping = Boolean(active && root?.contains(active) && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName));
-      if (!isTyping) renderRecruitmentView();
+    if (canAccessRecruitment() && state.view === 'recruitment' && !isTypingInRecruitment()) {
+      renderRecruitmentView();
     }
   };
 
@@ -141,7 +175,7 @@ function ensureRecruitmentSubscribed() {
     if (nextId !== state.recruitmentSelectedPeriodId) {
       state.recruitmentSelectedPeriodId = nextId;
       subscribeSelectedPeriod(nextId);
-    } else if (state.view === 'recruitment') {
+    } else if (state.view === 'recruitment' && !isTypingInRecruitment()) {
       renderRecruitmentView();
     }
   };
@@ -150,13 +184,13 @@ function ensureRecruitmentSubscribed() {
     onValue(ref(db, 'recruitment/activePeriodId'), (snap) => {
       state.recruitmentActivePeriodId = snap.val() || null;
       pickInitialPeriod();
-      if (state.view === 'recruitment') renderRecruitmentView();
+      if (state.view === 'recruitment' && !isTypingInRecruitment()) renderRecruitmentView();
     }),
     onValue(ref(db, 'recruitment/periodList'), (snap) => {
       state.recruitmentPeriodList = snap.val() || {};
       state.recruitmentLoaded = true;
       pickInitialPeriod();
-      if (state.view === 'recruitment') renderRecruitmentView();
+      if (state.view === 'recruitment' && !isTypingInRecruitment()) renderRecruitmentView();
     })
   ];
 }
@@ -580,12 +614,25 @@ function renderApplicantsTab(periodId, isArchived, canWrite) {
                         <div class="space-y-1">
                           <div class="flex items-center gap-1.5 flex-wrap">
                             <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold">Sudah (${Number(fu.count) || 1}x)</span>
-                            ${canWrite && !isArchived ? `<button type="button" data-action="rec-undo-followup" data-uid="${escapeHtml(a.uid)}" class="text-[10px] text-slate-400 hover:text-red-300 underline">Batalkan</button>` : ''}
+                            ${canWrite && !isArchived ? `
+                              <button type="button" data-action="rec-mark-followup" data-uid="${escapeHtml(a.uid)}" class="text-[10px] text-brand-soft hover:text-white underline" title="Catat follow-up lagi">+1</button>
+                              <button type="button" data-action="rec-undo-followup" data-uid="${escapeHtml(a.uid)}" class="text-[10px] text-slate-400 hover:text-red-300 underline">Batalkan</button>
+                            ` : ''}
                           </div>
                           <div class="text-[10px] text-slate-400">${escapeHtml(fu.lastBy || '')} &bull; ${escapeHtml(formatShortDate(fu.lastAt))}</div>
                           ${hasNewProg ? `<span class="inline-flex px-1.5 py-0.5 rounded bg-brand/15 border border-brand/40 text-brand-soft text-[10px] font-bold">Ada progres sejak follow-up</span>` : ''}
                         </div>
-                      ` : `<span class="text-slate-500">Belum</span>`}
+                      ` : `
+                        <div class="flex items-center gap-2 flex-wrap">
+                          <span class="text-slate-500">Belum</span>
+                          ${canWrite && !isArchived ? `
+                            <button type="button" data-action="rec-mark-followup" data-uid="${escapeHtml(a.uid)}"
+                              class="px-2 py-0.5 rounded-md bg-elevated hover:bg-slate-700 border border-line text-[10px] font-bold text-slate-200 transition-colors">
+                              Tandai Sudah
+                            </button>
+                          ` : ''}
+                        </div>
+                      `}
                     </td>
                     <td class="p-3 text-right whitespace-nowrap">
                       <div class="inline-flex items-center gap-1">
@@ -767,6 +814,18 @@ function bindRecruitmentControls() {
       const stage = e.target.dataset.stage;
       const slotId = e.target.value || null;
       if (!periodId || !uid || !stage || !slotId) return;
+      const slot = recruitmentSchedules?.slots?.[slotId];
+      if (slot) {
+        const assigns = recruitmentSchedules?.assignments || {};
+        const eligible = getScheduleEligibleApplicants(stage);
+        const filled = eligible.filter((a) => assigns?.[a.uid]?.[stage] === slotId).length;
+        const cap = Number(slot.capacity) || 1;
+        if (filled >= cap) {
+          showToast(`Slot sudah penuh (${filled}/${cap}). Naikkan kapasitas atau pilih slot lain.`, 'warning');
+          e.target.value = '';
+          return;
+        }
+      }
       try {
         await update(ref(db), {
           [`recruitment/periods/${periodId}/schedules/assignments/${uid}/${stage}`]: slotId
@@ -1217,6 +1276,10 @@ async function handleRecruitmentAction(action, actionEl) {
         [`recruitment/periods/${periodId}`]: null,
         [`recruitment/periodList/${periodId}`]: null
       };
+      // Clean up orphaned registry entries pointing to this deleted period
+      Object.keys(state.recruitmentApplicants || {}).forEach((uid) => {
+        if (uid) patch[`recruitment/registry/${uid}`] = null;
+      });
       if (state.recruitmentActivePeriodId === periodId) {
         patch['recruitment/activePeriodId'] = null;
       }
@@ -1227,8 +1290,9 @@ async function handleRecruitmentAction(action, actionEl) {
         target: periodId,
         detail: `Menghapus permanen folder ${meta.name}`
       });
-      document.getElementById('rec-modal-root').innerHTML = '';
+      closeRecruitmentModal();
       state.recruitmentSelectedPeriodId = null;
+      unsubscribePeriodData();
       showToast(`Folder ${meta.name} berhasil dihapus.`, 'success');
       return;
     }
@@ -1241,9 +1305,10 @@ async function handleRecruitmentAction(action, actionEl) {
       const activeSections = getSortedSections(state.recruitmentSections, false);
       const tpl = state.recruitmentConfig?.waTemplates?.reminder || getDefaultWaTemplates().reminder;
       const msg = fillMessageTemplate(tpl, app, activeSections);
-      window.open(`https://wa.me/${encodeURIComponent(app.phone)}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
-      await recordFollowUp(uid, 'wa');
-      showToast('Ditandai Sudah di-Follow Up (WA).', 'success');
+      if (openWhatsAppTab(app.phone, msg)) {
+        lastContactChannelByUid[uid] = 'wa';
+        showToast('WhatsApp dibuka di tab baru. Klik "Tandai Sudah" setelah pesan terkirim.', 'info');
+      }
       return;
     }
 
@@ -1256,9 +1321,20 @@ async function handleRecruitmentAction(action, actionEl) {
       const tpl = state.recruitmentConfig?.emailTemplates?.reminder || getDefaultEmailTemplates().reminder;
       const subj = fillMessageTemplate(tpl.subject, app, activeSections);
       const body = fillMessageTemplate(tpl.body, app, activeSections);
-      window.open(`mailto:${encodeURIComponent(app.email)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`, '_blank');
-      await recordFollowUp(uid, 'email');
-      showToast('Ditandai Sudah di-Follow Up (Email).', 'success');
+      openEmailComposer(`mailto:${encodeURIComponent(app.email)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`);
+      lastContactChannelByUid[uid] = 'email';
+      showToast('Composer email dibuka. Klik "Tandai Sudah" setelah email terkirim.', 'info');
+      return;
+    }
+
+    if (action === 'rec-mark-followup') {
+      if (!canManageRecruitment()) return;
+      const uid = actionEl.dataset.uid;
+      const periodId = state.recruitmentSelectedPeriodId;
+      if (!periodId || periodId !== state.recruitmentActivePeriodId || !uid) return;
+      const channel = lastContactChannelByUid[uid] || 'manual';
+      await recordFollowUp(uid, channel);
+      showToast(`Ditandai Sudah di-Follow Up (${channel.toUpperCase()}).`, 'success');
       return;
     }
 
@@ -1275,7 +1351,7 @@ async function handleRecruitmentAction(action, actionEl) {
       const sample = { fullName: 'Calon PIC Camvis', progress: { completed: {} } };
       const subj = fillMessageTemplate(tpl.subject, sample, activeSections);
       const body = fillMessageTemplate(tpl.body, sample, activeSections);
-      window.open(`mailto:?bcc=${encodeURIComponent(emails.join(','))}&subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`, '_blank');
+      openEmailComposer(`mailto:?bcc=${encodeURIComponent(emails.join(','))}&subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`);
       if (periodId && periodId === state.recruitmentActivePeriodId) {
         const now = serverNow();
         const actor = getActorLabel();
@@ -1556,7 +1632,7 @@ async function handleRecruitmentAction(action, actionEl) {
       const msg = res === 'pass'
         ? `Halo ${app.fullName || 'Calon PIC'}! Selamat, kamu dinyatakan LOLOS tahap ${stLabel} Open Recruitment Camvis ${periodMeta.gen || ''}. Cek detail & jadwal selanjutnya di ${link}.`
         : `Halo ${app.fullName || 'Calon PIC'}. Terima kasih sudah mengikuti ${stLabel} Open Recruitment Camvis ${periodMeta.gen || ''}. Cek hasil lengkapnya di ${link}.`;
-      window.open(`https://wa.me/${encodeURIComponent(app.phone)}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
+      openWhatsAppTab(app.phone, msg);
       return;
     }
 
@@ -1606,6 +1682,10 @@ async function handleRecruitmentAction(action, actionEl) {
       const evaluatorNames = (document.getElementById('rec-slot-evals')?.value || '').trim();
       if (!date || !start || !end || !location) {
         showToast('Tanggal, jam mulai/selesai, dan lokasi wajib diisi.', 'warning');
+        return;
+      }
+      if (start >= end) {
+        showToast('Jam selesai harus lebih besar dari jam mulai.', 'warning');
         return;
       }
       await update(ref(db), {
@@ -1716,7 +1796,7 @@ async function handleRecruitmentAction(action, actionEl) {
       const stLabel = SCHEDULE_STAGES.find((s) => s.key === stage)?.label || stage;
       const periodMeta = state.recruitmentPeriodList?.[state.recruitmentSelectedPeriodId] || {};
       const msg = `Halo ${app.fullName || 'Calon PIC'}! Berikut jadwal ${stLabel} Camvis ${periodMeta.gen || ''} kamu:\nTanggal: ${slot.date}\nJam: ${slot.start} - ${slot.end} WIB\nLokasi: ${slot.location}\nHarap hadir tepat waktu ya. Semangat!`;
-      window.open(`https://wa.me/${encodeURIComponent(app.phone)}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
+      openWhatsAppTab(app.phone, msg);
       return;
     }
 
@@ -1733,7 +1813,7 @@ async function handleRecruitmentAction(action, actionEl) {
       const body = res === 'pass'
         ? `Halo ${app.fullName || 'Calon PIC'},\n\nSelamat! Kamu dinyatakan LOLOS tahap ${stLabel} Open Recruitment Camvis ${periodMeta.gen || ''}.\nSilakan cek detail & jadwal selanjutnya di: ${link}\n\nSemangat!\nTim Campus Visit UMN`
         : `Halo ${app.fullName || 'Calon PIC'},\n\nTerima kasih telah mengikuti tahap ${stLabel} Open Recruitment Camvis ${periodMeta.gen || ''}.\nSilakan cek hasil lengkapnya di: ${link}\n\nSalam hangat,\nTim Campus Visit UMN`;
-      window.open(`mailto:${encodeURIComponent(app.email)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`, '_blank');
+      openEmailComposer(`mailto:${encodeURIComponent(app.email)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`);
       return;
     }
 
@@ -1748,7 +1828,7 @@ async function handleRecruitmentAction(action, actionEl) {
       const periodMeta = state.recruitmentPeriodList?.[state.recruitmentSelectedPeriodId] || {};
       const subj = `Jadwal ${stLabel} — Open Recruitment Camvis ${periodMeta.gen || ''}`;
       const body = `Halo ${app.fullName || 'Calon PIC'},\n\nBerikut jadwal ${stLabel} kamu:\nTanggal: ${slot.date}\nJam: ${slot.start} - ${slot.end} WIB\nLokasi: ${slot.location}\n\nHarap hadir tepat waktu. Semangat!\nTim Campus Visit UMN`;
-      window.open(`mailto:${encodeURIComponent(app.email)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`, '_blank');
+      openEmailComposer(`mailto:${encodeURIComponent(app.email)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`);
     }
   } catch (err) {
     handleWriteError(err, 'Gagal memproses aksi Recruitment');
@@ -2150,7 +2230,12 @@ function renderScheduleTab(periodId, isArchived, canWrite) {
                   <select data-rec-assign-uid="${escapeHtml(a.uid)}" data-stage="${scheduleStage}"
                     class="px-2.5 py-1.5 rounded-lg bg-canvas border border-line text-xs text-white">
                     <option value="">-- Assign ke Slot --</option>
-                    ${slots.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.date)} ${escapeHtml(s.start)}-${escapeHtml(s.end)} (${escapeHtml(s.location)})</option>`).join('')}
+                    ${slots.map((s) => {
+                      const filled = eligible.filter((elA) => assigns?.[elA.uid]?.[scheduleStage] === s.id).length;
+                      const cap = Number(s.capacity) || 1;
+                      const isFull = filled >= cap;
+                      return `<option value="${escapeHtml(s.id)}" ${isFull ? 'disabled' : ''}>${escapeHtml(s.date)} ${escapeHtml(s.start)}-${escapeHtml(s.end)} (${escapeHtml(s.location)}) [${filled}/${cap}${isFull ? ' Penuh' : ''}]</option>`;
+                    }).join('')}
                   </select>
                 ` : ''}
               </div>

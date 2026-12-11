@@ -4609,6 +4609,16 @@ html[data-theme="light"] .camvis-login-field:focus-within {
   border-color: var(--cm-marea);
   box-shadow: 0 0 0 3px rgba(42, 73, 88, 0.14);
 }
+@media (max-width: 767px) {
+  body.is-login-page #toast-container {
+    top: calc(12px + env(safe-area-inset-top, 0px));
+    bottom: auto !important;
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-width: none;
+  }
+}
 
 /* Recruitment CV Automatic Print / PDF */
 .cv-list {

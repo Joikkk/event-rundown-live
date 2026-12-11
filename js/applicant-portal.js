@@ -43,10 +43,24 @@ function subscribeApplicantData(periodId, uid) {
   unsubscribeApplicantData();
   if (!periodId || !uid) return;
 
-  const rerender = () => {
-    if (state.isApplicant && state.view === 'apply') {
-      renderApplicantPortalView();
+  let lastKnownExpired = false;
+
+  const rerender = ({ fromForm = false } = {}) => {
+    if (!state.isApplicant || state.view !== 'apply') return;
+    if (state.applicantActiveSectionId) {
+      const container = document.getElementById('view-apply');
+      const mountedSec = container?.dataset?.activeSection || '';
+      const mountedEditable = container?.dataset?.editable === '1';
+      const mountedVer = container?.dataset?.formVersion || '';
+      const curEditable = isApplicantEditable();
+      const curVer = String(Number(state.applicantConfig?.formVersion) || 1);
+      if (mountedSec === state.applicantActiveSectionId && mountedEditable === curEditable && mountedVer === curVer) {
+        updateSectionCompletionBadge();
+        return;
+      }
+      if (fromForm) return;
     }
+    renderApplicantPortalView({ force: true });
   };
 
   const unsubs = [
@@ -77,10 +91,13 @@ function subscribeApplicantData(periodId, uid) {
       rerender();
     }),
     onValue(ref(db, `recruitment/periods/${periodId}/forms/${uid}`), (snap) => {
-      state.applicantForms = snap.val() || {};
       const active = document.activeElement;
       const isEditing = Boolean(active && document.getElementById('view-apply')?.contains(active) && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName));
-      if (!isEditing) rerender();
+      // Do not overwrite local unsaved draft while typing or waiting for debounced autosave
+      if (!isEditing && !autosaveTimer) {
+        state.applicantForms = snap.val() || {};
+        rerender({ fromForm: true });
+      }
     }),
     onValue(ref(db, `recruitment/periods/${periodId}/photos/${uid}`), (snap) => {
       state.applicantPhoto = snap.val() || '';
@@ -103,9 +120,14 @@ function subscribeApplicantData(periodId, uid) {
   state.applicantUnsubs = unsubs;
 
   countdownInterval = setInterval(() => {
+    const closeAt = Number(state.applicantConfig?.closeAt) || 0;
     const el = document.getElementById('apply-deadline-countdown');
-    if (el && state.applicantConfig?.closeAt) {
-      el.textContent = formatCountdownText(state.applicantConfig.closeAt);
+    if (el && closeAt) {
+      el.textContent = formatCountdownText(closeAt);
+    }
+    if (closeAt && serverNow() >= closeAt && !lastKnownExpired) {
+      lastKnownExpired = true;
+      renderApplicantPortalView({ force: true });
     }
   }, 1000);
 }
@@ -218,7 +240,16 @@ function updateSaveIndicator(text) {
   if (el) el.textContent = text;
 }
 
-function renderApplicantPortalView() {
+function updateSectionCompletionBadge() {
+  const badgeEl = document.getElementById('apply-sec-complete-badge');
+  if (!badgeEl || !state.applicantActiveSectionId) return;
+  const formVersion = Number(state.applicantConfig?.formVersion) || 1;
+  const liveProgress = computeApplicantProgress(state.applicantSections, state.applicantForms, state.applicantPhoto, formVersion);
+  const done = liveProgress.completed?.[state.applicantActiveSectionId] === true;
+  badgeEl.classList.toggle('d-none', !done);
+}
+
+function renderApplicantPortalView({ force = false } = {}) {
   const el = document.getElementById('view-apply');
   if (!el || !state.isApplicant) return;
   el.classList.remove('d-none');
@@ -241,6 +272,19 @@ function renderApplicantPortalView() {
   if (state.applicantActiveSectionId) {
     const activeSec = sections.find((s) => s.id === state.applicantActiveSectionId);
     if (activeSec) {
+      if (
+        !force
+        && el.dataset.activeSection === activeSec.id
+        && el.dataset.editable === (editable ? '1' : '0')
+        && el.dataset.formVersion === String(formVersion)
+        && el.children.length > 0
+      ) {
+        updateSectionCompletionBadge();
+        return;
+      }
+      el.dataset.activeSection = activeSec.id;
+      el.dataset.editable = editable ? '1' : '0';
+      el.dataset.formVersion = String(formVersion);
       el.innerHTML = renderSectionFormView({
         periodName,
         sec: activeSec,
@@ -253,6 +297,10 @@ function renderApplicantPortalView() {
     }
     state.applicantActiveSectionId = null;
   }
+
+  el.dataset.activeSection = '';
+  el.dataset.editable = editable ? '1' : '0';
+  el.dataset.formVersion = String(formVersion);
 
   el.innerHTML = `
     <div class="max-w-4xl mx-auto space-y-6 pb-10">
@@ -454,7 +502,7 @@ function renderSectionFormView({ periodName, sec, sections, editable, completedM
         </button>
         <div class="flex items-center gap-2 text-xs">
           ${editable ? `<span id="apply-save-status" class="text-slate-400">${lastSavedAt ? 'Tersimpan otomatis' : 'Autosave aktif'}</span>` : `<span class="px-2.5 py-0.5 rounded-full bg-slate-700 text-slate-300 font-bold">Mode Baca (Read-Only)</span>`}
-          ${isDone ? `<span class="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-bold">&#10003; Lengkap</span>` : ''}
+          <span id="apply-sec-complete-badge" class="${isDone ? '' : 'd-none '}px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-bold">&#10003; Lengkap</span>
         </div>
       </div>
 
@@ -680,10 +728,18 @@ function bindSectionFormEvents(sec, editable) {
 
   const scheduleAutosave = (immediate = false) => {
     clearTimeout(autosaveTimer);
+    autosaveTimer = null;
+    const answers = collectCurrentSectionAnswers(sec);
+    state.applicantForms = {
+      ...(state.applicantForms || {}),
+      [sec.id]: { answers, updatedAt: serverNow() }
+    };
+    updateSectionCompletionBadge();
     updateSaveIndicator('Menunggu simpan...');
     const run = () => {
-      const answers = collectCurrentSectionAnswers(sec);
-      saveSectionAnswers(sec.id, answers, { silent: true });
+      autosaveTimer = null;
+      const latest = collectCurrentSectionAnswers(sec);
+      saveSectionAnswers(sec.id, latest, { silent: true });
     };
     if (immediate) run();
     else autosaveTimer = setTimeout(run, 700);
@@ -715,6 +771,10 @@ function bindSectionFormEvents(sec, editable) {
       if (!file) return;
       import('./cropper.js').then((cropper) => {
         state.picCropOnApply = async (dataUrl) => {
+          if (!isApplicantEditable()) {
+            showToast('Form pendaftaran sudah terkunci.', 'warning');
+            return;
+          }
           try {
             const periodId = state.applicantPeriodId;
             const uid = state.user?.uid;
@@ -724,7 +784,7 @@ function bindSectionFormEvents(sec, editable) {
             const answers = collectCurrentSectionAnswers(sec);
             await saveSectionAnswers(sec.id, answers, { silent: true });
             showToast('Pas foto berhasil disimpan!', 'success');
-            renderApplicantPortalView();
+            renderApplicantPortalView({ force: true });
           } catch (err) {
             handleWriteError(err, 'Gagal menyimpan pas foto');
           }
@@ -759,11 +819,12 @@ async function handleApplicantAction(action, actionEl) {
       const prevSec = sections.find((s) => s.id === state.applicantActiveSectionId);
       if (prevSec) {
         clearTimeout(autosaveTimer);
+        autosaveTimer = null;
         await saveSectionAnswers(prevSec.id, collectCurrentSectionAnswers(prevSec), { silent: true });
       }
     }
     state.applicantActiveSectionId = nextSecId || null;
-    renderApplicantPortalView();
+    renderApplicantPortalView({ force: true });
     window.scrollTo({ top: 0, behavior: 'instant' });
     return;
   }
@@ -773,11 +834,12 @@ async function handleApplicantAction(action, actionEl) {
       const curSec = sections.find((s) => s.id === state.applicantActiveSectionId);
       if (curSec) {
         clearTimeout(autosaveTimer);
+        autosaveTimer = null;
         await saveSectionAnswers(curSec.id, collectCurrentSectionAnswers(curSec), { silent: true });
       }
     }
     state.applicantActiveSectionId = null;
-    renderApplicantPortalView();
+    renderApplicantPortalView({ force: true });
     window.scrollTo({ top: 0, behavior: 'instant' });
     return;
   }
@@ -786,8 +848,9 @@ async function handleApplicantAction(action, actionEl) {
     const curSec = sections.find((s) => s.id === (actionEl.dataset.secId || state.applicantActiveSectionId));
     if (curSec) {
       clearTimeout(autosaveTimer);
+      autosaveTimer = null;
       await saveSectionAnswers(curSec.id, collectCurrentSectionAnswers(curSec), { silent: false });
-      renderApplicantPortalView();
+      updateSectionCompletionBadge();
     }
     return;
   }
@@ -810,7 +873,7 @@ async function handleApplicantAction(action, actionEl) {
       ...(state.applicantForms || {}),
       [curSec.id]: { answers, updatedAt: serverNow() }
     };
-    renderApplicantPortalView();
+    renderApplicantPortalView({ force: true });
     saveSectionAnswers(curSec.id, answers, { silent: true });
   }
 }
