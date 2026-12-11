@@ -286,13 +286,17 @@ function renderRecruitmentView() {
       <!-- Header + Folder Selector -->
       <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
+          <div class="flex items-center gap-2.5 mb-1">
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-brand/15 text-brand-soft border border-brand/30">Open Recruitment</span>
+            ${isArchived ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-700/70 text-slate-300 border border-line">Arsip</span>` : ''}
+          </div>
           <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">Recruitment (Oprec)</h1>
           <p class="text-sm text-slate-400 mt-1">Kelola folder Open Recruitment per Gen, pantau progres pendaftar, follow-up WA/Email, dan atur form pendaftaran.</p>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
           ${periods.length > 0 ? `
-            <select id="rec-period-select" class="px-3.5 py-2.5 rounded-xl bg-surface border border-line-strong text-xs sm:text-sm font-bold text-white focus:border-brand focus:outline-none">
+            <select id="rec-period-select" class="px-3.5 py-2 rounded-lg bg-surface border border-line-strong text-xs sm:text-sm font-bold text-white focus:border-brand focus:outline-none">
               ${periods.map((p) => `
                 <option value="${escapeHtml(p.id)}" ${p.id === selectedId ? 'selected' : ''}>
                   ${escapeHtml(p.name)}${p.id === activeId ? ' (Aktif)' : ' (Arsip)'}
@@ -303,21 +307,21 @@ function renderRecruitmentView() {
 
           ${selectedId ? `
             <button type="button" data-action="rec-export-excel" ${exportRunning ? 'disabled' : ''}
-              class="px-3.5 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/45 text-emerald-200 text-xs sm:text-sm font-bold transition-colors disabled:opacity-50">
-              ${exportRunning ? escapeHtml(exportProgressText || 'Menyiapkan Excel...') : 'Download Rekap Recruitment'}
+              class="px-3.5 py-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/45 text-emerald-200 text-xs sm:text-sm font-bold transition-colors disabled:opacity-50">
+              ${exportRunning ? escapeHtml(exportProgressText || 'Menyiapkan Excel...') : 'Download Rekap'}
             </button>
           ` : ''}
 
           ${canWrite ? `
             <button type="button" data-action="rec-open-new-period"
-              class="px-3.5 py-2.5 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs sm:text-sm font-extrabold transition-colors">
+              class="px-4 py-2 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-xs sm:text-sm font-extrabold transition-colors">
               + Buat Oprec Baru
             </button>
           ` : ''}
 
           ${master && selectedId ? `
             <button type="button" data-action="rec-open-delete-period"
-              class="px-3 py-2.5 rounded-xl bg-red-950/70 hover:bg-red-900 border border-red-700 text-red-200 text-xs font-bold transition-colors" title="Hapus Folder Oprec (Khusus Master)">
+              class="px-3.5 py-2 rounded-lg bg-red-950/70 hover:bg-red-900 border border-red-700 text-red-200 text-xs font-bold transition-colors" title="Hapus Folder Oprec (Khusus Master)">
               Hapus Folder
             </button>
           ` : ''}
@@ -330,28 +334,28 @@ function renderRecruitmentView() {
           <p class="text-sm text-slate-400 max-w-md mx-auto">Buat folder Oprec pertama (mis. Oprec Gen 15) untuk mulai menyiapkan formulir pendaftaran dan membuka pendaftaran mahasiswa.</p>
           ${canWrite ? `
             <button type="button" data-action="rec-open-new-period"
-              class="px-5 py-2.5 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-sm font-extrabold transition-colors">
+              class="px-5 py-2.5 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-sm font-extrabold transition-colors">
               + Buat Folder Oprec Pertama
             </button>
           ` : ''}
         </div>
       ` : `
-        <!-- Tabs -->
-        <div class="flex items-center gap-2 border-b border-line pb-2 overflow-x-auto">
+        <!-- Pill Tabs (selaras Edufair & Absensi) -->
+        <div class="flex flex-wrap items-center gap-2 overflow-x-auto pb-1">
           <button type="button" data-action="rec-tab" data-tab="applicants"
-            class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition-colors ${state.recruitmentTab === 'applicants' ? 'bg-brand text-slate-950' : 'bg-surface text-slate-300 hover:text-white border border-line'}">
+            class="px-3.5 py-1.5 rounded-full border text-xs font-extrabold whitespace-nowrap transition-colors ${state.recruitmentTab === 'applicants' ? 'bg-brand text-slate-950 border-brand' : 'bg-surface text-slate-300 hover:text-white border-line'}">
             Pendaftar &amp; Progres
           </button>
           <button type="button" data-action="rec-tab" data-tab="selection"
-            class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition-colors ${state.recruitmentTab === 'selection' ? 'bg-brand text-slate-950' : 'bg-surface text-slate-300 hover:text-white border border-line'}">
+            class="px-3.5 py-1.5 rounded-full border text-xs font-extrabold whitespace-nowrap transition-colors ${state.recruitmentTab === 'selection' ? 'bg-brand text-slate-950 border-brand' : 'bg-surface text-slate-300 hover:text-white border-line'}">
             Seleksi
           </button>
           <button type="button" data-action="rec-tab" data-tab="schedule"
-            class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition-colors ${state.recruitmentTab === 'schedule' ? 'bg-brand text-slate-950' : 'bg-surface text-slate-300 hover:text-white border border-line'}">
+            class="px-3.5 py-1.5 rounded-full border text-xs font-extrabold whitespace-nowrap transition-colors ${state.recruitmentTab === 'schedule' ? 'bg-brand text-slate-950 border-brand' : 'bg-surface text-slate-300 hover:text-white border-line'}">
             Jadwal
           </button>
           <button type="button" data-action="rec-tab" data-tab="settings"
-            class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition-colors ${state.recruitmentTab === 'settings' ? 'bg-brand text-slate-950' : 'bg-surface text-slate-300 hover:text-white border border-line'}">
+            class="px-3.5 py-1.5 rounded-full border text-xs font-extrabold whitespace-nowrap transition-colors ${state.recruitmentTab === 'settings' ? 'bg-brand text-slate-950 border-brand' : 'bg-surface text-slate-300 hover:text-white border-line'}">
             Form &amp; Pengaturan
           </button>
         </div>
@@ -372,9 +376,6 @@ function renderRecruitmentView() {
                   : renderApplicantsTab(selectedId, isArchived, canWrite)))
         }
       `}
-
-      <!-- Modals Root -->
-      <div id="rec-modal-root"></div>
     </div>
   `;
 
@@ -429,7 +430,7 @@ function renderApplicantsTab(periodId, isArchived, canWrite) {
   return `
     <div class="space-y-4">
       <!-- KPI Summary -->
-      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div class="grid gap-3" style="grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));">
         ${renderKpiCard('Total Pendaftar', allNonDeleted.length, 'text-white')}
         ${renderKpiCard(`Belum Isi (0/${activeSections.length})`, countZero, 'text-red-300')}
         ${renderKpiCard('Sebagian Terisi', countPartial, 'text-amber-300')}
@@ -459,27 +460,27 @@ function renderApplicantsTab(periodId, isArchived, canWrite) {
         <div class="grid grid-cols-1 md:grid-cols-5 gap-2.5">
           <input id="rec-search" type="search" value="${escapeHtml(state.recruitmentSearch || '')}"
             placeholder="Cari nama, NIM, email..."
-            class="md:col-span-2 px-3.5 py-2 rounded-xl bg-canvas border border-line text-xs sm:text-sm text-white focus:border-brand focus:outline-none" />
+            class="md:col-span-2 px-3.5 py-2 rounded-lg bg-canvas border border-line text-xs sm:text-sm text-white focus:border-brand focus:outline-none" />
 
-          <select id="rec-filter-progress" class="px-3 py-2 rounded-xl bg-canvas border border-line text-xs text-white focus:border-brand focus:outline-none">
+          <select id="rec-filter-progress" class="px-3 py-2 rounded-lg bg-canvas border border-line text-xs text-white focus:border-brand focus:outline-none">
             <option value="all" ${state.recruitmentFilterProgress === 'all' ? 'selected' : ''}>Progres: Semua</option>
             <option value="incomplete" ${state.recruitmentFilterProgress === 'incomplete' ? 'selected' : ''}>Belum lengkap</option>
             <option value="zero" ${state.recruitmentFilterProgress === 'zero' ? 'selected' : ''}>0/${activeSections.length} (Kosong)</option>
             <option value="complete" ${state.recruitmentFilterProgress === 'complete' ? 'selected' : ''}>Lengkap (${activeSections.length}/${activeSections.length})</option>
           </select>
 
-          <select id="rec-filter-followup" class="px-3 py-2 rounded-xl bg-canvas border border-line text-xs text-white focus:border-brand focus:outline-none">
+          <select id="rec-filter-followup" class="px-3 py-2 rounded-lg bg-canvas border border-line text-xs text-white focus:border-brand focus:outline-none">
             <option value="all" ${state.recruitmentFilterFollowUp === 'all' ? 'selected' : ''}>Follow-up: Semua</option>
             <option value="none" ${state.recruitmentFilterFollowUp === 'none' ? 'selected' : ''}>Belum di-follow-up</option>
             <option value="done" ${state.recruitmentFilterFollowUp === 'done' ? 'selected' : ''}>Sudah di-follow-up</option>
           </select>
 
           <div class="grid grid-cols-2 gap-2">
-            <select id="rec-filter-major" class="px-2.5 py-2 rounded-xl bg-canvas border border-line text-xs text-white focus:border-brand focus:outline-none">
+            <select id="rec-filter-major" class="px-2.5 py-2 rounded-lg bg-canvas border border-line text-xs text-white focus:border-brand focus:outline-none">
               <option value="all">Prodi: Semua</option>
               ${majorCodes.map((m) => `<option value="${escapeHtml(m)}" ${state.recruitmentFilterMajor === m ? 'selected' : ''}>${escapeHtml(m)}</option>`).join('')}
             </select>
-            <select id="rec-filter-status" class="px-2.5 py-2 rounded-xl bg-canvas border border-line text-xs text-white focus:border-brand focus:outline-none">
+            <select id="rec-filter-status" class="px-2.5 py-2 rounded-lg bg-canvas border border-line text-xs text-white focus:border-brand focus:outline-none">
               <option value="all">Status: Semua</option>
               <option value="draft" ${state.recruitmentFilterStatus === 'draft' ? 'selected' : ''}>Draft</option>
               <option value="in_selection" ${state.recruitmentFilterStatus === 'in_selection' ? 'selected' : ''}>Seleksi</option>
@@ -629,9 +630,9 @@ function renderApplicantsTab(periodId, isArchived, canWrite) {
 
 function renderKpiCard(label, val, colorCls) {
   return `
-    <div class="bg-surface border border-line rounded-xl p-3.5">
-      <div class="text-[11px] text-slate-400 font-medium">${escapeHtml(label)}</div>
-      <div class="text-xl font-extrabold font-mono mt-1 ${colorCls}">${val}</div>
+    <div class="bg-surface border border-line rounded-2xl p-4">
+      <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">${escapeHtml(label)}</div>
+      <div class="text-2xl font-extrabold font-mono mt-1 ${colorCls}">${val}</div>
     </div>
   `;
 }
@@ -787,32 +788,38 @@ function openCreatePeriodModal() {
   const prevName = prevId ? (state.recruitmentPeriodList?.[prevId]?.name || prevId) : '';
 
   root.innerHTML = `
-    <div class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
-      <div class="bg-surface border border-line-strong rounded-2xl w-full max-w-md p-5 space-y-4 shadow-2xl">
-        <div class="flex items-center justify-between">
-          <h3 class="text-base font-extrabold text-white">Buat Folder Oprec Baru</h3>
-          <button type="button" data-action="rec-close-modal" class="text-slate-400 hover:text-white text-lg font-bold px-1">&times;</button>
+    <div class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-4" data-rec-backdrop="1">
+      <div class="bg-surface border border-line-strong rounded-2xl max-w-md w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        <div class="px-6 py-4 border-b border-line flex items-center justify-between gap-3 shrink-0">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-lg bg-brand/15 border border-brand/40 text-brand flex items-center justify-center shrink-0 font-extrabold text-sm">+</div>
+            <div class="min-w-0">
+              <h3 class="text-base font-bold text-white truncate">Buat Folder Oprec Baru</h3>
+              <p class="text-[11px] text-slate-400 truncate">Buat periode Open Recruitment per Gen</p>
+            </div>
+          </div>
+          <button type="button" data-action="rec-close-modal" class="text-slate-400 hover:text-white text-xl leading-none px-1">&times;</button>
         </div>
-        <div class="space-y-3">
+        <div class="p-6 space-y-4 overflow-y-auto">
           <div>
-            <label for="rec-new-gen" class="block text-xs font-bold text-slate-300 mb-1">Generasi (Gen)</label>
+            <label for="rec-new-gen" class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Generasi (Gen)</label>
             <input id="rec-new-gen" type="text" value="Gen ${suggestedNum}" maxlength="24"
-              class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-line text-sm text-white focus:border-brand focus:outline-none" />
-            <p class="text-[11px] text-slate-400 mt-1">Nama folder otomatis: <strong class="text-white">Oprec {Gen}</strong>. Folder baru dibuat dalam status <strong>Ditutup</strong>.</p>
+              class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line text-sm text-white focus:border-brand focus:outline-none" />
+            <p class="text-[11px] text-slate-400 mt-1.5">Nama folder otomatis: <strong class="text-white">Oprec {Gen}</strong>. Folder baru dibuat dalam status <strong>Ditutup</strong>.</p>
           </div>
           ${prevName ? `
-            <div class="p-3 rounded-xl bg-sky-500/10 border border-sky-400/35 text-xs text-sky-200">
+            <div class="p-3.5 rounded-xl bg-sky-500/10 border border-sky-400/35 text-xs text-sky-200 leading-relaxed">
               Struktur form, aspek rubrik, dan template WA/Email akan disalin dari <strong>${escapeHtml(prevName)}</strong>. Folder aktif sebelumnya otomatis menjadi arsip read-only.
             </div>
           ` : `
-            <div class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-400/35 text-xs text-emerald-200">
+            <div class="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-400/35 text-xs text-emerald-200 leading-relaxed">
               Folder pertama akan menggunakan template form standar Camvis (Data Diri, CV &amp; Foto, Motivasi &amp; Esai, Product Knowledge).
             </div>
           `}
         </div>
-        <div class="flex justify-end gap-2 pt-2">
-          <button type="button" data-action="rec-close-modal" class="px-3.5 py-2 rounded-xl bg-elevated border border-line text-xs font-bold text-slate-300">Batal</button>
-          <button type="button" data-action="rec-submit-new-period" class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold">Buat Folder</button>
+        <div class="px-6 py-4 border-t border-line bg-canvas/40 flex items-center justify-end gap-2.5 shrink-0">
+          <button type="button" data-action="rec-close-modal" class="px-4 py-2 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-xs font-bold text-slate-200 transition-colors">Batal</button>
+          <button type="button" data-action="rec-submit-new-period" class="px-4 py-2 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">Buat Folder</button>
         </div>
       </div>
     </div>
@@ -837,23 +844,29 @@ function openDeletePeriodModal() {
   const root = document.getElementById('rec-modal-root');
   if (!root) return;
   root.innerHTML = `
-    <div class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
-      <div class="bg-surface border border-red-700 rounded-2xl w-full max-w-md p-5 space-y-4 shadow-2xl">
-        <div class="flex items-center justify-between">
-          <h3 class="text-base font-extrabold text-red-300">Hapus Folder Oprec</h3>
-          <button type="button" data-action="rec-close-modal" class="text-slate-400 hover:text-white text-lg font-bold px-1">&times;</button>
+    <div class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-4" data-rec-backdrop="1">
+      <div class="bg-surface border border-red-700/80 rounded-2xl max-w-md w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        <div class="px-6 py-4 border-b border-line flex items-center justify-between gap-3 shrink-0">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-lg bg-red-500/15 border border-red-500/40 text-red-400 flex items-center justify-center shrink-0 font-extrabold text-sm">!</div>
+            <div class="min-w-0">
+              <h3 class="text-base font-bold text-red-300 truncate">Hapus Folder Oprec</h3>
+              <p class="text-[11px] text-slate-400 truncate">Penghapusan permanen data periode</p>
+            </div>
+          </div>
+          <button type="button" data-action="rec-close-modal" class="text-slate-400 hover:text-white text-xl leading-none px-1">&times;</button>
         </div>
-        <div class="space-y-3 text-xs text-slate-300 leading-relaxed">
+        <div class="p-6 space-y-4 overflow-y-auto text-xs text-slate-300 leading-relaxed">
           <p>Aksi ini menghapus permanen seluruh data pendaftar, jawaban form, dan foto di folder <strong class="text-white">${escapeHtml(meta.name)}</strong>. Pastikan kamu sudah melakukan backup / export Excel terlebih dahulu.</p>
           <div>
-            <label for="rec-del-confirm-input" class="block font-bold text-slate-200 mb-1">Ketik <span class="text-red-300 font-mono">${escapeHtml(meta.name)}</span> untuk konfirmasi:</label>
+            <label for="rec-del-confirm-input" class="block text-xs font-bold uppercase tracking-wider text-slate-200 mb-1.5">Ketik <span class="text-red-300 font-mono normal-case">${escapeHtml(meta.name)}</span> untuk konfirmasi</label>
             <input id="rec-del-confirm-input" type="text" placeholder="${escapeHtml(meta.name)}"
-              class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-red-800 text-sm text-white focus:border-red-500 focus:outline-none" />
+              class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-red-800 text-sm text-white focus:border-red-500 focus:outline-none" />
           </div>
         </div>
-        <div class="flex justify-end gap-2 pt-2">
-          <button type="button" data-action="rec-close-modal" class="px-3.5 py-2 rounded-xl bg-elevated border border-line text-xs font-bold text-slate-300">Batal</button>
-          <button type="button" data-action="rec-submit-delete-period" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold">Hapus Permanen</button>
+        <div class="px-6 py-4 border-t border-line bg-canvas/40 flex items-center justify-end gap-2.5 shrink-0">
+          <button type="button" data-action="rec-close-modal" class="px-4 py-2 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-xs font-bold text-slate-200 transition-colors">Batal</button>
+          <button type="button" data-action="rec-submit-delete-period" class="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold transition-colors">Hapus Permanen</button>
         </div>
       </div>
     </div>
@@ -901,30 +914,30 @@ function renderApplicantDetailModal() {
   const logs = Object.values(detailCache.logs || {}).sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
 
   root.innerHTML = `
-    <div class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+    <div class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-4" data-rec-backdrop="1">
       <div class="bg-surface border border-line-strong rounded-2xl w-full max-w-3xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
-        <div class="p-4 sm:p-5 border-b border-line flex items-center justify-between gap-3">
+        <div class="px-6 py-4 border-b border-line flex items-center justify-between gap-3 shrink-0">
           <div class="flex items-center gap-3 min-w-0">
-            <div class="w-12 h-12 rounded-xl bg-canvas border border-line overflow-hidden shrink-0 flex items-center justify-center">
+            <div class="w-11 h-11 rounded-xl bg-canvas border border-line overflow-hidden shrink-0 flex items-center justify-center">
               ${detailCache.photo ? `<img src="${escapeHtml(detailCache.photo)}" alt="Foto" class="w-full h-full object-cover" />` : `<span class="text-xs text-slate-500">Foto</span>`}
             </div>
             <div class="min-w-0">
-              <h3 class="text-base sm:text-lg font-extrabold text-white truncate">${escapeHtml(app.fullName || app.email || 'Detail Pendaftar')}</h3>
+              <h3 class="text-base sm:text-lg font-bold text-white truncate">${escapeHtml(app.fullName || app.email || 'Detail Pendaftar')}</h3>
               <p class="text-xs text-slate-400 truncate">${escapeHtml(app.email || '')} &bull; NIM: ${escapeHtml(app.nim || '-')} &bull; Prodi: ${escapeHtml(app.major || '-')}</p>
             </div>
           </div>
           <div class="flex items-center gap-2 shrink-0">
             ${!detailCache.loading ? `
               <button type="button" data-action="rec-preview-cv"
-                class="px-3 py-1.5 rounded-xl bg-brand/15 hover:bg-brand/25 border border-brand/45 text-xs font-bold text-brand-soft">
+                class="px-3.5 py-1.5 rounded-lg bg-brand/15 hover:bg-brand/25 border border-brand/45 text-xs font-bold text-brand-soft transition-colors">
                 Preview / Cetak CV
               </button>
             ` : ''}
-            <button type="button" data-action="rec-close-modal" class="text-slate-400 hover:text-white text-xl font-bold px-2">&times;</button>
+            <button type="button" data-action="rec-close-modal" class="text-slate-400 hover:text-white text-xl leading-none px-1">&times;</button>
           </div>
         </div>
 
-        <div class="p-4 sm:p-5 overflow-y-auto space-y-5 flex-1 text-xs">
+        <div class="p-6 overflow-y-auto space-y-5 flex-1 text-xs">
           ${detailCache.loading ? `
             <div class="py-12 text-center text-slate-400">Memuat jawaban form...</div>
           ` : `
@@ -979,6 +992,10 @@ function renderApplicantDetailModal() {
               `}
             </div>
           `}
+        </div>
+
+        <div class="px-6 py-4 border-t border-line bg-canvas/40 flex items-center justify-end gap-2.5 shrink-0">
+          <button type="button" data-action="rec-close-modal" class="px-4 py-2 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-xs font-bold text-slate-200 transition-colors">Tutup</button>
         </div>
       </div>
     </div>
@@ -1061,6 +1078,12 @@ async function deleteDraftApplicants(uids) {
   });
 }
 
+function closeRecruitmentModal() {
+  detailCache = null;
+  const root = document.getElementById('rec-modal-root');
+  if (root) root.innerHTML = '';
+}
+
 async function handleRecruitmentAction(action, actionEl) {
   if (!canAccessRecruitment()) return;
 
@@ -1078,9 +1101,7 @@ async function handleRecruitmentAction(action, actionEl) {
     }
 
     if (action === 'rec-close-modal') {
-      detailCache = null;
-      const root = document.getElementById('rec-modal-root');
-      if (root) root.innerHTML = '';
+      closeRecruitmentModal();
       return;
     }
 
@@ -1778,7 +1799,7 @@ function renderSelectionTab(periodId, isArchived, canWrite) {
         <div class="flex items-center gap-1.5 flex-wrap">
           ${SELECTION_STAGES.map((st) => `
             <button type="button" data-action="rec-sel-stage" data-stage="${st.key}"
-              class="px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${selectionStage === st.key ? 'bg-brand text-slate-950' : 'bg-surface border border-line text-slate-300 hover:text-white'}">
+              class="px-3.5 py-1.5 rounded-full border text-xs font-extrabold transition-colors ${selectionStage === st.key ? 'bg-brand text-slate-950 border-brand' : 'bg-surface border-line text-slate-300 hover:text-white'}">
               ${st.label}
             </button>
           `).join('')}
@@ -1787,19 +1808,19 @@ function renderSelectionTab(periodId, isArchived, canWrite) {
         <div class="flex flex-wrap items-center gap-2">
           ${editable && selectionStage === 'cv' && completeDraftCount > 0 ? `
             <button type="button" data-action="rec-start-selection-complete"
-              class="px-3.5 py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/50 text-sky-200 text-xs font-bold">
+              class="px-3.5 py-2 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/50 text-sky-200 text-xs font-bold transition-colors">
               Mulai Seleksi (${completeDraftCount} Draft Lengkap)
             </button>
           ` : ''}
           ${editable ? `
             <button type="button" data-action="rec-announce-stage" data-stage="${selectionStage}"
-              class="px-3.5 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold">
+              class="px-4 py-2 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">
               Umumkan Hasil ${stageMeta.label}
             </button>
           ` : ''}
           ${editable && selectionStage === 'final' && readyActivateCount > 0 ? `
             <button type="button" data-action="rec-activate-all"
-              class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold">
+              class="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold transition-colors">
               Aktifkan Semua Lolos (${readyActivateCount})
             </button>
           ` : ''}
@@ -1981,41 +2002,46 @@ function openScoreModal(uid, stage) {
   const stLabel = SELECTION_STAGES.find((s) => s.key === stage)?.label || stage;
 
   root.innerHTML = `
-    <div class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4 overflow-y-auto">
-      <div class="bg-surface border border-line-strong rounded-2xl w-full max-w-lg p-5 space-y-4 shadow-2xl my-auto">
-        <div class="flex items-center justify-between">
-          <div>
-            <div class="text-[11px] font-bold uppercase text-brand">Penilaian ${escapeHtml(stLabel)}</div>
-            <h3 class="text-base font-extrabold text-white">${escapeHtml(app.fullName || app.email || '')}</h3>
+    <div class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-4" data-rec-backdrop="1">
+      <div class="bg-surface border border-line-strong rounded-2xl max-w-lg w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        <div class="px-6 py-4 border-b border-line flex items-center justify-between gap-3 shrink-0">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-lg bg-brand/15 border border-brand/40 text-brand flex items-center justify-center shrink-0 font-extrabold text-xs">1-5</div>
+            <div class="min-w-0">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-brand">Penilaian ${escapeHtml(stLabel)}</div>
+              <h3 class="text-base font-bold text-white truncate">${escapeHtml(app.fullName || app.email || '')}</h3>
+            </div>
           </div>
-          <button type="button" data-action="rec-close-modal" class="text-slate-400 hover:text-white text-lg font-bold px-1">&times;</button>
+          <button type="button" data-action="rec-close-modal" class="text-slate-400 hover:text-white text-xl leading-none px-1">&times;</button>
         </div>
 
-        <div class="space-y-3">
-          ${aspects.map((asp) => {
-            const cur = Number(myScore.aspects?.[asp.id]) || 3;
-            return `
-              <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-canvas border border-line">
-                <label for="score-asp-${escapeHtml(asp.id)}" class="text-xs font-bold text-slate-200">${escapeHtml(asp.label)}</label>
-                <select id="score-asp-${escapeHtml(asp.id)}" data-score-aspect="${escapeHtml(asp.id)}"
-                  class="px-3 py-1.5 rounded-lg bg-surface border border-line text-xs font-mono font-bold text-brand">
-                  ${[1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${cur === n ? 'selected' : ''}>${n}</option>`).join('')}
-                </select>
-              </div>
-            `;
-          }).join('')}
+        <div class="p-6 space-y-4 overflow-y-auto">
+          <div class="space-y-2.5">
+            ${aspects.map((asp) => {
+              const cur = Number(myScore.aspects?.[asp.id]) || 3;
+              return `
+                <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-canvas border border-line">
+                  <label for="score-asp-${escapeHtml(asp.id)}" class="text-xs font-bold text-slate-200">${escapeHtml(asp.label)}</label>
+                  <select id="score-asp-${escapeHtml(asp.id)}" data-score-aspect="${escapeHtml(asp.id)}"
+                    class="px-3 py-1.5 rounded-lg bg-surface border border-line text-xs font-mono font-bold text-brand focus:border-brand focus:outline-none">
+                    ${[1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${cur === n ? 'selected' : ''}>${n}</option>`).join('')}
+                  </select>
+                </div>
+              `;
+            }).join('')}
+          </div>
 
           <div>
-            <label for="rec-score-notes" class="block text-xs font-bold text-slate-300 mb-1">Catatan Penilai (hanya terlihat BPH)</label>
+            <label for="rec-score-notes" class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Catatan Penilai (hanya terlihat BPH)</label>
             <textarea id="rec-score-notes" rows="3" maxlength="600" placeholder="Kesan, catatan wawancara, kelebihan/kekurangan..."
-              class="w-full px-3 py-2 rounded-xl bg-canvas border border-line text-xs text-white focus:border-brand focus:outline-none">${escapeHtml(myScore.notes || '')}</textarea>
+              class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line text-xs text-white focus:border-brand focus:outline-none">${escapeHtml(myScore.notes || '')}</textarea>
           </div>
         </div>
 
-        <div class="flex justify-end gap-2 pt-2">
-          <button type="button" data-action="rec-close-modal" class="px-3.5 py-2 rounded-xl bg-elevated border border-line text-xs font-bold text-slate-300">Batal</button>
+        <div class="px-6 py-4 border-t border-line bg-canvas/40 flex items-center justify-end gap-2.5 shrink-0">
+          <button type="button" data-action="rec-close-modal" class="px-4 py-2 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-xs font-bold text-slate-200 transition-colors">Batal</button>
           <button type="button" data-action="rec-submit-score" data-uid="${escapeHtml(uid)}" data-stage="${escapeHtml(stage)}"
-            class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold">Simpan Nilai Saya</button>
+            class="px-4 py-2 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">Simpan Nilai Saya</button>
         </div>
       </div>
     </div>
@@ -2047,7 +2073,7 @@ function renderScheduleTab(periodId, isArchived, canWrite) {
         <div class="flex items-center gap-1.5 flex-wrap">
           ${SCHEDULE_STAGES.map((st) => `
             <button type="button" data-action="rec-sched-stage" data-stage="${st.key}"
-              class="px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${scheduleStage === st.key ? 'bg-brand text-slate-950' : 'bg-surface border border-line text-slate-300 hover:text-white'}">
+              class="px-3.5 py-1.5 rounded-full border text-xs font-extrabold transition-colors ${scheduleStage === st.key ? 'bg-brand text-slate-950 border-brand' : 'bg-surface border-line text-slate-300 hover:text-white'}">
               ${st.label}
             </button>
           `).join('')}
@@ -2055,11 +2081,11 @@ function renderScheduleTab(periodId, isArchived, canWrite) {
         ${editable ? `
           <div class="flex flex-wrap items-center gap-2">
             <button type="button" data-action="rec-auto-assign"
-              class="px-3.5 py-2 rounded-xl bg-elevated hover:bg-slate-700 border border-brand/45 text-brand-soft text-xs font-bold">
+              class="px-3.5 py-2 rounded-lg bg-elevated hover:bg-slate-700 border border-brand/45 text-brand-soft text-xs font-bold transition-colors">
               Bagi Otomatis (${unassigned.length} belum terjadwal)
             </button>
             <button type="button" data-action="rec-open-slot-modal"
-              class="px-3.5 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold">
+              class="px-4 py-2 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">
               + Buat Slot
             </button>
           </div>
@@ -2141,51 +2167,63 @@ function openSlotModal(slotId = null) {
   if (!root) return;
   const existing = slotId ? recruitmentSchedules?.slots?.[slotId] : null;
   root.innerHTML = `
-    <div class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
-      <div class="bg-surface border border-line-strong rounded-2xl w-full max-w-md p-5 space-y-4 shadow-2xl">
-        <div class="flex items-center justify-between">
-          <h3 class="text-base font-extrabold text-white">${existing ? 'Edit Slot Jadwal' : 'Buat Slot Jadwal Baru'}</h3>
-          <button type="button" data-action="rec-close-modal" class="text-slate-400 hover:text-white text-lg font-bold px-1">&times;</button>
+    <div class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-4" data-rec-backdrop="1">
+      <div class="bg-surface border border-line-strong rounded-2xl max-w-md w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        <div class="px-6 py-4 border-b border-line flex items-center justify-between gap-3 shrink-0">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-lg bg-brand/15 border border-brand/40 text-brand flex items-center justify-center shrink-0">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+              </svg>
+            </div>
+            <div class="min-w-0">
+              <h3 class="text-base font-bold text-white truncate">${existing ? 'Edit Slot Jadwal' : 'Buat Slot Jadwal Baru'}</h3>
+              <p class="text-[11px] text-slate-400 truncate">Atur jadwal sesi wawancara atau tutor</p>
+            </div>
+          </div>
+          <button type="button" data-action="rec-close-modal" class="text-slate-400 hover:text-white text-xl leading-none px-1">&times;</button>
         </div>
-        <div class="space-y-3 text-xs">
+        <div class="p-6 space-y-4 overflow-y-auto text-xs">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label for="rec-slot-stage" class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Tahap</label>
+              <select id="rec-slot-stage" class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line text-white focus:border-brand focus:outline-none">
+                ${SCHEDULE_STAGES.map((st) => `<option value="${st.key}" ${(existing?.stage || scheduleStage) === st.key ? 'selected' : ''}>${st.label}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label for="rec-slot-date" class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Tanggal</label>
+              <input id="rec-slot-date" type="date" value="${escapeHtml(existing?.date || '')}" class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line text-white focus:border-brand focus:outline-none" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3.5">
+            <div>
+              <label for="rec-slot-start" class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Mulai</label>
+              <input id="rec-slot-start" type="time" value="${escapeHtml(existing?.start || '09:00')}" class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line text-white focus:border-brand focus:outline-none" />
+            </div>
+            <div>
+              <label for="rec-slot-end" class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Selesai</label>
+              <input id="rec-slot-end" type="time" value="${escapeHtml(existing?.end || '10:00')}" class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line text-white focus:border-brand focus:outline-none" />
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <div class="sm:col-span-2">
+              <label for="rec-slot-loc" class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Lokasi / Ruangan</label>
+              <input id="rec-slot-loc" type="text" value="${escapeHtml(existing?.location || '')}" placeholder="Contoh: Ruang B201 / Zoom" class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line text-white focus:border-brand focus:outline-none" />
+            </div>
+            <div>
+              <label for="rec-slot-cap" class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Kapasitas</label>
+              <input id="rec-slot-cap" type="number" min="1" max="100" value="${Number(existing?.capacity) || 5}" class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line text-white focus:border-brand focus:outline-none" />
+            </div>
+          </div>
           <div>
-            <label class="block font-bold text-slate-300 mb-1">Tahap</label>
-            <select id="rec-slot-stage" class="w-full px-3 py-2 rounded-xl bg-canvas border border-line text-white">
-              ${SCHEDULE_STAGES.map((st) => `<option value="${st.key}" ${(existing?.stage || scheduleStage) === st.key ? 'selected' : ''}>${st.label}</option>`).join('')}
-            </select>
-          </div>
-          <div class="grid grid-cols-3 gap-2">
-            <div>
-              <label class="block font-bold text-slate-300 mb-1">Tanggal</label>
-              <input id="rec-slot-date" type="date" value="${escapeHtml(existing?.date || '')}" class="w-full px-2.5 py-2 rounded-xl bg-canvas border border-line text-white" />
-            </div>
-            <div>
-              <label class="block font-bold text-slate-300 mb-1">Mulai</label>
-              <input id="rec-slot-start" type="time" value="${escapeHtml(existing?.start || '09:00')}" class="w-full px-2.5 py-2 rounded-xl bg-canvas border border-line text-white" />
-            </div>
-            <div>
-              <label class="block font-bold text-slate-300 mb-1">Selesai</label>
-              <input id="rec-slot-end" type="time" value="${escapeHtml(existing?.end || '10:00')}" class="w-full px-2.5 py-2 rounded-xl bg-canvas border border-line text-white" />
-            </div>
-          </div>
-          <div class="grid grid-cols-3 gap-2">
-            <div class="col-span-2">
-              <label class="block font-bold text-slate-300 mb-1">Lokasi / Ruangan</label>
-              <input id="rec-slot-loc" type="text" value="${escapeHtml(existing?.location || '')}" placeholder="Contoh: Ruang B201 / Zoom" class="w-full px-3 py-2 rounded-xl bg-canvas border border-line text-white" />
-            </div>
-            <div>
-              <label class="block font-bold text-slate-300 mb-1">Kapasitas</label>
-              <input id="rec-slot-cap" type="number" min="1" max="100" value="${Number(existing?.capacity) || 5}" class="w-full px-3 py-2 rounded-xl bg-canvas border border-line text-white" />
-            </div>
-          </div>
-          <div>
-            <label class="block font-bold text-slate-300 mb-1">Penilai / Pewawancara Bertugas (opsional)</label>
-            <input id="rec-slot-evals" type="text" value="${escapeHtml(existing?.evaluatorNames || '')}" placeholder="Contoh: Andi, Budi" class="w-full px-3 py-2 rounded-xl bg-canvas border border-line text-white" />
+            <label for="rec-slot-evals" class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Penilai / Pewawancara (opsional)</label>
+            <input id="rec-slot-evals" type="text" value="${escapeHtml(existing?.evaluatorNames || '')}" placeholder="Contoh: Andi, Budi" class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line text-white focus:border-brand focus:outline-none" />
           </div>
         </div>
-        <div class="flex justify-end gap-2 pt-2">
-          <button type="button" data-action="rec-close-modal" class="px-3.5 py-2 rounded-xl bg-elevated border border-line text-xs font-bold text-slate-300">Batal</button>
-          <button type="button" data-action="rec-submit-slot" data-slot-id="${escapeHtml(slotId || '')}" class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold">Simpan Slot</button>
+        <div class="px-6 py-4 border-t border-line bg-canvas/40 flex items-center justify-end gap-2.5 shrink-0">
+          <button type="button" data-action="rec-close-modal" class="px-4 py-2 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-xs font-bold text-slate-200 transition-colors">Batal</button>
+          <button type="button" data-action="rec-submit-slot" data-slot-id="${escapeHtml(slotId || '')}" class="px-4 py-2 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">Simpan Slot</button>
         </div>
       </div>
     </div>
@@ -2265,6 +2303,7 @@ async function activateMembersAtomic(periodId, periodGen, uids) {
 }
 
 export {
+  closeRecruitmentModal,
   ensureRecruitmentSubscribed,
   handleRecruitmentAction,
   renderRecruitmentView,

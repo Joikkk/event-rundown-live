@@ -2716,7 +2716,10 @@ main section[id^="view-"] button[data-action="picfee-filter"],
 main section[id^="view-"] button[data-action="member-att-filter"],
 main section[id^="view-"] button[data-action="absensi-events-filter"],
 main section[id^="view-"] button[data-action="reguler-jadwal-pick-date"],
-main section[id^="view-"] button[data-action="kas-member-preset-amount"] {
+main section[id^="view-"] button[data-action="kas-member-preset-amount"],
+main section[id^="view-"] button[data-action="rec-tab"],
+main section[id^="view-"] button[data-action="rec-sel-stage"],
+main section[id^="view-"] button[data-action="rec-sched-stage"] {
   border-radius: 9999px !important;
   padding-left: 0.9rem;
   padding-right: 0.9rem;
@@ -2738,15 +2741,15 @@ main section[id^="view-"] button.bg-brand:hover:not(:disabled),
 }
 
 /* Crisp Form Controls with Glass Fill & Focus Ring */
-main input:not([type="checkbox"]):not([type="radio"]),
+main input:not([type="checkbox"]):not([type="radio"]):not(.camvis-login-input),
 main select,
 main textarea,
-.modal-backdrop input:not([type="checkbox"]):not([type="radio"]),
+.modal-backdrop input:not([type="checkbox"]):not([type="radio"]):not(.camvis-login-input),
 .modal-backdrop select,
 .modal-backdrop textarea {
   border-radius: 12px;
 }
-html:not([data-theme="light"]) main input:not([type="checkbox"]):not([type="radio"]),
+html:not([data-theme="light"]) main input:not([type="checkbox"]):not([type="radio"]):not(.camvis-login-input),
 html:not([data-theme="light"]) main select,
 html:not([data-theme="light"]) main textarea {
   background-color: rgba(255, 255, 255, 0.05) !important;
@@ -3385,7 +3388,7 @@ html[data-ui-style="neomorphism"]:not([data-theme="light"]) .jtb-table-card {
 html[data-ui-style="neomorphism"]:not([data-theme="light"]) .bg-surface .bg-canvas,
 html[data-ui-style="neomorphism"]:not([data-theme="light"]) .bg-surface .bg-canvas\/80,
 html[data-ui-style="neomorphism"]:not([data-theme="light"]) .bg-surface .bg-canvas\/70,
-html[data-ui-style="neomorphism"]:not([data-theme="light"]) main input:not([type="checkbox"]):not([type="radio"]),
+html[data-ui-style="neomorphism"]:not([data-theme="light"]) main input:not([type="checkbox"]):not([type="radio"]):not(.camvis-login-input),
 html[data-ui-style="neomorphism"]:not([data-theme="light"]) main select,
 html[data-ui-style="neomorphism"]:not([data-theme="light"]) main textarea {
   background-color: #131C25 !important;
@@ -3429,7 +3432,7 @@ html[data-ui-style="neomorphism"][data-theme="light"] .jtb-table-card {
 html[data-ui-style="neomorphism"][data-theme="light"] .bg-surface .bg-canvas,
 html[data-ui-style="neomorphism"][data-theme="light"] .bg-surface .bg-canvas\/80,
 html[data-ui-style="neomorphism"][data-theme="light"] .bg-surface .bg-canvas\/70,
-html[data-ui-style="neomorphism"][data-theme="light"] main input:not([type="checkbox"]):not([type="radio"]),
+html[data-ui-style="neomorphism"][data-theme="light"] main input:not([type="checkbox"]):not([type="radio"]):not(.camvis-login-input),
 html[data-ui-style="neomorphism"][data-theme="light"] main select,
 html[data-ui-style="neomorphism"][data-theme="light"] main textarea {
   background-color: #E7E1D6 !important;
@@ -3961,7 +3964,7 @@ html[data-ui-style="neomorphism"][data-theme="light"] main section[id^="view-"] 
 html[data-ui-style="claymorphism"][data-theme="light"] main section[id^="view-"] .bg-surface.rounded-2xl:hover {
   border-color: var(--cm-line-strong) !important;
 }
-html[data-ui-style="v1"]:not([data-theme="light"]) main input:not([type="checkbox"]):not([type="radio"]),
+html[data-ui-style="v1"]:not([data-theme="light"]) main input:not([type="checkbox"]):not([type="radio"]):not(.camvis-login-input),
 html[data-ui-style="v1"]:not([data-theme="light"]) main select,
 html[data-ui-style="v1"]:not([data-theme="light"]) main textarea {
   background-color: #0F141D !important;
@@ -3970,7 +3973,10 @@ html[data-ui-style="v1"]:not([data-theme="light"]) main textarea {
 html[data-ui-style="v1"] main section[id^="view-"] button[data-action="absensi-tab"],
 html[data-ui-style="v1"] main section[id^="view-"] button[data-action="kas-select-gen"],
 html[data-ui-style="v1"] main section[id^="view-"] button[data-action="jadwal-filter"],
-html[data-ui-style="v1"] main section[id^="view-"] button[data-action="picfee-filter"] {
+html[data-ui-style="v1"] main section[id^="view-"] button[data-action="picfee-filter"],
+html[data-ui-style="v1"] main section[id^="view-"] button[data-action="rec-tab"],
+html[data-ui-style="v1"] main section[id^="view-"] button[data-action="rec-sel-stage"],
+html[data-ui-style="v1"] main section[id^="view-"] button[data-action="rec-sched-stage"] {
   border-radius: 8px !important;
 }
 html[data-ui-style="claymorphism"]:not([data-theme="light"]) .camvis-rail-item.is-active,
@@ -4585,6 +4591,23 @@ body.is-login-page main {
   min-height: 100vh;
   min-height: 100dvh;
   width: 100%;
+  background: transparent;
+}
+.camvis-login-field input.camvis-login-input {
+  background: transparent !important;
+  background-color: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+html[data-theme="light"] .camvis-login-field {
+  background: rgba(255, 255, 255, 0.72);
+  border-color: rgba(42, 73, 88, 0.24);
+}
+html[data-theme="light"] .camvis-login-field:focus-within {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: var(--cm-marea);
+  box-shadow: 0 0 0 3px rgba(42, 73, 88, 0.14);
 }
 
 /* Recruitment CV Automatic Print / PDF */

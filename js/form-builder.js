@@ -423,7 +423,7 @@ function renderFormBuilderTab({ periodId, config, sections, isArchived, hasAppli
         ${editable ? `
           <div class="flex justify-end">
             <button type="button" data-action="fb-save-config" data-period-id="${escapeHtml(periodId)}"
-              class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">
+              class="px-4 py-2 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">
               Simpan Pengaturan
             </button>
           </div>
@@ -442,7 +442,7 @@ function renderFormBuilderTab({ periodId, config, sections, isArchived, hasAppli
           </div>
           ${editable ? `
             <button type="button" data-action="fb-add-section" data-period-id="${escapeHtml(periodId)}"
-              class="px-3.5 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">
+              class="px-3.5 py-2 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">
               + Tambah Sub-Folder
             </button>
           ` : ''}
@@ -589,15 +589,12 @@ function renderFormBuilderTab({ periodId, config, sections, isArchived, hasAppli
         ${editable ? `
           <div class="flex justify-end">
             <button type="button" data-action="fb-save-templates" data-period-id="${escapeHtml(periodId)}"
-              class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">
+              class="px-4 py-2 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">
               Simpan Template
             </button>
           </div>
         ` : ''}
       </div>
-
-      <!-- Inline Modal Mount for Section/Field Editor -->
-      <div id="fb-editor-modal-root"></div>
     </div>
   `;
 }
@@ -639,28 +636,38 @@ function openSectionModal(secId = null) {
   const root = document.getElementById('fb-editor-modal-root');
   if (!root) return;
   root.innerHTML = `
-    <div class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
-      <div class="bg-surface border border-line-strong rounded-2xl w-full max-w-md p-5 space-y-4 shadow-2xl">
-        <div class="flex items-center justify-between">
-          <h4 class="text-base font-extrabold text-white">${existing ? 'Edit Sub-Folder' : 'Tambah Sub-Folder Baru'}</h4>
-          <button type="button" data-action="fb-close-modal" class="text-slate-400 hover:text-white text-lg font-bold px-1">&times;</button>
+    <div class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-4" data-fb-backdrop="1">
+      <div class="bg-surface border border-line-strong rounded-2xl max-w-md w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        <div class="px-6 py-4 border-b border-line flex items-center justify-between gap-3 shrink-0">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-lg bg-brand/15 border border-brand/40 text-brand flex items-center justify-center shrink-0">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7a2 2 0 012-2h5l2 2h7a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/>
+              </svg>
+            </div>
+            <div class="min-w-0">
+              <h3 class="text-base font-bold text-white truncate">${existing ? 'Edit Sub-Folder' : 'Tambah Sub-Folder Baru'}</h3>
+              <p class="text-[11px] text-slate-400 truncate">Kelompok pertanyaan untuk form pendaftar</p>
+            </div>
+          </div>
+          <button type="button" data-action="fb-close-modal" class="text-slate-400 hover:text-white text-xl leading-none px-1">&times;</button>
         </div>
-        <div class="space-y-3">
+        <div class="p-6 space-y-4 overflow-y-auto">
           <div>
-            <label for="fb-sec-title" class="block text-xs font-bold text-slate-300 mb-1">Judul Sub-Folder</label>
+            <label for="fb-sec-title" class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Judul Sub-Folder</label>
             <input id="fb-sec-title" type="text" maxlength="80" value="${escapeHtml(existing?.title || '')}" placeholder="Contoh: Portofolio"
-              class="w-full px-3 py-2.5 rounded-xl bg-canvas border border-line text-sm text-white focus:border-brand focus:outline-none" />
+              class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line text-sm text-white focus:border-brand focus:outline-none" />
           </div>
           <div>
-            <label for="fb-sec-desc" class="block text-xs font-bold text-slate-300 mb-1">Deskripsi (opsional)</label>
-            <textarea id="fb-sec-desc" rows="2" maxlength="240" placeholder="Penjelasan singkat untuk pendaftar"
-              class="w-full px-3 py-2.5 rounded-xl bg-canvas border border-line text-xs text-white focus:border-brand focus:outline-none">${escapeHtml(existing?.description || '')}</textarea>
+            <label for="fb-sec-desc" class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Deskripsi (opsional)</label>
+            <textarea id="fb-sec-desc" rows="3" maxlength="240" placeholder="Penjelasan singkat untuk pendaftar"
+              class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line text-xs text-white focus:border-brand focus:outline-none">${escapeHtml(existing?.description || '')}</textarea>
           </div>
         </div>
-        <div class="flex justify-end gap-2 pt-2">
-          <button type="button" data-action="fb-close-modal" class="px-3.5 py-2 rounded-xl bg-elevated border border-line text-xs font-bold text-slate-300">Batal</button>
+        <div class="px-6 py-4 border-t border-line bg-canvas/40 flex items-center justify-end gap-2.5 shrink-0">
+          <button type="button" data-action="fb-close-modal" class="px-4 py-2 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-xs font-bold text-slate-200 transition-colors">Batal</button>
           <button type="button" data-action="fb-submit-section" data-period-id="${escapeHtml(periodId)}" data-sec-id="${escapeHtml(secId || '')}"
-            class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold">Simpan</button>
+            class="px-4 py-2 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">Simpan</button>
         </div>
       </div>
     </div>
@@ -678,32 +685,42 @@ function openFieldModal(secId, fieldId = null) {
   if (!root) return;
 
   root.innerHTML = `
-    <div class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4 overflow-y-auto">
-      <div class="bg-surface border border-line-strong rounded-2xl w-full max-w-lg p-5 space-y-4 shadow-2xl my-auto">
-        <div class="flex items-center justify-between">
-          <h4 class="text-base font-extrabold text-white">${existing ? 'Edit Field' : 'Tambah Field Baru'}</h4>
-          <button type="button" data-action="fb-close-modal" class="text-slate-400 hover:text-white text-lg font-bold px-1">&times;</button>
+    <div class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-4" data-fb-backdrop="1">
+      <div class="bg-surface border border-line-strong rounded-2xl max-w-lg w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        <div class="px-6 py-4 border-b border-line flex items-center justify-between gap-3 shrink-0">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-lg bg-brand/15 border border-brand/40 text-brand flex items-center justify-center shrink-0">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+              </svg>
+            </div>
+            <div class="min-w-0">
+              <h3 class="text-base font-bold text-white truncate">${existing ? 'Edit Field' : 'Tambah Field Baru'}</h3>
+              <p class="text-[11px] text-slate-400 truncate">Sub-folder: ${escapeHtml(sec.title || '-')}</p>
+            </div>
+          </div>
+          <button type="button" data-action="fb-close-modal" class="text-slate-400 hover:text-white text-xl leading-none px-1">&times;</button>
         </div>
-        <div class="space-y-3">
+        <div class="p-6 space-y-4 overflow-y-auto">
           <div>
-            <label for="fb-f-label" class="block text-xs font-bold text-slate-300 mb-1">Label Pertanyaan</label>
+            <label for="fb-f-label" class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Label Pertanyaan</label>
             <input id="fb-f-label" type="text" maxlength="160" value="${escapeHtml(existing?.label || '')}" placeholder="Contoh: Link Portofolio"
-              class="w-full px-3 py-2 rounded-xl bg-canvas border border-line text-sm text-white focus:border-brand focus:outline-none" />
+              class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line text-sm text-white focus:border-brand focus:outline-none" />
           </div>
           <div>
-            <label for="fb-f-help" class="block text-xs font-bold text-slate-300 mb-1">Teks Bantuan (opsional)</label>
+            <label for="fb-f-help" class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Teks Bantuan (opsional)</label>
             <input id="fb-f-help" type="text" maxlength="200" value="${escapeHtml(existing?.helpText || '')}" placeholder="Petunjuk pengisian untuk pendaftar"
-              class="w-full px-3 py-2 rounded-xl bg-canvas border border-line text-xs text-white focus:border-brand focus:outline-none" />
+              class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line text-xs text-white focus:border-brand focus:outline-none" />
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
-              <label for="fb-f-type" class="block text-xs font-bold text-slate-300 mb-1">Tipe Input</label>
+              <label for="fb-f-type" class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Tipe Input</label>
               <select id="fb-f-type" ${isSys ? 'disabled' : ''}
-                class="w-full px-3 py-2 rounded-xl bg-canvas border border-line text-xs text-white focus:border-brand focus:outline-none">
+                class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line text-xs text-white focus:border-brand focus:outline-none">
                 ${FIELD_TYPES.map((t) => `<option value="${t.value}" ${curType === t.value ? 'selected' : ''}>${t.label}</option>`).join('')}
               </select>
             </div>
-            <div class="flex items-end gap-4 pb-1">
+            <div class="flex items-end gap-4 pb-2">
               <label class="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
                 <input id="fb-f-req" type="checkbox" ${existing?.required ? 'checked' : ''} ${isSys ? 'disabled' : ''} class="w-4 h-4 accent-brand" />
                 <span>Wajib diisi</span>
@@ -714,29 +731,29 @@ function openFieldModal(secId, fieldId = null) {
               </label>
             </div>
           </div>
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-2 gap-3.5">
             <div>
-              <label for="fb-f-min" class="block text-xs font-bold text-slate-300 mb-1">Min Karakter (opsional)</label>
+              <label for="fb-f-min" class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Min Karakter (opsional)</label>
               <input id="fb-f-min" type="number" min="0" value="${existing?.minChars || ''}"
-                class="w-full px-3 py-2 rounded-xl bg-canvas border border-line text-xs text-white focus:border-brand focus:outline-none" />
+                class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line text-xs text-white focus:border-brand focus:outline-none" />
             </div>
             <div>
-              <label for="fb-f-max" class="block text-xs font-bold text-slate-300 mb-1">Max Karakter (opsional)</label>
+              <label for="fb-f-max" class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Max Karakter (opsional)</label>
               <input id="fb-f-max" type="number" min="0" value="${existing?.maxChars || ''}"
-                class="w-full px-3 py-2 rounded-xl bg-canvas border border-line text-xs text-white focus:border-brand focus:outline-none" />
+                class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line text-xs text-white focus:border-brand focus:outline-none" />
             </div>
           </div>
           <div>
-            <label for="fb-f-opts" class="block text-xs font-bold text-slate-300 mb-1">Pilihan (khusus Select / Multi-Select, 1 baris = 1 opsi)</label>
+            <label for="fb-f-opts" class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Pilihan (Select / Multi-Select, 1 baris = 1 opsi)</label>
             <textarea id="fb-f-opts" rows="3" ${isSys && existing?.systemKey === 'major' ? 'disabled' : ''}
               placeholder="Opsi 1&#10;Opsi 2"
-              class="w-full px-3 py-2 rounded-xl bg-canvas border border-line text-xs text-white focus:border-brand focus:outline-none">${escapeHtml((existing?.options || []).join('\n'))}</textarea>
+              class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line text-xs text-white focus:border-brand focus:outline-none">${escapeHtml((existing?.options || []).join('\n'))}</textarea>
           </div>
         </div>
-        <div class="flex justify-end gap-2 pt-2">
-          <button type="button" data-action="fb-close-modal" class="px-3.5 py-2 rounded-xl bg-elevated border border-line text-xs font-bold text-slate-300">Batal</button>
+        <div class="px-6 py-4 border-t border-line bg-canvas/40 flex items-center justify-end gap-2.5 shrink-0">
+          <button type="button" data-action="fb-close-modal" class="px-4 py-2 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-xs font-bold text-slate-200 transition-colors">Batal</button>
           <button type="button" data-action="fb-submit-field" data-period-id="${escapeHtml(periodId)}" data-sec-id="${escapeHtml(secId)}" data-field-id="${escapeHtml(fieldId || '')}"
-            class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold">Simpan</button>
+            class="px-4 py-2 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">Simpan</button>
         </div>
       </div>
     </div>
@@ -1011,21 +1028,33 @@ async function handleFormBuilderAction(action, actionEl) {
       const root = document.getElementById('fb-editor-modal-root');
       if (!root) return;
       root.innerHTML = `
-        <div class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
-          <div class="bg-surface border border-line-strong rounded-2xl w-full max-w-sm p-5 space-y-4 shadow-2xl">
-            <div class="flex items-center justify-between">
-              <h4 class="text-base font-extrabold text-white">${existing ? 'Edit Aspek Rubrik' : 'Tambah Aspek Rubrik'}</h4>
-              <button type="button" data-action="fb-close-modal" class="text-slate-400 hover:text-white text-lg font-bold px-1">&times;</button>
+        <div class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-4" data-fb-backdrop="1">
+          <div class="bg-surface border border-line-strong rounded-2xl max-w-sm w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="px-6 py-4 border-b border-line flex items-center justify-between gap-3 shrink-0">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-8 h-8 rounded-lg bg-brand/15 border border-brand/40 text-brand flex items-center justify-center shrink-0">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"/>
+                  </svg>
+                </div>
+                <div class="min-w-0">
+                  <h3 class="text-base font-bold text-white truncate">${existing ? 'Edit Aspek Rubrik' : 'Tambah Aspek Rubrik'}</h3>
+                  <p class="text-[11px] text-slate-400 truncate">Skala penilaian 1&ndash;5 per tahap</p>
+                </div>
+              </div>
+              <button type="button" data-action="fb-close-modal" class="text-slate-400 hover:text-white text-xl leading-none px-1">&times;</button>
             </div>
-            <div>
-              <label for="fb-rubric-label" class="block text-xs font-bold text-slate-300 mb-1">Nama Aspek Penilaian</label>
-              <input id="fb-rubric-label" type="text" maxlength="80" value="${escapeHtml(existing?.label || '')}" placeholder="Contoh: Public Speaking"
-                class="w-full px-3 py-2.5 rounded-xl bg-canvas border border-line text-sm text-white focus:border-brand focus:outline-none" />
+            <div class="p-6 space-y-4 overflow-y-auto">
+              <div>
+                <label for="fb-rubric-label" class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Nama Aspek Penilaian</label>
+                <input id="fb-rubric-label" type="text" maxlength="80" value="${escapeHtml(existing?.label || '')}" placeholder="Contoh: Public Speaking"
+                  class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line text-sm text-white focus:border-brand focus:outline-none" />
+              </div>
             </div>
-            <div class="flex justify-end gap-2">
-              <button type="button" data-action="fb-close-modal" class="px-3.5 py-2 rounded-xl bg-elevated border border-line text-xs font-bold text-slate-300">Batal</button>
+            <div class="px-6 py-4 border-t border-line bg-canvas/40 flex items-center justify-end gap-2.5 shrink-0">
+              <button type="button" data-action="fb-close-modal" class="px-4 py-2 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-xs font-bold text-slate-200 transition-colors">Batal</button>
               <button type="button" data-action="fb-submit-rubric" data-stage="${escapeHtml(stage)}" data-aspect-id="${escapeHtml(aspectId)}"
-                class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold">Simpan</button>
+                class="px-4 py-2 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">Simpan</button>
             </div>
           </div>
         </div>

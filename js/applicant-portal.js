@@ -260,7 +260,10 @@ function renderApplicantPortalView() {
       <div class="bg-surface border border-line rounded-2xl p-5 sm:p-6 space-y-4">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <div class="text-xs font-bold uppercase tracking-wider text-brand">Panel Pendaftar</div>
+            <div class="flex items-center gap-2 mb-1">
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-brand/15 text-brand-soft border border-brand/30">Open Recruitment</span>
+              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Panel Pendaftar</span>
+            </div>
             <h1 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight mt-0.5">${escapeHtml(periodName)}</h1>
             <p class="text-xs sm:text-sm text-slate-400 mt-1">
               Halo, <span class="text-white font-semibold">${escapeHtml(app.fullName || state.user?.email || 'Calon PIC')}</span>! Lengkapi seluruh sub-folder di bawah ini sebelum batas waktu berakhir.
@@ -277,7 +280,7 @@ function renderApplicantPortalView() {
               </div>
             ` : ''}
             <button type="button" data-action="apply-preview-cv"
-              class="mt-1 px-3 py-1.5 rounded-xl bg-elevated hover:bg-slate-700 border border-brand/45 text-xs font-bold text-brand-soft transition-colors">
+              class="mt-1 px-3.5 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-brand/45 text-xs font-bold text-brand-soft transition-colors">
               Preview CV
             </button>
           </div>
@@ -446,7 +449,7 @@ function renderSectionFormView({ periodName, sec, sections, editable, completedM
     <div class="max-w-3xl mx-auto space-y-5 pb-12">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <button type="button" data-action="apply-back-overview"
-          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-elevated hover:bg-slate-700 border border-line text-xs font-bold text-slate-200 transition-colors">
+          class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line text-xs font-bold text-slate-200 transition-colors">
           &larr; Kembali ke Ringkasan
         </button>
         <div class="flex items-center gap-2 text-xs">
@@ -470,7 +473,7 @@ function renderSectionFormView({ periodName, sec, sections, editable, completedM
           <div>
             ${prevSec ? `
               <button type="button" data-action="apply-open-section" data-sec-id="${escapeHtml(prevSec.id)}"
-                class="px-3.5 py-2 rounded-xl bg-elevated hover:bg-slate-700 border border-line text-xs font-bold text-slate-200">
+                class="px-3.5 py-2 rounded-lg bg-elevated hover:bg-slate-700 border border-line text-xs font-bold text-slate-200 transition-colors">
                 &larr; ${escapeHtml(prevSec.title)}
               </button>
             ` : ''}
@@ -478,18 +481,18 @@ function renderSectionFormView({ periodName, sec, sections, editable, completedM
           <div class="flex items-center gap-2">
             ${editable ? `
               <button type="button" data-action="apply-save-now" data-sec-id="${escapeHtml(sec.id)}"
-                class="px-4 py-2 rounded-xl bg-elevated hover:bg-slate-700 border border-brand/50 text-xs font-bold text-brand-soft">
+                class="px-4 py-2 rounded-lg bg-elevated hover:bg-slate-700 border border-brand/50 text-xs font-bold text-brand-soft transition-colors">
                 Simpan Sekarang
               </button>
             ` : ''}
             ${nextSec ? `
               <button type="button" data-action="apply-open-section" data-sec-id="${escapeHtml(nextSec.id)}"
-                class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold">
+                class="px-4 py-2 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">
                 ${escapeHtml(nextSec.title)} &rarr;
               </button>
             ` : `
               <button type="button" data-action="apply-back-overview"
-                class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold">
+                class="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold transition-colors">
                 Selesai &amp; Lihat Ringkasan
               </button>
             `}
@@ -524,7 +527,7 @@ function renderDynamicFieldHtml(field, rawVal, editable) {
           </div>
           ${editable ? `
             <div class="space-y-2">
-              <label class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold cursor-pointer transition-colors">
+              <label class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold cursor-pointer transition-colors">
                 <span>${src ? 'Ganti Foto' : 'Pilih &amp; Crop Foto'}</span>
                 <input type="file" accept="image/*" data-apply-photo-input="${escapeHtml(fid)}" class="hidden" />
               </label>

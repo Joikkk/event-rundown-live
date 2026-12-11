@@ -125,43 +125,41 @@ function renderLoginPageView({ isDaftarRoute = false, keepPane = false } = {}) {
   const deadlineText = s.closeAt ? formatDeadlineReadable(s.closeAt) : '';
 
   container.innerHTML = `
-    <div class="camvis-login-page min-h-screen flex items-center justify-center relative">
-      <div class="camvis-login-shell">
-        <!-- Mobile Hero -->
-        <div class="camvis-login-hero-mobile" aria-hidden="true">
-          <img src="./umn-twin-towers.webp?v=5" alt="" class="camvis-login-hero-mobile-img" />
-        </div>
+    <div class="camvis-login-shell">
+      <!-- Mobile Hero -->
+      <div class="camvis-login-hero-mobile" aria-hidden="true">
+        <img src="./umn-twin-towers.webp?v=5" alt="" class="camvis-login-hero-mobile-img" />
+      </div>
 
-        <!-- Desktop Left Hero -->
-        <div class="camvis-login-hero-desktop" aria-hidden="true">
-          <div class="camvis-login-tower-wrap">
-            <div class="camvis-login-tower-aura"></div>
-            <img src="./umn-twin-towers.webp?v=5" alt="UMN Twin Towers" class="relative z-10 w-full h-auto object-contain camvis-login-tower-glow" />
+      <!-- Desktop Left Hero -->
+      <div class="camvis-login-hero-desktop" aria-hidden="true">
+        <div class="camvis-login-tower-wrap">
+          <div class="camvis-login-tower-aura"></div>
+          <img src="./umn-twin-towers.webp?v=5" alt="UMN Twin Towers" class="relative z-10 w-full h-auto object-contain camvis-login-tower-glow" />
+        </div>
+      </div>
+
+      <!-- Right Card -->
+      <div class="camvis-login-card-wrap">
+        <div class="camvis-login-card">
+          <div class="flex items-center justify-center gap-3 mb-4">
+            <img src="./icon-512.png" alt="Logo Camvis" class="camvis-login-logo" />
+            <span class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">Camvis</span>
           </div>
-        </div>
 
-        <!-- Right Card -->
-        <div class="camvis-login-card-wrap">
-          <div class="camvis-login-card">
-            <div class="flex items-center justify-center gap-3 mb-4">
-              <img src="./icon-512.png" alt="Logo Camvis" class="camvis-login-logo" />
-              <span class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">Camvis</span>
+          ${showClosedNotice ? `
+            <div class="mb-4 p-3.5 rounded-xl bg-amber-500/15 border border-amber-400/45 text-amber-200 text-xs sm:text-sm text-center leading-relaxed">
+              <div class="font-bold text-amber-100">Pendaftaran sedang ditutup</div>
+              <p class="mt-0.5 text-amber-200/90 text-xs">Jika kamu sudah memiliki akun pendaftar, silakan login di bawah untuk melihat status seleksi &amp; isian form.</p>
             </div>
+          ` : ''}
 
-            ${showClosedNotice ? `
-              <div class="mb-4 p-3.5 rounded-xl bg-amber-500/15 border border-amber-400/45 text-amber-200 text-xs sm:text-sm text-center leading-relaxed">
-                <div class="font-bold text-amber-100">Pendaftaran sedang ditutup</div>
-                <p class="mt-0.5 text-amber-200/90 text-xs">Jika kamu sudah memiliki akun pendaftar, silakan login di bawah untuk melihat status seleksi &amp; isian form.</p>
-              </div>
-            ` : ''}
+          ${currentPane === 'login' ? renderLoginPaneHtml(oprecOpen, genLabel) : ''}
+          ${currentPane === 'forgot' ? renderForgotPaneHtml() : ''}
+          ${currentPane === 'signup' ? renderSignupPaneHtml(genLabel, deadlineText) : ''}
 
-            ${currentPane === 'login' ? renderLoginPaneHtml(oprecOpen, genLabel) : ''}
-            ${currentPane === 'forgot' ? renderForgotPaneHtml() : ''}
-            ${currentPane === 'signup' ? renderSignupPaneHtml(genLabel, deadlineText) : ''}
-
-            <div class="camvis-login-footer">
-              Campus Visit UMN
-            </div>
+          <div class="camvis-login-footer">
+            Campus Visit UMN
           </div>
         </div>
       </div>
@@ -171,10 +169,24 @@ function renderLoginPageView({ isDaftarRoute = false, keepPane = false } = {}) {
   bindLoginPageEvents();
 }
 
+function eyeToggleIconsHtml(prefix) {
+  return `
+    <svg id="${prefix}-eye-off" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
+      <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
+      <line x1="1" y1="1" x2="23" y2="23"></line>
+    </svg>
+    <svg id="${prefix}-eye-on" class="d-none w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+      <circle cx="12" cy="12" r="3"></circle>
+    </svg>
+  `;
+}
+
 function renderLoginPaneHtml(oprecOpen, genLabel) {
   return `
     <div id="lp-login-pane">
-      <div class="text-center space-y-1.5 mb-5">
+      <div class="text-center space-y-1.5 mb-6">
         <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
           Welcome <span class="text-brand">Back!</span>
         </h1>
@@ -183,7 +195,7 @@ function renderLoginPaneHtml(oprecOpen, genLabel) {
         </p>
       </div>
 
-      <form id="lp-form-login" autocomplete="on" class="space-y-3.5">
+      <form id="lp-form-login" autocomplete="on" class="space-y-4">
         <div id="lp-login-error" class="d-none p-3 rounded-xl bg-red-950/80 border border-red-700 text-xs font-medium text-red-200 text-center"></div>
 
         <div>
@@ -210,10 +222,7 @@ function renderLoginPaneHtml(oprecOpen, genLabel) {
               placeholder="Password"
               class="camvis-login-input text-sm" />
             <button id="lp-toggle-pass" type="button" class="text-slate-400 hover:text-white transition-colors shrink-0 p-0.5" aria-label="Tampilkan atau sembunyikan password">
-              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                <circle cx="12" cy="12" r="3"></circle>
-              </svg>
+              ${eyeToggleIconsHtml('lp')}
             </button>
           </div>
           <div class="flex justify-end mt-2">
@@ -304,9 +313,9 @@ function renderSignupPaneHtml(genLabel, deadlineText) {
         <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
           Daftar PIC Camvis <span class="text-brand">${escapeHtml(genLabel)}</span>
         </h2>
-        <p class="text-xs text-slate-300 leading-relaxed">
+        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
           Buat akun pendaftar dengan email <span class="font-semibold text-white">@student.umn.ac.id</span>.
-          ${deadlineText ? `<br/><span class="text-amber-300 font-medium">Batas akhir: ${escapeHtml(deadlineText)}</span>` : ''}
+          ${deadlineText ? `<br/><span class="text-amber-300 font-medium text-xs">Batas akhir: ${escapeHtml(deadlineText)}</span>` : ''}
         </p>
       </div>
 
@@ -314,8 +323,12 @@ function renderSignupPaneHtml(genLabel, deadlineText) {
         <div id="lp-signup-error" class="d-none p-3 rounded-xl bg-red-950/80 border border-red-700 text-xs font-medium text-red-200 text-center"></div>
 
         <div>
-          <label for="lp-signup-email" class="block text-[11px] font-bold text-slate-300 mb-1">Email Student UMN</label>
-          <div class="camvis-login-field rounded-xl flex items-center gap-3 px-4 py-2.5">
+          <label for="lp-signup-email" class="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1.5">Email Student UMN</label>
+          <div class="camvis-login-field rounded-xl flex items-center gap-3 px-4 py-3">
+            <svg class="w-4 h-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
+              <polyline points="22,6 12,13 2,6"></polyline>
+            </svg>
             <input id="lp-signup-email" type="email" required autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false"
               placeholder="nama@student.umn.ac.id"
               class="camvis-login-input text-sm" />
@@ -323,30 +336,43 @@ function renderSignupPaneHtml(genLabel, deadlineText) {
         </div>
 
         <div>
-          <label for="lp-signup-phone" class="block text-[11px] font-bold text-slate-300 mb-1">No. HP / WhatsApp Aktif</label>
-          <div class="camvis-login-field rounded-xl flex items-center gap-3 px-4 py-2.5">
+          <label for="lp-signup-phone" class="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1.5">No. HP / WhatsApp Aktif</label>
+          <div class="camvis-login-field rounded-xl flex items-center gap-3 px-4 py-3">
+            <svg class="w-4 h-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path>
+            </svg>
             <input id="lp-signup-phone" type="tel" required inputmode="tel"
               placeholder="08xxxxxxxxxx"
               class="camvis-login-input text-sm" />
           </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label for="lp-signup-pass" class="block text-[11px] font-bold text-slate-300 mb-1">Password Baru</label>
-            <div class="camvis-login-field rounded-xl flex items-center gap-2 px-3.5 py-2.5">
-              <input id="lp-signup-pass" type="password" required minlength="6" autocomplete="new-password"
-                placeholder="Min. 6 karakter"
-                class="camvis-login-input text-sm" />
-            </div>
+        <div>
+          <label for="lp-signup-pass" class="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1.5">Password Baru</label>
+          <div class="camvis-login-field rounded-xl flex items-center gap-3 px-4 py-3">
+            <svg class="w-4 h-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+            </svg>
+            <input id="lp-signup-pass" type="password" required minlength="6" autocomplete="new-password"
+              placeholder="Minimal 6 karakter"
+              class="camvis-login-input text-sm" />
+            <button id="lp-toggle-signup-pass" type="button" class="text-slate-400 hover:text-white transition-colors shrink-0 p-0.5" aria-label="Tampilkan atau sembunyikan password">
+              ${eyeToggleIconsHtml('lps')}
+            </button>
           </div>
-          <div>
-            <label for="lp-signup-pass2" class="block text-[11px] font-bold text-slate-300 mb-1">Konfirmasi Password</label>
-            <div class="camvis-login-field rounded-xl flex items-center gap-2 px-3.5 py-2.5">
-              <input id="lp-signup-pass2" type="password" required minlength="6" autocomplete="new-password"
-                placeholder="Ulangi password"
-                class="camvis-login-input text-sm" />
-            </div>
+        </div>
+
+        <div>
+          <label for="lp-signup-pass2" class="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1.5">Konfirmasi Password</label>
+          <div class="camvis-login-field rounded-xl flex items-center gap-3 px-4 py-3">
+            <svg class="w-4 h-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+            </svg>
+            <input id="lp-signup-pass2" type="password" required minlength="6" autocomplete="new-password"
+              placeholder="Ulangi password"
+              class="camvis-login-input text-sm" />
           </div>
         </div>
 
@@ -365,11 +391,20 @@ function renderSignupPaneHtml(genLabel, deadlineText) {
   `;
 }
 
-function bindLoginPageEvents() {
-  document.getElementById('lp-toggle-pass')?.addEventListener('click', () => {
-    const passEl = document.getElementById('lp-login-password');
-    if (passEl) passEl.type = passEl.type === 'text' ? 'password' : 'text';
+function bindPasswordToggle(btnId, inputId, eyePrefix) {
+  document.getElementById(btnId)?.addEventListener('click', () => {
+    const passEl = document.getElementById(inputId);
+    if (!passEl) return;
+    const showing = passEl.type === 'text';
+    passEl.type = showing ? 'password' : 'text';
+    document.getElementById(`${eyePrefix}-eye-off`)?.classList.toggle('d-none', !showing);
+    document.getElementById(`${eyePrefix}-eye-on`)?.classList.toggle('d-none', showing);
   });
+}
+
+function bindLoginPageEvents() {
+  bindPasswordToggle('lp-toggle-pass', 'lp-login-password', 'lp');
+  bindPasswordToggle('lp-toggle-signup-pass', 'lp-signup-pass', 'lps');
 
   document.getElementById('lp-btn-forgot')?.addEventListener('click', () => {
     const prefill = document.getElementById('lp-login-email')?.value?.trim() || '';

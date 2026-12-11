@@ -659,9 +659,6 @@
     <!-- ==================== VIEW 8: MEMBER PORTAL (MEMBER/PIC ONLY, DYNAMIC MOUNT) ==================== -->
     <section id="view-member-portal" class="d-none space-y-6"></section>
 
-    <!-- ==================== VIEW 9: FULL-SCREEN LOGIN PAGE (GUESTS / #daftar) ==================== -->
-    <section id="view-login" class="d-none"></section>
-
     <!-- ==================== VIEW 10: APPLICANT PORTAL (#apply, DYNAMIC MOUNT) ==================== -->
     <section id="view-apply" class="d-none space-y-6"></section>
 
@@ -682,6 +679,9 @@
   <div id="mobile-menu-sheet-root"></div>
 
   <!-- ==================== MODALS ==================== -->
+
+  <!-- View 9: Full-Screen Login Page (Guests / #daftar, direct child of body) -->
+  <div id="view-login" class="d-none fixed inset-0 z-40 camvis-login-overlay overflow-y-auto"></div>
 
   <!-- Modal 1: Full-Screen Login Page (Admin, Koor & Member) -->
   <div id="modal-login" class="d-none fixed inset-0 z-50 camvis-login-overlay overflow-y-auto">
@@ -1148,6 +1148,10 @@
 
   <!-- Modal 5G: Bulk Create Accounts (Master Only, Dynamic Mount) -->
   <div id="modal-bulk-accounts-root"></div>
+
+  <!-- Modal 5I: Recruitment & Form Builder Modals (Dynamic Mount at body root so fixed positioning is never trapped by view animations) -->
+  <div id="rec-modal-root"></div>
+  <div id="fb-editor-modal-root"></div>
 
   <!-- Modal 5H: Decline Attendance Reason (Koor / Admin) -->
   <div id="modal-decline-attendance" class="d-none fixed inset-0 z-[65] modal-backdrop flex items-center justify-center p-4">

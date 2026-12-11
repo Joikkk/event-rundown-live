@@ -351,6 +351,11 @@ function purgeProtectedDOM() {
   if (addAccountRoot) addAccountRoot.innerHTML = '';
   const bulkAccountRoot = document.getElementById('modal-bulk-accounts-root');
   if (bulkAccountRoot) bulkAccountRoot.innerHTML = '';
+  callIfLoaded('recruitment', 'closeRecruitmentModal');
+  const recModalRoot = document.getElementById('rec-modal-root');
+  if (recModalRoot) recModalRoot.innerHTML = '';
+  const fbModalRoot = document.getElementById('fb-editor-modal-root');
+  if (fbModalRoot) fbModalRoot.innerHTML = '';
   const picFormMount = document.getElementById('pic-form-mount');
   if (picFormMount) picFormMount.innerHTML = '';
   const picCropMount = document.getElementById('pic-crop-mount');
@@ -2170,6 +2175,11 @@ function renderAll() {
     else loadMod('recruitment').then(() => scheduleRender());
   } else {
     unmountProtectedView('view-recruitment');
+    callIfLoaded('recruitment', 'closeRecruitmentModal');
+    const recRoot = document.getElementById('rec-modal-root');
+    if (recRoot && recRoot.innerHTML !== '') recRoot.innerHTML = '';
+    const fbRoot = document.getElementById('fb-editor-modal-root');
+    if (fbRoot && fbRoot.innerHTML !== '') fbRoot.innerHTML = '';
   }
 
   // Protected Views: True DOM Mount/Unmount + Lazy Module Loading
@@ -3201,6 +3211,17 @@ document.addEventListener('click', (e) => {
       callIfLoaded('picImport', 'closePicBulkModal');
       return;
     }
+    if (e.target.dataset.recBackdrop === '1') {
+      callIfLoaded('recruitment', 'closeRecruitmentModal');
+      const recRoot = document.getElementById('rec-modal-root');
+      if (recRoot) recRoot.innerHTML = '';
+      return;
+    }
+    if (e.target.dataset.fbBackdrop === '1') {
+      const fbRoot = document.getElementById('fb-editor-modal-root');
+      if (fbRoot) fbRoot.innerHTML = '';
+      return;
+    }
     e.target.classList.add('d-none');
     if (e.target.id === 'modal-login') resetLoginFormFields();
     if (e.target.id === 'modal-pic-form') state.picEditDraft = null;
@@ -3728,6 +3749,17 @@ document.addEventListener('keydown', (e) => {
     }
     if (document.getElementById('modal-add-account')) {
       callIfLoaded('accounts', 'closeAddAccountModal');
+      return;
+    }
+    const fbRoot = document.getElementById('fb-editor-modal-root');
+    if (fbRoot && fbRoot.innerHTML !== '') {
+      fbRoot.innerHTML = '';
+      return;
+    }
+    const recRoot = document.getElementById('rec-modal-root');
+    if (recRoot && recRoot.innerHTML !== '') {
+      callIfLoaded('recruitment', 'closeRecruitmentModal');
+      recRoot.innerHTML = '';
       return;
     }
     if (!document.getElementById('modal-pic-crop').classList.contains('d-none')) {
