@@ -154,8 +154,12 @@ function subscribeSelectedPeriod(periodId) {
       recruitmentResults = snap.val() || {};
       rerender();
     }),
-    onValue(ref(db, `recruitment/periods/${periodId}/schedules`), (snap) => {
-      recruitmentSchedules = snap.val() || {};
+    onValue(ref(db, `recruitment/periods/${periodId}/schedules/slots`), (snap) => {
+      recruitmentSchedules = { ...recruitmentSchedules, slots: snap.val() || {} };
+      rerender();
+    }),
+    onValue(ref(db, `recruitment/periods/${periodId}/schedules/assignments`), (snap) => {
+      recruitmentSchedules = { ...recruitmentSchedules, assignments: snap.val() || {} };
       rerender();
     })
   ];
