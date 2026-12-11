@@ -5,7 +5,10 @@ import {
   getDefaultEmailTemplates,
   getDefaultRubrics,
   getDefaultSections,
+  getDefaultSelectionStages,
   getDefaultWaTemplates,
+  getScheduleStages,
+  getSelectionStages,
   getSortedFields,
   getSortedSections,
   renderFormBuilderTab
@@ -32,20 +35,14 @@ import {
 } from './utils.js';
 
 const PAGE_SIZE = 50;
-const SELECTION_STAGES = [
-  { key: 'cv', label: 'Seleksi CV', prev: null, isTutor: false },
-  { key: 'interview', label: 'Wawancara', prev: 'cv', isTutor: false },
-  { key: 'tutor1', label: 'Tutor 1', prev: 'interview', isTutor: true },
-  { key: 'tutor2', label: 'Tutor 2', prev: 'tutor1', isTutor: true },
-  { key: 'tutor3', label: 'Tutor 3', prev: 'tutor2', isTutor: true },
-  { key: 'final', label: 'Keputusan Akhir', prev: 'tutor3', isTutor: false }
-];
-const SCHEDULE_STAGES = [
-  { key: 'interview', label: 'Wawancara', prev: 'cv' },
-  { key: 'tutor1', label: 'Tutor 1', prev: 'interview' },
-  { key: 'tutor2', label: 'Tutor 2', prev: 'tutor1' },
-  { key: 'tutor3', label: 'Tutor 3', prev: 'tutor2' }
-];
+
+function getActiveSelectionStages() {
+  return getSelectionStages(state.recruitmentConfig);
+}
+
+function getActiveScheduleStages() {
+  return getScheduleStages(state.recruitmentConfig);
+}
 
 let detailCache = null; // { uid, forms, photo, logs, loading }
 let recalcRunning = false;
@@ -90,7 +87,13 @@ function openEmailComposer(mailtoUrl) {
 function isTypingInRecruitment() {
   const active = document.activeElement;
   const root = document.getElementById('view-recruitment');
-  return Boolean(active && root?.contains(active) && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName));
+  if (!active || !root?.contains(active)) return false;
+  if (active.tagName === 'TEXTAREA') return true;
+  if (active.tagName === 'INPUT') {
+    const type = String(active.type || 'text').toLowerCase();
+    return !['checkbox', 'radio', 'button', 'submit', 'reset'].includes(type);
+  }
+  return false;
 }
 
 function unsubscribePeriodData() {
@@ -754,13 +757,17 @@ function bindRecruitmentControls() {
         await update(ref(db), {
           [`recruitment/periods/${periodId}/selection/${uid}/${stage}/attendance`]: val
         });
+        if (!recruitmentSelection[uid]) recruitmentSelection[uid] = {};
+        if (!recruitmentSelection[uid][stage]) recruitmentSelection[uid][stage] = {};
+        recruitmentSelection[uid][stage].attendance = val;
+        renderRecruitmentView();
       } catch (err) {
         handleWriteError(err, 'Gagal menyimpan kehadiran');
       }
     });
   });
 
-  // Phase 2: Stage / Final Decision select
+  // Phase 2: Stage / Final Decision select (kept private until BPH clicks Umumkan Hasil)
   document.querySelectorAll('[data-rec-decision-uid]').forEach((sel) => {
     sel.addEventListener('change', async (e) => {
       if (!canManageRecruitment()) return;
@@ -771,38 +778,19 @@ function bindRecruitmentControls() {
       if (!periodId || !uid || !stage) return;
       const now = serverNow();
       const actor = getActorLabel();
-      const patch = {};
-      if (stage === 'final') {
-        patch[`recruitment/periods/${periodId}/selection/${uid}/final/decision`] = decision;
-        patch[`recruitment/periods/${periodId}/selection/${uid}/final/decidedBy`] = actor;
-        patch[`recruitment/periods/${periodId}/selection/${uid}/final/decidedAt`] = now;
-        if (decision === 'pass') {
-          patch[`recruitment/periods/${periodId}/applicants/${uid}/status`] = 'passed';
-          patch[`recruitment/periods/${periodId}/applicants/${uid}/eliminatedAt`] = null;
-        } else if (decision === 'fail') {
-          patch[`recruitment/periods/${periodId}/applicants/${uid}/status`] = 'eliminated';
-          patch[`recruitment/periods/${periodId}/applicants/${uid}/eliminatedAt`] = 'final';
-        } else {
-          patch[`recruitment/periods/${periodId}/applicants/${uid}/status`] = 'in_selection';
-          patch[`recruitment/periods/${periodId}/applicants/${uid}/eliminatedAt`] = null;
-        }
-      } else {
-        patch[`recruitment/periods/${periodId}/selection/${uid}/${stage}/decision`] = decision;
-        patch[`recruitment/periods/${periodId}/selection/${uid}/${stage}/decidedBy`] = actor;
-        patch[`recruitment/periods/${periodId}/selection/${uid}/${stage}/decidedAt`] = now;
-        if (decision === 'fail') {
-          patch[`recruitment/periods/${periodId}/applicants/${uid}/status`] = 'eliminated';
-          patch[`recruitment/periods/${periodId}/applicants/${uid}/eliminatedAt`] = stage;
-        } else {
-          const curApp = state.recruitmentApplicants?.[uid];
-          if (curApp?.status === 'eliminated' && curApp?.eliminatedAt === stage) {
-            patch[`recruitment/periods/${periodId}/applicants/${uid}/status`] = 'in_selection';
-            patch[`recruitment/periods/${periodId}/applicants/${uid}/eliminatedAt`] = null;
-          }
-        }
-      }
+      const patch = {
+        [`recruitment/periods/${periodId}/selection/${uid}/${stage}/decision`]: decision,
+        [`recruitment/periods/${periodId}/selection/${uid}/${stage}/decidedBy`]: actor,
+        [`recruitment/periods/${periodId}/selection/${uid}/${stage}/decidedAt`]: now
+      };
       try {
         await update(ref(db), patch);
+        if (!recruitmentSelection[uid]) recruitmentSelection[uid] = {};
+        if (!recruitmentSelection[uid][stage]) recruitmentSelection[uid][stage] = {};
+        recruitmentSelection[uid][stage].decision = decision;
+        recruitmentSelection[uid][stage].decidedBy = actor;
+        recruitmentSelection[uid][stage].decidedAt = now;
+        renderRecruitmentView();
       } catch (err) {
         handleWriteError(err, 'Gagal menyimpan keputusan seleksi');
       }
@@ -834,6 +822,10 @@ function bindRecruitmentControls() {
         await update(ref(db), {
           [`recruitment/periods/${periodId}/schedules/assignments/${uid}/${stage}`]: slotId
         });
+        if (!recruitmentSchedules.assignments) recruitmentSchedules.assignments = {};
+        if (!recruitmentSchedules.assignments[uid]) recruitmentSchedules.assignments[uid] = {};
+        recruitmentSchedules.assignments[uid][stage] = slotId;
+        renderRecruitmentView();
         showToast('Jadwal pendaftar berhasil di-assign.', 'success');
       } catch (err) {
         handleWriteError(err, 'Gagal assign jadwal');
@@ -1200,6 +1192,7 @@ async function handleRecruitmentAction(action, actionEl) {
 
       let copiedSections = getDefaultSections();
       let copiedRubrics = getDefaultRubrics();
+      let copiedSelectionStages = getDefaultSelectionStages();
       let copiedWa = getDefaultWaTemplates();
       let copiedEmail = getDefaultEmailTemplates();
       let copiedLink = `${window.location.origin}${window.location.pathname}#daftar`;
@@ -1212,6 +1205,7 @@ async function handleRecruitmentAction(action, actionEl) {
         if (secSnap.val()) copiedSections = secSnap.val();
         const prevCfg = cfgSnap.val();
         if (prevCfg?.rubrics) copiedRubrics = prevCfg.rubrics;
+        if (prevCfg?.selectionStages) copiedSelectionStages = prevCfg.selectionStages;
         if (prevCfg?.waTemplates) copiedWa = prevCfg.waTemplates;
         if (prevCfg?.emailTemplates) copiedEmail = prevCfg.emailTemplates;
         if (prevCfg?.registrationLink) copiedLink = prevCfg.registrationLink;
@@ -1237,6 +1231,7 @@ async function handleRecruitmentAction(action, actionEl) {
           waTemplates: copiedWa,
           emailTemplates: copiedEmail,
           rubrics: copiedRubrics,
+          selectionStages: copiedSelectionStages,
           updatedAt: now,
           updatedBy: actor
         },
@@ -1567,15 +1562,21 @@ async function handleRecruitmentAction(action, actionEl) {
         if (val >= 1 && val <= 5) aspects[inp.dataset.scoreAspect] = val;
       });
       const notes = (document.getElementById('rec-score-notes')?.value || '').trim().slice(0, 600);
+      const scoreEntry = {
+        evaluatorLabel: getActorLabel(),
+        aspects,
+        notes,
+        at: serverNow()
+      };
       await update(ref(db), {
-        [`recruitment/periods/${periodId}/selection/${uid}/${stage}/scores/${evalUid}`]: {
-          evaluatorLabel: getActorLabel(),
-          aspects,
-          notes,
-          at: serverNow()
-        }
+        [`recruitment/periods/${periodId}/selection/${uid}/${stage}/scores/${evalUid}`]: scoreEntry
       });
-      document.getElementById('rec-modal-root').innerHTML = '';
+      if (!recruitmentSelection[uid]) recruitmentSelection[uid] = {};
+      if (!recruitmentSelection[uid][stage]) recruitmentSelection[uid][stage] = {};
+      if (!recruitmentSelection[uid][stage].scores) recruitmentSelection[uid][stage].scores = {};
+      recruitmentSelection[uid][stage].scores[evalUid] = scoreEntry;
+      closeRecruitmentModal();
+      renderRecruitmentView();
       showToast('Nilai rubrik berhasil disimpan.', 'success');
       return;
     }
@@ -1596,10 +1597,10 @@ async function handleRecruitmentAction(action, actionEl) {
         showToast('Belum ada keputusan Lolos/Tidak Lolos pada tahap ini untuk diumumkan.', 'warning');
         return;
       }
-      const stLabel = SELECTION_STAGES.find((s) => s.key === stage)?.label || stage;
+      const stLabel = getActiveSelectionStages().find((s) => s.key === stage)?.label || stage;
       openConfirm({
         title: `Umumkan Hasil ${stLabel}?`,
-        message: `Keputusan untuk ${decided.length} pendaftar akan tampil di Timeline Seleksi panel pendaftar (nilai & catatan penilai tetap rahasia).`,
+        message: `Keputusan Lolos & Tidak Lolos untuk ${decided.length} pendaftar akan diumumkan serentak ke panel pendaftar (nilai & catatan penilai tetap rahasia).`,
         okText: 'Umumkan Sekarang',
         onConfirm: async () => {
           const now = serverNow();
@@ -1609,16 +1610,58 @@ async function handleRecruitmentAction(action, actionEl) {
               ? recruitmentSelection[a.uid].final.decision
               : recruitmentSelection[a.uid][stage].decision;
             patch[`recruitment/periods/${periodId}/results/${a.uid}/${stage}`] = dec;
+            patch[`recruitment/periods/${periodId}/results/${a.uid}/stageLabels/${stage}`] = stLabel;
+            patch[`recruitment/periods/${periodId}/results/${a.uid}/latestStage`] = stage;
+            patch[`recruitment/periods/${periodId}/results/${a.uid}/latestDecision`] = dec;
+            patch[`recruitment/periods/${periodId}/results/${a.uid}/latestLabel`] = stLabel;
             patch[`recruitment/periods/${periodId}/results/${a.uid}/updatedAt`] = now;
+            if (dec === 'fail') {
+              patch[`recruitment/periods/${periodId}/applicants/${a.uid}/status`] = 'eliminated';
+              patch[`recruitment/periods/${periodId}/applicants/${a.uid}/eliminatedAt`] = stage;
+            } else if (stage === 'final' && dec === 'pass') {
+              if (a.status !== 'activated') {
+                patch[`recruitment/periods/${periodId}/applicants/${a.uid}/status`] = 'passed';
+              }
+              patch[`recruitment/periods/${periodId}/applicants/${a.uid}/eliminatedAt`] = null;
+            } else if (dec === 'pass' && a.status === 'eliminated') {
+              patch[`recruitment/periods/${periodId}/applicants/${a.uid}/status`] = 'in_selection';
+              patch[`recruitment/periods/${periodId}/applicants/${a.uid}/eliminatedAt`] = null;
+            }
           });
           await update(ref(db), patch);
+          decided.forEach((a) => {
+            const dec = stage === 'final'
+              ? recruitmentSelection[a.uid].final.decision
+              : recruitmentSelection[a.uid][stage].decision;
+            if (!recruitmentResults[a.uid]) recruitmentResults[a.uid] = {};
+            if (!recruitmentResults[a.uid].stageLabels) recruitmentResults[a.uid].stageLabels = {};
+            recruitmentResults[a.uid][stage] = dec;
+            recruitmentResults[a.uid].stageLabels[stage] = stLabel;
+            recruitmentResults[a.uid].latestStage = stage;
+            recruitmentResults[a.uid].latestDecision = dec;
+            recruitmentResults[a.uid].latestLabel = stLabel;
+            recruitmentResults[a.uid].updatedAt = now;
+            if (state.recruitmentApplicants?.[a.uid]) {
+              if (dec === 'fail') {
+                state.recruitmentApplicants[a.uid].status = 'eliminated';
+                state.recruitmentApplicants[a.uid].eliminatedAt = stage;
+              } else if (stage === 'final' && dec === 'pass' && state.recruitmentApplicants[a.uid].status !== 'activated') {
+                state.recruitmentApplicants[a.uid].status = 'passed';
+                state.recruitmentApplicants[a.uid].eliminatedAt = null;
+              } else if (dec === 'pass' && state.recruitmentApplicants[a.uid].status === 'eliminated') {
+                state.recruitmentApplicants[a.uid].status = 'in_selection';
+                state.recruitmentApplicants[a.uid].eliminatedAt = null;
+              }
+            }
+          });
+          renderRecruitmentView();
           logAccountActivity({
             action: 'recruitment_announce',
             category: 'recruitment',
             target: periodId,
             detail: `Mengumumkan hasil ${stLabel} (${decided.length} pendaftar)`
           });
-          showToast(`Hasil ${stLabel} diumumkan ke ${decided.length} pendaftar.`, 'success');
+          showToast(`Hasil ${stLabel} diumumkan serentak ke ${decided.length} pendaftar.`, 'success');
         }
       });
       return;
@@ -1629,7 +1672,7 @@ async function handleRecruitmentAction(action, actionEl) {
       const stage = actionEl.dataset.stage || selectionStage;
       const app = state.recruitmentApplicants?.[uid];
       if (!app || !app.phone) return;
-      const stLabel = SELECTION_STAGES.find((s) => s.key === stage)?.label || stage;
+      const stLabel = getActiveSelectionStages().find((s) => s.key === stage)?.label || stage;
       const res = recruitmentResults?.[uid]?.[stage];
       const periodMeta = state.recruitmentPeriodList?.[state.recruitmentSelectedPeriodId] || {};
       const link = state.recruitmentConfig?.registrationLink || `${window.location.origin}${window.location.pathname}`;
@@ -1692,18 +1735,23 @@ async function handleRecruitmentAction(action, actionEl) {
         showToast('Jam selesai harus lebih besar dari jam mulai.', 'warning');
         return;
       }
+      const slotPayload = {
+        stage,
+        date,
+        start,
+        end,
+        location,
+        capacity,
+        evaluatorNames
+      };
       await update(ref(db), {
-        [`recruitment/periods/${periodId}/schedules/slots/${slotId}`]: {
-          stage,
-          date,
-          start,
-          end,
-          location,
-          capacity,
-          evaluatorNames
-        }
+        [`recruitment/periods/${periodId}/schedules/slots/${slotId}`]: slotPayload
       });
-      document.getElementById('rec-modal-root').innerHTML = '';
+      if (!recruitmentSchedules.slots) recruitmentSchedules.slots = {};
+      recruitmentSchedules.slots[slotId] = slotPayload;
+      scheduleStage = stage;
+      closeRecruitmentModal();
+      renderRecruitmentView();
       showToast('Slot jadwal disimpan.', 'success');
       return;
     }
@@ -1723,12 +1771,23 @@ async function handleRecruitmentAction(action, actionEl) {
         onConfirm: async () => {
           const patch = { [`recruitment/periods/${periodId}/schedules/slots/${slotId}`]: null };
           const assigns = recruitmentSchedules?.assignments || {};
+          const affectedUids = [];
           Object.entries(assigns).forEach(([uid, map]) => {
             if (map?.[slot.stage] === slotId) {
               patch[`recruitment/periods/${periodId}/schedules/assignments/${uid}/${slot.stage}`] = null;
+              if (recruitmentResults?.[uid]?.publishedSchedules?.[slot.stage]) {
+                patch[`recruitment/periods/${periodId}/results/${uid}/publishedSchedules/${slot.stage}`] = null;
+              }
+              affectedUids.push(uid);
             }
           });
           await update(ref(db), patch);
+          if (recruitmentSchedules.slots) delete recruitmentSchedules.slots[slotId];
+          affectedUids.forEach((uid) => {
+            if (recruitmentSchedules.assignments?.[uid]) delete recruitmentSchedules.assignments[uid][slot.stage];
+            if (recruitmentResults?.[uid]?.publishedSchedules) delete recruitmentResults[uid].publishedSchedules[slot.stage];
+          });
+          renderRecruitmentView();
           showToast('Slot jadwal dihapus.', 'info');
         }
       });
@@ -1741,9 +1800,16 @@ async function handleRecruitmentAction(action, actionEl) {
       const uid = actionEl.dataset.uid;
       const stage = actionEl.dataset.stage || scheduleStage;
       if (!periodId || !uid) return;
-      await update(ref(db), {
+      const patch = {
         [`recruitment/periods/${periodId}/schedules/assignments/${uid}/${stage}`]: null
-      });
+      };
+      if (recruitmentResults?.[uid]?.publishedSchedules?.[stage]) {
+        patch[`recruitment/periods/${periodId}/results/${uid}/publishedSchedules/${stage}`] = null;
+      }
+      await update(ref(db), patch);
+      if (recruitmentSchedules.assignments?.[uid]) delete recruitmentSchedules.assignments[uid][stage];
+      if (recruitmentResults?.[uid]?.publishedSchedules) delete recruitmentResults[uid].publishedSchedules[stage];
+      renderRecruitmentView();
       return;
     }
 
@@ -1772,21 +1838,118 @@ async function handleRecruitmentAction(action, actionEl) {
         counts[s.id] = eligible.filter((a) => assigns?.[a.uid]?.[stage] === s.id).length;
       });
       const patch = {};
-      let assignedCount = 0;
+      const assignedPairs = [];
       unassigned.forEach((a) => {
         const avail = slots.find((s) => (counts[s.id] || 0) < (Number(s.capacity) || 1));
         if (avail) {
           patch[`recruitment/periods/${periodId}/schedules/assignments/${a.uid}/${stage}`] = avail.id;
           counts[avail.id] = (counts[avail.id] || 0) + 1;
-          assignedCount += 1;
+          assignedPairs.push({ uid: a.uid, slotId: avail.id });
         }
       });
-      if (assignedCount === 0) {
+      if (assignedPairs.length === 0) {
         showToast('Semua slot sudah penuh. Tambah slot atau naikkan kapasitas.', 'warning');
         return;
       }
       await update(ref(db), patch);
-      showToast(`${assignedCount} pendaftar berhasil dibagi otomatis ke slot jadwal.`, 'success');
+      if (!recruitmentSchedules.assignments) recruitmentSchedules.assignments = {};
+      assignedPairs.forEach(({ uid, slotId }) => {
+        if (!recruitmentSchedules.assignments[uid]) recruitmentSchedules.assignments[uid] = {};
+        recruitmentSchedules.assignments[uid][stage] = slotId;
+      });
+      renderRecruitmentView();
+      showToast(`${assignedPairs.length} pendaftar berhasil dibagi otomatis ke slot jadwal.`, 'success');
+      return;
+    }
+
+    if (action === 'rec-announce-schedule') {
+      if (!canManageRecruitment()) return;
+      const periodId = state.recruitmentSelectedPeriodId;
+      if (!periodId || periodId !== state.recruitmentActivePeriodId) return;
+      const stage = actionEl.dataset.stage || scheduleStage;
+      const stageMeta = getActiveScheduleStages().find((s) => s.key === stage);
+      const stLabel = stageMeta?.label || stage;
+      const assigns = recruitmentSchedules?.assignments || {};
+      const slotsMap = recruitmentSchedules?.slots || {};
+      const eligible = getScheduleEligibleApplicants(stage);
+      const assignedPairs = eligible
+        .map((a) => {
+          const slotId = assigns?.[a.uid]?.[stage];
+          const slot = slotId ? slotsMap[slotId] : null;
+          return slot && slot.stage === stage ? { app: a, slotId, slot } : null;
+        })
+        .filter(Boolean);
+      if (assignedPairs.length === 0) {
+        showToast('Belum ada peserta yang di-assign ke slot pada tahap ini untuk diumumkan.', 'warning');
+        return;
+      }
+      openConfirm({
+        title: `Umumkan Jadwal ${stLabel}?`,
+        message: `Jadwal untuk ${assignedPairs.length} peserta yang sudah di-assign akan tampil di panel pendaftar. Peserta yang belum di-assign tetap tidak melihat jadwal.`,
+        okText: 'Umumkan Jadwal',
+        onConfirm: async () => {
+          const now = serverNow();
+          const actor = getActorLabel();
+          const patch = {};
+          const assignedMap = new Map(assignedPairs.map((p) => [p.app.uid, p]));
+          eligible.forEach((a) => {
+            const pair = assignedMap.get(a.uid);
+            if (pair) {
+              patch[`recruitment/periods/${periodId}/results/${a.uid}/publishedSchedules/${stage}`] = {
+                stage,
+                stageLabel: stLabel,
+                slotId: pair.slotId,
+                date: pair.slot.date || '',
+                start: pair.slot.start || '',
+                end: pair.slot.end || '',
+                location: pair.slot.location || '',
+                publishedAt: now
+              };
+            } else if (recruitmentResults?.[a.uid]?.publishedSchedules?.[stage]) {
+              patch[`recruitment/periods/${periodId}/results/${a.uid}/publishedSchedules/${stage}`] = null;
+            }
+          });
+          const pubMeta = {
+            published: true,
+            publishedAt: now,
+            by: actor,
+            count: assignedPairs.length
+          };
+          patch[`recruitment/periods/${periodId}/config/publishedSchedules/${stage}`] = pubMeta;
+          await update(ref(db), patch);
+
+          if (!state.recruitmentConfig) state.recruitmentConfig = {};
+          if (!state.recruitmentConfig.publishedSchedules) state.recruitmentConfig.publishedSchedules = {};
+          state.recruitmentConfig.publishedSchedules[stage] = pubMeta;
+          eligible.forEach((a) => {
+            const pair = assignedMap.get(a.uid);
+            if (pair) {
+              if (!recruitmentResults[a.uid]) recruitmentResults[a.uid] = {};
+              if (!recruitmentResults[a.uid].publishedSchedules) recruitmentResults[a.uid].publishedSchedules = {};
+              recruitmentResults[a.uid].publishedSchedules[stage] = {
+                stage,
+                stageLabel: stLabel,
+                slotId: pair.slotId,
+                date: pair.slot.date || '',
+                start: pair.slot.start || '',
+                end: pair.slot.end || '',
+                location: pair.slot.location || '',
+                publishedAt: now
+              };
+            } else if (recruitmentResults?.[a.uid]?.publishedSchedules) {
+              delete recruitmentResults[a.uid].publishedSchedules[stage];
+            }
+          });
+          renderRecruitmentView();
+          logAccountActivity({
+            action: 'recruitment_announce_schedule',
+            category: 'recruitment',
+            target: periodId,
+            detail: `Mengumumkan jadwal ${stLabel} (${assignedPairs.length} peserta)`
+          });
+          showToast(`Jadwal ${stLabel} resmi diumumkan ke ${assignedPairs.length} peserta.`, 'success');
+        }
+      });
       return;
     }
 
@@ -1797,7 +1960,7 @@ async function handleRecruitmentAction(action, actionEl) {
       const slotId = recruitmentSchedules?.assignments?.[uid]?.[stage];
       const slot = slotId ? recruitmentSchedules?.slots?.[slotId] : null;
       if (!app || !app.phone || !slot) return;
-      const stLabel = SCHEDULE_STAGES.find((s) => s.key === stage)?.label || stage;
+      const stLabel = getActiveScheduleStages().find((s) => s.key === stage)?.label || stage;
       const periodMeta = state.recruitmentPeriodList?.[state.recruitmentSelectedPeriodId] || {};
       const msg = `Halo ${app.fullName || 'Calon PIC'}! Berikut jadwal ${stLabel} Camvis ${periodMeta.gen || ''} kamu:\nTanggal: ${slot.date}\nJam: ${slot.start} - ${slot.end} WIB\nLokasi: ${slot.location}\nHarap hadir tepat waktu ya. Semangat!`;
       openWhatsAppTab(app.phone, msg);
@@ -1809,7 +1972,7 @@ async function handleRecruitmentAction(action, actionEl) {
       const stage = actionEl.dataset.stage || selectionStage;
       const app = state.recruitmentApplicants?.[uid];
       if (!app || !app.email) return;
-      const stLabel = SELECTION_STAGES.find((s) => s.key === stage)?.label || stage;
+      const stLabel = getActiveSelectionStages().find((s) => s.key === stage)?.label || stage;
       const res = recruitmentResults?.[uid]?.[stage];
       const periodMeta = state.recruitmentPeriodList?.[state.recruitmentSelectedPeriodId] || {};
       const link = state.recruitmentConfig?.registrationLink || `${window.location.origin}${window.location.pathname}`;
@@ -1828,7 +1991,7 @@ async function handleRecruitmentAction(action, actionEl) {
       const slotId = recruitmentSchedules?.assignments?.[uid]?.[stage];
       const slot = slotId ? recruitmentSchedules?.slots?.[slotId] : null;
       if (!app || !app.email || !slot) return;
-      const stLabel = SCHEDULE_STAGES.find((s) => s.key === stage)?.label || stage;
+      const stLabel = getActiveScheduleStages().find((s) => s.key === stage)?.label || stage;
       const periodMeta = state.recruitmentPeriodList?.[state.recruitmentSelectedPeriodId] || {};
       const subj = `Jadwal ${stLabel} — Open Recruitment Camvis ${periodMeta.gen || ''}`;
       const body = `Halo ${app.fullName || 'Calon PIC'},\n\nBerikut jadwal ${stLabel} kamu:\nTanggal: ${slot.date}\nJam: ${slot.start} - ${slot.end} WIB\nLokasi: ${slot.location}\n\nHarap hadir tepat waktu. Semangat!\nTim Campus Visit UMN`;
@@ -1852,7 +2015,7 @@ function getStageApplicants(stage) {
   const all = Object.entries(state.recruitmentApplicants || {})
     .filter(([, a]) => a && typeof a === 'object' && a.status !== 'deleted' && a.status !== 'draft')
     .map(([uid, a]) => ({ uid, ...a }));
-  const stageMeta = SELECTION_STAGES.find((s) => s.key === stage);
+  const stageMeta = getActiveSelectionStages().find((s) => s.key === stage);
   if (!stageMeta || !stageMeta.prev) return all;
   return all.filter((a) => {
     const prevDec = recruitmentSelection?.[a.uid]?.[stageMeta.prev]?.decision;
@@ -1865,7 +2028,11 @@ function getStageApplicants(stage) {
 
 function renderSelectionTab(periodId, isArchived, canWrite) {
   const editable = Boolean(canWrite && !isArchived);
-  const stageMeta = SELECTION_STAGES.find((s) => s.key === selectionStage) || SELECTION_STAGES[0];
+  const stages = getActiveSelectionStages();
+  if (!stages.some((s) => s.key === selectionStage)) {
+    selectionStage = stages[0]?.key || 'cv';
+  }
+  const stageMeta = stages.find((s) => s.key === selectionStage) || stages[0];
   const list = getStageApplicants(selectionStage);
   const aspects = selectionStage === 'final' ? [] : getStageAspects(selectionStage);
   const activeSections = getSortedSections(state.recruitmentSections, false);
@@ -1875,18 +2042,26 @@ function renderSelectionTab(periodId, isArchived, canWrite) {
   const readyActivateCount = selectionStage === 'final'
     ? list.filter((a) => a.status === 'passed' && recruitmentSelection?.[a.uid]?.final?.decision === 'pass').length
     : 0;
+  const evalTarget = Number(stageMeta.evaluatorCount) || 1;
 
   return `
     <div class="space-y-4">
       <!-- Stage Pills + Top Actions -->
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-1.5 flex-wrap">
-          ${SELECTION_STAGES.map((st) => `
-            <button type="button" data-action="rec-sel-stage" data-stage="${st.key}"
+          ${stages.map((st) => `
+            <button type="button" data-action="rec-sel-stage" data-stage="${escapeHtml(st.key)}"
               class="px-3.5 py-1.5 rounded-full border text-xs font-extrabold transition-colors ${selectionStage === st.key ? 'bg-brand text-slate-950 border-brand' : 'bg-surface border-line text-slate-300 hover:text-white'}">
-              ${st.label}
+              ${escapeHtml(st.label)}
             </button>
           `).join('')}
+          ${editable ? `
+            <button type="button" data-action="fb-add-stage"
+              class="px-3 py-1.5 rounded-full border border-dashed border-brand/50 bg-brand/10 hover:bg-brand/20 text-brand-soft text-xs font-bold transition-colors"
+              title="Tambah tahap seleksi baru atau atur di Form & Pengaturan">
+              + Tahap
+            </button>
+          ` : ''}
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
@@ -1897,9 +2072,9 @@ function renderSelectionTab(periodId, isArchived, canWrite) {
             </button>
           ` : ''}
           ${editable ? `
-            <button type="button" data-action="rec-announce-stage" data-stage="${selectionStage}"
+            <button type="button" data-action="rec-announce-stage" data-stage="${escapeHtml(selectionStage)}"
               class="px-4 py-2 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">
-              Umumkan Hasil ${stageMeta.label}
+              Umumkan Hasil ${escapeHtml(stageMeta.label)}
             </button>
           ` : ''}
           ${editable && selectionStage === 'final' && readyActivateCount > 0 ? `
@@ -1918,7 +2093,7 @@ function renderSelectionTab(periodId, isArchived, canWrite) {
             <thead>
               <tr class="border-b border-line bg-canvas/70 text-[11px] uppercase tracking-wider text-slate-400">
                 <th class="p-3">Pendaftar</th>
-                ${stageMeta.isTutor ? '<th class="p-3">Kehadiran</th>' : ''}
+                ${stageMeta.hasAttendance ? '<th class="p-3">Kehadiran</th>' : ''}
                 <th class="p-3">${selectionStage === 'final' ? 'Ringkasan Nilai' : 'Penilaian Rubrik (1-5)'}</th>
                 <th class="p-3">Keputusan</th>
                 <th class="p-3 text-right">Aksi</th>
@@ -1926,13 +2101,14 @@ function renderSelectionTab(periodId, isArchived, canWrite) {
             </thead>
             <tbody class="divide-y divide-line/60">
               ${list.length === 0 ? `
-                <tr><td colspan="${stageMeta.isTutor ? 5 : 4}" class="p-8 text-center text-slate-400">Belum ada pendaftar pada tahap ${stageMeta.label}.</td></tr>
+                <tr><td colspan="${stageMeta.hasAttendance ? 5 : 4}" class="p-8 text-center text-slate-400">Belum ada pendaftar pada tahap ${escapeHtml(stageMeta.label)}.</td></tr>
               ` : list.map((a) => {
                 const stData = selectionStage === 'final'
                   ? recruitmentSelection?.[a.uid]?.final
                   : recruitmentSelection?.[a.uid]?.[selectionStage];
                 const decision = stData?.decision || 'pending';
                 const announced = recruitmentResults?.[a.uid]?.[selectionStage];
+                const isSyncAnnounced = Boolean(announced && announced === decision);
                 const avg = selectionStage === 'final' ? null : computeStageAverages(stData, aspects);
                 const myScore = stData?.scores?.[state.user?.uid];
                 const isActivated = a.status === 'activated';
@@ -1943,9 +2119,9 @@ function renderSelectionTab(periodId, isArchived, canWrite) {
                       <div class="font-bold text-white">${escapeHtml(a.fullName || a.email || '')}</div>
                       <div class="text-[11px] text-slate-400">${escapeHtml(a.nim || '-')} &bull; ${escapeHtml(a.major || '-')}</div>
                     </td>
-                    ${stageMeta.isTutor ? `
+                    ${stageMeta.hasAttendance ? `
                       <td class="p-3">
-                        <select data-rec-attendance-uid="${escapeHtml(a.uid)}" data-stage="${selectionStage}" ${editable ? '' : 'disabled'}
+                        <select data-rec-attendance-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}" ${editable ? '' : 'disabled'}
                           class="px-2.5 py-1.5 rounded-lg bg-canvas border border-line text-xs text-white">
                           <option value="" ${!stData?.attendance ? 'selected' : ''}>- Pilih -</option>
                           <option value="hadir" ${stData?.attendance === 'hadir' ? 'selected' : ''}>Hadir</option>
@@ -1959,7 +2135,7 @@ function renderSelectionTab(periodId, isArchived, canWrite) {
                         <div class="space-y-1">
                           <div class="flex items-center gap-2 flex-wrap">
                             <span class="font-mono font-extrabold ${avg.totalAvg ? 'text-brand' : 'text-slate-500'}">${avg.totalAvg ? `${avg.totalAvg} / 5` : 'Belum dinilai'}</span>
-                            <span class="text-[11px] text-slate-400">(${avg.evalCount} penilai)</span>
+                            <span class="text-[11px] ${avg.evalCount >= evalTarget ? 'text-emerald-300' : 'text-slate-400'}">(${avg.evalCount}/${evalTarget} penilai)</span>
                           </div>
                           ${avg.evalEntries.length > 0 ? `
                             <div class="flex flex-wrap gap-1">
@@ -1980,13 +2156,18 @@ function renderSelectionTab(periodId, isArchived, canWrite) {
                     </td>
                     <td class="p-3">
                       <div class="flex items-center gap-2 flex-wrap">
-                        <select data-rec-decision-uid="${escapeHtml(a.uid)}" data-stage="${selectionStage}" ${editable && !isActivated ? '' : 'disabled'}
+                        <select data-rec-decision-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}" ${editable && !isActivated ? '' : 'disabled'}
                           class="px-2.5 py-1.5 rounded-lg bg-canvas border ${decision === 'pass' ? 'border-emerald-500/60 text-emerald-300' : (decision === 'fail' ? 'border-red-500/60 text-red-300' : 'border-line text-slate-200')} text-xs font-bold">
                           <option value="pending" ${decision === 'pending' ? 'selected' : ''}>Pending</option>
                           <option value="pass" ${decision === 'pass' ? 'selected' : ''}>Lolos</option>
                           <option value="fail" ${decision === 'fail' ? 'selected' : ''}>Tidak Lolos</option>
                         </select>
-                        ${announced ? `<span class="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/40 text-sky-300 text-[10px] font-bold">Diumumkan</span>` : ''}
+                        ${isSyncAnnounced
+                          ? `<span class="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/40 text-sky-300 text-[10px] font-bold">Diumumkan</span>`
+                          : (decision !== 'pending'
+                              ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/12 border border-amber-400/35 text-amber-300 text-[10px] font-bold">Belum diumumkan</span>`
+                              : '')
+                        }
                       </div>
                     </td>
                     <td class="p-3 text-right whitespace-nowrap">
@@ -1994,21 +2175,23 @@ function renderSelectionTab(periodId, isArchived, canWrite) {
                         <button type="button" data-action="rec-open-detail" data-uid="${escapeHtml(a.uid)}"
                           class="px-2 py-1.5 rounded-lg bg-elevated border border-line text-[11px] font-bold text-slate-200">Detail</button>
                         ${editable && selectionStage !== 'final' ? `
-                          <button type="button" data-action="rec-open-score" data-uid="${escapeHtml(a.uid)}" data-stage="${selectionStage}"
+                          <button type="button" data-action="rec-open-score" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}"
                             class="px-2.5 py-1.5 rounded-lg bg-brand/15 hover:bg-brand/25 border border-brand/45 text-[11px] font-bold text-brand-soft">${myScore ? 'Edit Nilai' : 'Nilai'}</button>
                         ` : ''}
                         ${announced && a.phone ? `
-                          <button type="button" data-action="rec-wa-announce" data-uid="${escapeHtml(a.uid)}" data-stage="${selectionStage}"
+                          <button type="button" data-action="rec-wa-announce" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}"
                             class="px-2 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-[11px] font-bold text-emerald-300">WA</button>
                         ` : ''}
                         ${announced && a.email ? `
-                          <button type="button" data-action="rec-email-announce" data-uid="${escapeHtml(a.uid)}" data-stage="${selectionStage}"
+                          <button type="button" data-action="rec-email-announce" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}"
                             class="px-2 py-1.5 rounded-lg bg-sky-500/15 border border-sky-500/40 text-[11px] font-bold text-sky-300">Email</button>
                         ` : ''}
-                        ${editable && selectionStage === 'final' && decision === 'pass' && !isActivated ? `
-                          <button type="button" data-action="rec-activate-member" data-uid="${escapeHtml(a.uid)}"
-                            class="px-2.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-extrabold">Aktifkan Member</button>
-                        ` : ''}
+                        ${editable && selectionStage === 'final' && decision === 'pass' && !isActivated ? (
+                          a.status === 'passed'
+                            ? `<button type="button" data-action="rec-activate-member" data-uid="${escapeHtml(a.uid)}"
+                                class="px-2.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-extrabold">Aktifkan Member</button>`
+                            : `<span class="px-2 py-1 rounded-lg bg-amber-500/12 border border-amber-400/35 text-amber-200 text-[10px] font-bold">Umumkan dulu</span>`
+                        ) : ''}
                         ${isActivated ? `<span class="px-2 py-1 rounded-lg bg-brand/15 border border-brand/40 text-brand-soft text-[10px] font-bold">Aktif (Member)</span>` : ''}
                       </div>
                     </td>
@@ -2025,13 +2208,14 @@ function renderSelectionTab(periodId, isArchived, canWrite) {
 
 function renderDetailSelectionCard(uid) {
   const sel = recruitmentSelection?.[uid] || {};
-  const hasAny = SELECTION_STAGES.some((st) => sel[st.key]);
+  const stages = getActiveSelectionStages();
+  const hasAny = stages.some((st) => sel[st.key]);
   if (!hasAny) return '';
   return `
     <div class="rounded-xl bg-canvas/70 border border-line p-4 space-y-2.5">
       <h4 class="text-sm font-extrabold text-white">Penilaian &amp; Keputusan per Tahap</h4>
       <div class="space-y-2">
-        ${SELECTION_STAGES.map((st) => {
+        ${stages.map((st) => {
           const d = sel[st.key];
           if (!d) return '';
           const aspects = st.key === 'final' ? [] : getStageAspects(st.key);
@@ -2041,7 +2225,7 @@ function renderDetailSelectionCard(uid) {
           return `
             <div class="border-t border-line/50 pt-2 space-y-1">
               <div class="flex items-center justify-between gap-2">
-                <span class="font-bold text-white">${st.label}${d.attendance ? ` (${escapeHtml(d.attendance)})` : ''}</span>
+                <span class="font-bold text-white">${escapeHtml(st.label)}${d.attendance ? ` (${escapeHtml(d.attendance)})` : ''}</span>
                 <span class="font-bold uppercase text-[10px] ${decCls}">${dec === 'pass' ? 'Lolos' : (dec === 'fail' ? 'Tidak Lolos' : 'Pending')}${avg?.totalAvg ? ` &bull; Avg ${avg.totalAvg}/5` : ''}</span>
               </div>
               ${avg && avg.evalEntries.length > 0 ? `
@@ -2062,16 +2246,17 @@ function renderDetailSelectionCard(uid) {
 
 function renderFinalScoreSummary(uid) {
   const sel = recruitmentSelection?.[uid] || {};
-  const parts = ['cv', 'interview', 'tutor1', 'tutor2', 'tutor3'].map((k) => {
-    const avg = computeStageAverages(sel[k], getStageAspects(k)).totalAvg;
-    return avg ? { k, avg } : null;
+  const nonFinalStages = getActiveSelectionStages().filter((s) => !s.isFinal);
+  const parts = nonFinalStages.map((st) => {
+    const avg = computeStageAverages(sel[st.key], getStageAspects(st.key)).totalAvg;
+    return avg ? { k: st.key, label: st.label, avg } : null;
   }).filter(Boolean);
   if (parts.length === 0) return '<span class="text-slate-500">-</span>';
   const total = (parts.reduce((s, p) => s + p.avg, 0) / parts.length).toFixed(2);
   return `
     <div class="space-y-1">
       <div class="font-mono font-extrabold text-brand">Rata-rata: ${total} / 5</div>
-      <div class="flex flex-wrap gap-1">${parts.map((p) => `<span class="px-1.5 py-0.5 rounded bg-canvas border border-line text-[10px] text-slate-300">${p.k}: ${p.avg}</span>`).join('')}</div>
+      <div class="flex flex-wrap gap-1">${parts.map((p) => `<span class="px-1.5 py-0.5 rounded bg-canvas border border-line text-[10px] text-slate-300">${escapeHtml(p.label)}: ${p.avg}</span>`).join('')}</div>
     </div>
   `;
 }
@@ -2083,7 +2268,7 @@ function openScoreModal(uid, stage) {
   const aspects = getStageAspects(stage);
   const stData = recruitmentSelection?.[uid]?.[stage] || {};
   const myScore = stData.scores?.[state.user?.uid] || {};
-  const stLabel = SELECTION_STAGES.find((s) => s.key === stage)?.label || stage;
+  const stLabel = getActiveSelectionStages().find((s) => s.key === stage)?.label || stage;
 
   root.innerHTML = `
     <div class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-4" data-rec-backdrop="1">
@@ -2134,15 +2319,39 @@ function openScoreModal(uid, stage) {
 
 // ==================== PHASE 3: SCHEDULE TAB ====================
 function getScheduleEligibleApplicants(stage) {
-  const meta = SCHEDULE_STAGES.find((s) => s.key === stage);
+  const meta = getActiveSelectionStages().find((s) => s.key === stage);
   if (!meta) return [];
   return Object.entries(state.recruitmentApplicants || {})
-    .filter(([uid, a]) => a && a.status !== 'deleted' && a.status !== 'draft' && recruitmentSelection?.[uid]?.[meta.prev]?.decision === 'pass')
+    .filter(([uid, a]) => {
+      if (!a || a.status === 'deleted' || a.status === 'draft') return false;
+      if (!meta.prev) return true;
+      return recruitmentSelection?.[uid]?.[meta.prev]?.decision === 'pass';
+    })
     .map(([uid, a]) => ({ uid, ...a }));
 }
 
 function renderScheduleTab(periodId, isArchived, canWrite) {
   const editable = Boolean(canWrite && !isArchived);
+  const scheduleStages = getActiveScheduleStages();
+  if (scheduleStages.length === 0) {
+    return `
+      <div class="bg-surface border border-line rounded-2xl p-8 text-center space-y-3">
+        <p class="text-sm font-bold text-white">Belum ada tahap seleksi yang mengaktifkan jadwal/ruangan.</p>
+        <p class="text-xs text-slate-400">Aktifkan opsi jadwal pada tahap seleksi di tab Form &amp; Pengaturan atau tambah tahap baru.</p>
+        ${editable ? `
+          <button type="button" data-action="fb-add-stage"
+            class="px-4 py-2 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">
+            + Tambah Tahap Berjadwal
+          </button>
+        ` : ''}
+      </div>
+    `;
+  }
+
+  if (!scheduleStages.some((s) => s.key === scheduleStage)) {
+    scheduleStage = scheduleStages[0].key;
+  }
+  const activeStageMeta = scheduleStages.find((s) => s.key === scheduleStage) || scheduleStages[0];
   const slots = Object.entries(recruitmentSchedules?.slots || {})
     .filter(([, s]) => s && s.stage === scheduleStage)
     .map(([id, s]) => ({ id, ...s }))
@@ -2150,15 +2359,17 @@ function renderScheduleTab(periodId, isArchived, canWrite) {
   const assigns = recruitmentSchedules?.assignments || {};
   const eligible = getScheduleEligibleApplicants(scheduleStage);
   const unassigned = eligible.filter((a) => !assigns?.[a.uid]?.[scheduleStage]);
+  const assignedCount = eligible.length - unassigned.length;
+  const pubMeta = state.recruitmentConfig?.publishedSchedules?.[scheduleStage] || null;
 
   return `
     <div class="space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-1.5 flex-wrap">
-          ${SCHEDULE_STAGES.map((st) => `
-            <button type="button" data-action="rec-sched-stage" data-stage="${st.key}"
+          ${scheduleStages.map((st) => `
+            <button type="button" data-action="rec-sched-stage" data-stage="${escapeHtml(st.key)}"
               class="px-3.5 py-1.5 rounded-full border text-xs font-extrabold transition-colors ${scheduleStage === st.key ? 'bg-brand text-slate-950 border-brand' : 'bg-surface border-line text-slate-300 hover:text-white'}">
-              ${st.label}
+              ${escapeHtml(st.label)}
             </button>
           `).join('')}
         </div>
@@ -2168,12 +2379,29 @@ function renderScheduleTab(periodId, isArchived, canWrite) {
               class="px-3.5 py-2 rounded-lg bg-elevated hover:bg-slate-700 border border-brand/45 text-brand-soft text-xs font-bold transition-colors">
               Bagi Otomatis (${unassigned.length} belum terjadwal)
             </button>
+            <button type="button" data-action="rec-announce-schedule" data-stage="${escapeHtml(scheduleStage)}"
+              class="px-3.5 py-2 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/50 text-sky-200 text-xs font-extrabold transition-colors">
+              ${pubMeta?.published ? `Perbarui Pengumuman Jadwal (${assignedCount})` : `Umumkan Jadwal ${escapeHtml(activeStageMeta.label)} (${assignedCount})`}
+            </button>
             <button type="button" data-action="rec-open-slot-modal"
               class="px-4 py-2 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">
               + Buat Slot
             </button>
           </div>
         ` : ''}
+      </div>
+
+      <!-- Schedule Visibility Status Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-surface border ${pubMeta?.published ? 'border-emerald-500/40' : 'border-amber-500/35'} text-xs">
+        <div class="flex items-center gap-2 flex-wrap">
+          ${pubMeta?.published
+            ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-bold text-[11px]">Jadwal Diumumkan</span>
+               <span class="text-slate-300">Terakhir diumumkan ${escapeHtml(formatShortDate(pubMeta.publishedAt))} (${Number(pubMeta.count) || 0} peserta). Klik <strong>Perbarui Pengumuman Jadwal</strong> bila ada perubahan slot/ruangan.</span>`
+            : `<span class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 font-bold text-[11px]">Belum Diumumkan</span>
+               <span class="text-slate-400">Penempatan ruangan masih tersembunyi dari peserta sampai BPH klik <strong>Umumkan Jadwal</strong>.</span>`
+          }
+        </div>
+        <span class="text-[11px] text-slate-400">Target penilai: <strong class="text-slate-200">${Number(activeStageMeta.evaluatorCount) || 1} orang</strong></span>
       </div>
 
       <!-- Slots Grid -->
@@ -2207,9 +2435,9 @@ function renderScheduleTab(periodId, isArchived, canWrite) {
                       <span class="text-slate-400 text-[11px]"> (${escapeHtml(a.major || '-')})</span>
                     </div>
                     <div class="flex items-center gap-1 shrink-0">
-                      ${a.phone ? `<button type="button" data-action="rec-wa-schedule" data-uid="${escapeHtml(a.uid)}" data-stage="${scheduleStage}" class="px-2 py-1 rounded bg-emerald-500/15 border border-emerald-500/40 text-[10px] font-bold text-emerald-300">WA</button>` : ''}
-                      ${a.email ? `<button type="button" data-action="rec-email-schedule" data-uid="${escapeHtml(a.uid)}" data-stage="${scheduleStage}" class="px-2 py-1 rounded bg-sky-500/15 border border-sky-500/40 text-[10px] font-bold text-sky-300">Email</button>` : ''}
-                      ${editable ? `<button type="button" data-action="rec-unassign-slot" data-uid="${escapeHtml(a.uid)}" data-stage="${scheduleStage}" class="px-2 py-1 rounded bg-elevated border border-line text-[10px] text-slate-300">Lepas</button>` : ''}
+                      ${a.phone ? `<button type="button" data-action="rec-wa-schedule" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(scheduleStage)}" class="px-2 py-1 rounded bg-emerald-500/15 border border-emerald-500/40 text-[10px] font-bold text-emerald-300">WA</button>` : ''}
+                      ${a.email ? `<button type="button" data-action="rec-email-schedule" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(scheduleStage)}" class="px-2 py-1 rounded bg-sky-500/15 border border-sky-500/40 text-[10px] font-bold text-sky-300">Email</button>` : ''}
+                      ${editable ? `<button type="button" data-action="rec-unassign-slot" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(scheduleStage)}" class="px-2 py-1 rounded bg-elevated border border-line text-[10px] text-slate-300">Lepas</button>` : ''}
                     </div>
                   </div>
                 `).join('')}
@@ -2231,7 +2459,7 @@ function renderScheduleTab(periodId, isArchived, canWrite) {
                   <span class="text-slate-400"> &bull; ${escapeHtml(a.nim || '-')} &bull; ${escapeHtml(a.major || '-')}</span>
                 </div>
                 ${editable && slots.length > 0 ? `
-                  <select data-rec-assign-uid="${escapeHtml(a.uid)}" data-stage="${scheduleStage}"
+                  <select data-rec-assign-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(scheduleStage)}"
                     class="px-2.5 py-1.5 rounded-lg bg-canvas border border-line text-xs text-white">
                     <option value="">-- Assign ke Slot --</option>
                     ${slots.map((s) => {
@@ -2255,6 +2483,11 @@ function openSlotModal(slotId = null) {
   const root = document.getElementById('rec-modal-root');
   if (!root) return;
   const existing = slotId ? recruitmentSchedules?.slots?.[slotId] : null;
+  const scheduleStages = getActiveScheduleStages();
+  const targetStageKey = existing?.stage || scheduleStage;
+  const targetStageMeta = scheduleStages.find((st) => st.key === targetStageKey) || scheduleStages[0];
+  const targetEvalCount = Number(targetStageMeta?.evaluatorCount) || 1;
+
   root.innerHTML = `
     <div class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-4" data-rec-backdrop="1">
       <div class="bg-surface border border-line-strong rounded-2xl max-w-md w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
@@ -2267,7 +2500,7 @@ function openSlotModal(slotId = null) {
             </div>
             <div class="min-w-0">
               <h3 class="text-base font-bold text-white truncate">${existing ? 'Edit Slot Jadwal' : 'Buat Slot Jadwal Baru'}</h3>
-              <p class="text-[11px] text-slate-400 truncate">Atur jadwal sesi wawancara atau tutor</p>
+              <p class="text-[11px] text-slate-400 truncate">Atur jadwal sesi wawancara, tutor, atau tahap seleksi lainnya</p>
             </div>
           </div>
           <button type="button" data-action="rec-close-modal" class="text-slate-400 hover:text-white text-xl leading-none px-1">&times;</button>
@@ -2277,7 +2510,7 @@ function openSlotModal(slotId = null) {
             <div>
               <label for="rec-slot-stage" class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Tahap</label>
               <select id="rec-slot-stage" class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line text-white focus:border-brand focus:outline-none">
-                ${SCHEDULE_STAGES.map((st) => `<option value="${st.key}" ${(existing?.stage || scheduleStage) === st.key ? 'selected' : ''}>${st.label}</option>`).join('')}
+                ${scheduleStages.map((st) => `<option value="${escapeHtml(st.key)}" ${targetStageKey === st.key ? 'selected' : ''}>${escapeHtml(st.label)}</option>`).join('')}
               </select>
             </div>
             <div>
@@ -2306,7 +2539,7 @@ function openSlotModal(slotId = null) {
             </div>
           </div>
           <div>
-            <label for="rec-slot-evals" class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Penilai / Pewawancara (opsional)</label>
+            <label for="rec-slot-evals" class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Penilai / Pewawancara (target ${targetEvalCount} orang)</label>
             <input id="rec-slot-evals" type="text" value="${escapeHtml(existing?.evaluatorNames || '')}" placeholder="Contoh: Andi, Budi" class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line text-white focus:border-brand focus:outline-none" />
           </div>
         </div>
@@ -2375,6 +2608,9 @@ async function activateMembersAtomic(periodId, periodGen, uids) {
       }
 
       await update(ref(db), patch);
+      if (state.recruitmentApplicants?.[uid]) {
+        state.recruitmentApplicants[uid].status = 'activated';
+      }
       logAccountActivity({
         action: 'recruitment_activate_member',
         category: 'recruitment',
@@ -2387,6 +2623,7 @@ async function activateMembersAtomic(periodId, periodGen, uids) {
     }
   }
   if (successCount > 0) {
+    renderRecruitmentView();
     showToast(`${successCount} peserta berhasil diaktifkan sebagai Member (${genTag})!`, 'success');
   }
 }

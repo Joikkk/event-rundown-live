@@ -16,8 +16,6 @@ import {
 let periodMeta = null;
 let liveActivePeriodId = null;
 let applicantResults = {};
-let applicantAssignments = {};
-let applicantSlots = {};
 let autosaveTimer = null;
 let countdownInterval = null;
 let lastSavedAt = 0;
@@ -35,8 +33,6 @@ function unsubscribeApplicantData() {
   periodMeta = null;
   liveActivePeriodId = null;
   applicantResults = {};
-  applicantAssignments = {};
-  applicantSlots = {};
 }
 
 function subscribeApplicantData(periodId, uid) {
@@ -106,14 +102,6 @@ function subscribeApplicantData(periodId, uid) {
     onValue(ref(db, `recruitment/periods/${periodId}/results/${uid}`), (snap) => {
       applicantResults = snap.val() || {};
       rerender();
-    }),
-    onValue(ref(db, `recruitment/periods/${periodId}/schedules/assignments/${uid}`), (snap) => {
-      applicantAssignments = snap.val() || {};
-      rerender();
-    }),
-    onValue(ref(db, `recruitment/periods/${periodId}/schedules/slots`), (snap) => {
-      applicantSlots = snap.val() || {};
-      rerender();
     })
   ];
 
@@ -127,6 +115,11 @@ function subscribeApplicantData(periodId, uid) {
     }
     if (closeAt && serverNow() >= closeAt && !lastKnownExpired) {
       lastKnownExpired = true;
+      renderApplicantPortalView({ force: true });
+    }
+    const schedCard = document.getElementById('apply-active-schedule-card');
+    const schedEndMs = Number(schedCard?.dataset?.slotEndMs) || 0;
+    if (schedEndMs && serverNow() >= schedEndMs) {
       renderApplicantPortalView({ force: true });
     }
   }, 1000);
@@ -348,7 +341,6 @@ function renderApplicantPortalView({ force = false } = {}) {
 
       ${statusBanner}
       ${renderApplicantScheduleCards()}
-      ${renderApplicantTimelineCard(app.status)}
 
       <!-- Sub-Folder Cards -->
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -385,74 +377,73 @@ function renderApplicantPortalView({ force = false } = {}) {
   `;
 }
 
-const TIMELINE_STAGES = [
-  { key: 'cv', label: 'Seleksi CV' },
-  { key: 'interview', label: 'Wawancara' },
-  { key: 'tutor1', label: 'Tutor 1' },
-  { key: 'tutor2', label: 'Tutor 2' },
-  { key: 'tutor3', label: 'Tutor 3' },
-  { key: 'final', label: 'Hasil Akhir' }
-];
+function parseSlotEndMs(dateStr, endTimeStr) {
+  if (!dateStr || typeof dateStr !== 'string') return 0;
+  const dParts = dateStr.trim().split('-').map(Number);
+  if (dParts.length !== 3 || dParts.some((n) => !Number.isFinite(n))) return 0;
+  let hh = 23;
+  let mm = 59;
+  if (endTimeStr && typeof endTimeStr === 'string' && endTimeStr.includes(':')) {
+    const tParts = endTimeStr.trim().split(':').map(Number);
+    if (tParts.length >= 2 && Number.isFinite(tParts[0]) && Number.isFinite(tParts[1])) {
+      hh = tParts[0];
+      mm = tParts[1];
+    }
+  }
+  return new Date(dParts[0], dParts[1] - 1, dParts[2], hh, mm, 59, 999).getTime();
+}
 
-function renderApplicantTimelineCard(status) {
-  const hasAnyResult = TIMELINE_STAGES.some((s) => applicantResults?.[s.key]);
-  if (!hasAnyResult && (!status || status === 'draft')) return '';
-
-  return `
-    <div class="bg-surface border border-line rounded-2xl p-5 space-y-3">
-      <div class="flex items-center justify-between gap-2">
-        <h2 class="text-sm sm:text-base font-extrabold text-white">Timeline Seleksi</h2>
-        <span class="text-[11px] text-slate-400">Hasil tampil setelah diumumkan BPH</span>
-      </div>
-      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-        ${TIMELINE_STAGES.map((st) => {
-          const res = applicantResults?.[st.key];
-          let badge = `<span class="text-[10px] font-bold text-slate-400">Menunggu</span>`;
-          let border = 'border-line bg-canvas/60';
-          if (res === 'pass') {
-            badge = `<span class="text-[10px] font-extrabold text-emerald-300">&#10003; Lolos</span>`;
-            border = 'border-emerald-500/45 bg-emerald-500/10';
-          } else if (res === 'fail') {
-            badge = `<span class="text-[10px] font-extrabold text-red-300">&times; Tidak Lolos</span>`;
-            border = 'border-red-500/45 bg-red-500/10';
-          }
-          return `
-            <div class="p-3 rounded-xl border ${border} text-center space-y-1">
-              <div class="text-xs font-bold text-white">${st.label}</div>
-              <div>${badge}</div>
-            </div>
-          `;
-        }).join('')}
-      </div>
-    </div>
-  `;
+function getAnnouncedStageDecisions() {
+  return Object.entries(applicantResults || {}).filter(([, val]) => val === 'pass' || val === 'fail');
 }
 
 function renderApplicantScheduleCards() {
-  const stageLabels = { interview: 'Wawancara', tutor1: 'Tutor 1', tutor2: 'Tutor 2', tutor3: 'Tutor 3' };
-  const entries = Object.entries(applicantAssignments || {})
-    .map(([stage, slotId]) => ({ stage, slot: applicantSlots?.[slotId] }))
-    .filter((it) => it.slot);
-  if (entries.length === 0) return '';
+  const published = applicantResults?.publishedSchedules;
+  if (!published || typeof published !== 'object') return '';
+
+  const decisions = getAnnouncedStageDecisions();
+  if (applicantResults?.final === 'pass' || decisions.some(([, v]) => v === 'fail')) return '';
+
+  const now = serverNow();
+  const upcoming = Object.entries(published)
+    .map(([stage, slot]) => ({
+      stage,
+      slot,
+      endMs: parseSlotEndMs(slot?.date, slot?.end)
+    }))
+    .filter(({ stage, slot, endMs }) => {
+      if (!slot || typeof slot !== 'object' || !slot.date) return false;
+      if (applicantResults?.[stage] === 'pass' || applicantResults?.[stage] === 'fail') return false;
+      return endMs > now;
+    })
+    .sort((a, b) => (Number(b.slot.publishedAt) || 0) - (Number(a.slot.publishedAt) || 0));
+
+  if (upcoming.length === 0) return '';
+  const active = upcoming[0];
+  const slot = active.slot;
+  const stageLabel = slot.stageLabel || applicantResults?.stageLabels?.[active.stage] || active.stage;
 
   return `
-    <div class="bg-surface border border-brand/40 rounded-2xl p-5 space-y-3">
-      <h2 class="text-sm sm:text-base font-extrabold text-white">Jadwal Seleksi Kamu</h2>
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        ${entries.map(({ stage, slot }) => `
-          <div class="p-3.5 rounded-xl bg-canvas border border-line space-y-1 text-xs">
-            <div class="text-[11px] font-extrabold uppercase tracking-wider text-brand">${escapeHtml(stageLabels[stage] || stage)}</div>
-            <div class="font-bold text-white">${escapeHtml(slot.date || '-')} &bull; ${escapeHtml(slot.start || '')}&ndash;${escapeHtml(slot.end || '')}</div>
-            <div class="text-slate-300">Lokasi: <strong>${escapeHtml(slot.location || '-')}</strong></div>
-          </div>
-        `).join('')}
+    <div id="apply-active-schedule-card" data-slot-end-ms="${active.endMs}" class="bg-surface border border-brand/40 rounded-2xl p-5 space-y-3">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="text-sm sm:text-base font-extrabold text-white">Jadwal Seleksi Kamu</h2>
+        <span class="text-[11px] font-bold text-brand-soft">${escapeHtml(stageLabel)}</span>
+      </div>
+      <div class="p-3.5 rounded-xl bg-canvas border border-line space-y-1 text-xs">
+        <div class="text-[11px] font-extrabold uppercase tracking-wider text-brand">${escapeHtml(stageLabel)}</div>
+        <div class="font-bold text-white">${escapeHtml(slot.date || '-')} &bull; ${escapeHtml(slot.start || '')}${slot.end ? `&ndash;${escapeHtml(slot.end)}` : ''}</div>
+        <div class="text-slate-300">Lokasi: <strong>${escapeHtml(slot.location || '-')}</strong></div>
       </div>
     </div>
   `;
 }
 
 function renderApplicantStatusBanner(status, editable, isFormOpen) {
-  if (status === 'passed') {
+  const decisions = getAnnouncedStageDecisions();
+  const hasAnnouncedFail = decisions.some(([, v]) => v === 'fail');
+  const hasAnnouncedFinalPass = applicantResults?.final === 'pass';
+
+  if (hasAnnouncedFinalPass) {
     return `
       <div class="p-4 rounded-2xl bg-emerald-500/12 border border-emerald-400/45 text-xs sm:text-sm text-emerald-200 leading-relaxed">
         <div class="font-bold text-emerald-100 mb-1">Selamat! Kamu dinyatakan Lolos Final!</div>
@@ -460,7 +451,7 @@ function renderApplicantStatusBanner(status, editable, isFormOpen) {
       </div>
     `;
   }
-  if (status === 'eliminated') {
+  if (hasAnnouncedFail) {
     return `
       <div class="p-4 rounded-2xl bg-surface border border-line-strong text-xs sm:text-sm text-slate-300 leading-relaxed">
         <div class="font-bold text-white mb-1">Terima kasih atas partisipasimu</div>
@@ -468,7 +459,20 @@ function renderApplicantStatusBanner(status, editable, isFormOpen) {
       </div>
     `;
   }
-  if (status === 'in_selection') {
+  const latestPass = applicantResults?.latestDecision === 'pass'
+    ? (applicantResults.latestLabel || applicantResults?.stageLabels?.[applicantResults.latestStage] || '')
+    : '';
+  const anyStagePass = !latestPass ? decisions.find(([k, v]) => k !== 'final' && v === 'pass') : null;
+  if (latestPass || anyStagePass) {
+    const label = latestPass || applicantResults?.stageLabels?.[anyStagePass[0]] || anyStagePass[0];
+    return `
+      <div class="p-4 rounded-2xl bg-emerald-500/12 border border-emerald-400/40 text-xs sm:text-sm text-emerald-200 leading-relaxed">
+        <div class="font-bold text-emerald-100 mb-1">Selamat! Kamu lolos tahap ${escapeHtml(label)}.</div>
+        Pantau informasi dan jadwal tahap berikutnya dari tim Camvis di halaman ini.
+      </div>
+    `;
+  }
+  if (status === 'in_selection' || status === 'passed' || status === 'eliminated') {
     return `
       <div class="p-4 rounded-2xl bg-sky-500/12 border border-sky-400/40 text-xs sm:text-sm text-sky-200 leading-relaxed">
         Pendaftaran kamu sudah masuk <strong>tahap seleksi</strong>. Formulir sekarang dalam mode baca (read-only). Pantau informasi tahap selanjutnya dari tim Camvis.

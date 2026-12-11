@@ -1,5 +1,5 @@
 import { db, get, ref } from './firebase.js';
-import { getDefaultRubrics, getSortedFields, getSortedSections } from './form-builder.js';
+import { getDefaultRubrics, getSelectionStages, getSortedFields, getSortedSections } from './form-builder.js';
 import { ensureSheetJsLoaded, showToast, todayISO } from './utils.js';
 
 const STAGE_SHEET_META = [
@@ -9,6 +9,23 @@ const STAGE_SHEET_META = [
   { key: 'tutor2', sheet: 'Tutor 2', hasAttendance: true, hasSlot: true },
   { key: 'tutor3', sheet: 'Tutor 3', hasAttendance: true, hasSlot: true }
 ];
+
+function buildUniqueSheetName(rawName, usedNames) {
+  const cleaned = String(rawName || 'Tahap')
+    .replace(/[:\\/?*[\]]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 31) || 'Tahap';
+  let candidate = cleaned;
+  let n = 2;
+  while (usedNames.has(candidate.toLowerCase())) {
+    const suffix = ` (${n})`;
+    candidate = `${cleaned.slice(0, Math.max(1, 31 - suffix.length))}${suffix}`;
+    n += 1;
+  }
+  usedNames.add(candidate.toLowerCase());
+  return candidate;
+}
 
 function fmtDate(ms) {
   if (!ms) return '';
@@ -104,6 +121,16 @@ async function exportRecruitmentExcel({
   const rubrics = config?.rubrics || getDefaultRubrics();
   const slotsMap = schedules?.slots || {};
   const assignMap = schedules?.assignments || {};
+  const usedSheetNames = new Set(['ringkasan', 'pendaftar', 'hasil akhir', 'follow-up', 'jadwal']);
+  const stageSheets = getSelectionStages(config)
+    .filter((s) => !s.isFinal)
+    .map((s) => ({
+      key: s.key,
+      label: s.label,
+      sheet: buildUniqueSheetName(s.label, usedSheetNames),
+      hasAttendance: s.hasAttendance === true,
+      hasSlot: s.hasSchedule === true
+    }));
 
   // ---- Sheet 1: Ringkasan ----
   const summaryRows = [];
@@ -129,7 +156,7 @@ async function exportRecruitmentExcel({
   summaryRows.push({ Kategori: 'Status', Keterangan: 'Lolos Final (Belum Aktivasi)', Jumlah: countByStatus.passed });
   summaryRows.push({ Kategori: 'Status', Keterangan: 'Diaktifkan sebagai Member', Jumlah: countByStatus.activated });
 
-  STAGE_SHEET_META.forEach((sm) => {
+  stageSheets.forEach((sm) => {
     let pass = 0;
     let fail = 0;
     nonDeleted.forEach((a) => {
@@ -137,8 +164,8 @@ async function exportRecruitmentExcel({
       if (dec === 'pass') pass += 1;
       else if (dec === 'fail') fail += 1;
     });
-    summaryRows.push({ Kategori: `Tahap ${sm.sheet}`, Keterangan: 'Lolos', Jumlah: pass });
-    summaryRows.push({ Kategori: `Tahap ${sm.sheet}`, Keterangan: 'Tidak Lolos', Jumlah: fail });
+    summaryRows.push({ Kategori: `Tahap ${sm.label}`, Keterangan: 'Lolos', Jumlah: pass });
+    summaryRows.push({ Kategori: `Tahap ${sm.label}`, Keterangan: 'Tidak Lolos', Jumlah: fail });
   });
 
   Object.entries(countByMajor).sort((a, b) => b[1] - a[1]).forEach(([maj, cnt]) => {
@@ -174,8 +201,8 @@ async function exportRecruitmentExcel({
   });
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(pendaftarRows.length ? pendaftarRows : [{ Info: 'Belum ada pendaftar' }]), 'Pendaftar');
 
-  // ---- Sheets 3-7: Seleksi CV, Wawancara, Tutor 1-3 ----
-  STAGE_SHEET_META.forEach((sm) => {
+  // ---- Dynamic Stage Sheets ----
+  stageSheets.forEach((sm) => {
     const aspects = Object.entries(rubrics?.[sm.key] || {})
       .filter(([, v]) => v && typeof v === 'object')
       .map(([id, v]) => ({ id, ...v }))
@@ -227,12 +254,12 @@ async function exportRecruitmentExcel({
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(stageRows.length ? stageRows : [{ Info: 'Belum ada data penilaian' }]), sm.sheet);
   });
 
-  // ---- Sheet 8: Hasil Akhir ----
+  // ---- Sheet: Hasil Akhir ----
   const finalRows = nonDeleted
     .filter((a) => a.status !== 'draft')
     .map((a) => {
       const sel = selection?.[a.uid] || {};
-      const stageAvgs = STAGE_SHEET_META.map((sm) => {
+      const stageAvgs = stageSheets.map((sm) => {
         const asps = Object.entries(rubrics?.[sm.key] || {}).map(([id, v]) => ({ id, ...v }));
         return computeStageAverages(sel[sm.key], asps).totalAvg;
       }).filter((n) => typeof n === 'number');

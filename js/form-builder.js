@@ -273,6 +273,79 @@ function getDefaultRubrics() {
   };
 }
 
+function getDefaultSelectionStages() {
+  return [
+    { key: 'cv', label: 'Seleksi CV', order: 1, hasSchedule: false, hasAttendance: false, evaluatorCount: 1, system: true },
+    { key: 'interview', label: 'Wawancara', order: 2, hasSchedule: true, hasAttendance: false, evaluatorCount: 2, system: false },
+    { key: 'tutor1', label: 'Tutor 1', order: 3, hasSchedule: true, hasAttendance: true, evaluatorCount: 2, system: false },
+    { key: 'tutor2', label: 'Tutor 2', order: 4, hasSchedule: true, hasAttendance: true, evaluatorCount: 2, system: false },
+    { key: 'tutor3', label: 'Tutor 3', order: 5, hasSchedule: true, hasAttendance: true, evaluatorCount: 2, system: false },
+    { key: 'final', label: 'Keputusan Akhir', order: 999, hasSchedule: false, hasAttendance: false, evaluatorCount: 0, isFinal: true, system: true }
+  ];
+}
+
+function getSelectionStages(config) {
+  const raw = config?.selectionStages;
+  let items = [];
+  if (Array.isArray(raw)) {
+    items = raw.filter((s) => s && typeof s === 'object' && s.key);
+  } else if (raw && typeof raw === 'object') {
+    items = Object.entries(raw)
+      .filter(([, s]) => s && typeof s === 'object')
+      .map(([k, s]) => ({ key: s.key || k, ...s }));
+  }
+  if (items.length === 0) {
+    items = getDefaultSelectionStages();
+  }
+
+  const normalized = items.map((s, idx) => {
+    const key = String(s.key || '').trim();
+    const isFinal = s.isFinal === true || key === 'final';
+    const isSystem = s.system === true || key === 'cv' || isFinal;
+    return {
+      key,
+      label: String(s.label || key).trim() || key,
+      order: isFinal ? 999 : (Number(s.order) || (idx + 1)),
+      hasSchedule: isFinal ? false : Boolean(s.hasSchedule),
+      hasAttendance: isFinal ? false : Boolean(s.hasAttendance),
+      evaluatorCount: isFinal ? 0 : Math.max(1, Math.min(20, Number(s.evaluatorCount) || 1)),
+      isFinal,
+      system: isSystem
+    };
+  });
+
+  if (!normalized.some((s) => s.key === 'cv')) {
+    normalized.unshift(getDefaultSelectionStages()[0]);
+  }
+  if (!normalized.some((s) => s.isFinal)) {
+    normalized.push(getDefaultSelectionStages()[5]);
+  }
+
+  const nonFinal = normalized
+    .filter((s) => !s.isFinal)
+    .sort((a, b) => {
+      if (a.key === 'cv') return -1;
+      if (b.key === 'cv') return 1;
+      return (a.order || 0) - (b.order || 0);
+    });
+  const finalStage = normalized.find((s) => s.isFinal);
+  const ordered = [...nonFinal, finalStage];
+
+  return ordered.map((s, idx) => ({
+    ...s,
+    order: s.isFinal ? 999 : idx + 1,
+    prev: idx === 0 ? null : ordered[idx - 1].key
+  }));
+}
+
+function getScheduleStages(config) {
+  return getSelectionStages(config).filter((s) => s.hasSchedule && !s.isFinal);
+}
+
+function getRubricStages(config) {
+  return getSelectionStages(config).filter((s) => !s.isFinal);
+}
+
 function getDefaultWaTemplates() {
   return {
     reminder: 'Halo {nama}! Ini dari tim Camvis UMN. Pendaftaran Camvis {gen} kamu baru terisi {progres}. Bagian yang belum lengkap: {daftar_belum}. Form ditutup {deadline}, yuk dilengkapi di {link}. Semangat!'
@@ -510,6 +583,54 @@ function renderFormBuilderTab({ periodId, config, sections, isArchived, hasAppli
         </div>
       </div>
 
+      <!-- 2A. Tahapan Seleksi & Pengaturan Penilai -->
+      <div class="bg-surface border border-line rounded-2xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="text-base font-extrabold text-white">Tahapan Seleksi &amp; Jumlah Penilai</h3>
+            <p class="text-xs text-slate-400 mt-0.5">Tambah, ubah urutan, atau hapus tahapan seleksi sesuai kebutuhan (termasuk jumlah tutor/pewawancara per tahap). Tahap <strong>Seleksi CV</strong> &amp; <strong>Keputusan Akhir</strong> tetap inti sistem.</p>
+          </div>
+          ${editable ? `
+            <button type="button" data-action="fb-add-stage" data-period-id="${escapeHtml(periodId)}"
+              class="px-3.5 py-2 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">
+              + Tambah Tahap
+            </button>
+          ` : ''}
+        </div>
+
+        <div class="divide-y divide-line/60 border border-line rounded-xl bg-canvas/60">
+          ${(() => {
+            const stages = getSelectionStages(cfg);
+            const movable = stages.filter((s) => !s.system && !s.isFinal);
+            return stages.map((st, idx) => {
+              const movIdx = movable.findIndex((m) => m.key === st.key);
+              return `
+                <div class="p-3.5 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+                  <div class="min-w-0 space-y-1">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="font-mono text-[11px] font-bold px-1.5 py-0.5 rounded bg-elevated text-slate-300">#${idx + 1}</span>
+                      <span class="font-extrabold text-white">${escapeHtml(st.label)}</span>
+                      ${st.system ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/40 text-amber-300 font-semibold">Inti</span>` : ''}
+                      ${!st.isFinal ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-brand/15 border border-brand/35 text-brand-soft font-semibold">${st.evaluatorCount} penilai</span>` : ''}
+                      ${st.hasSchedule ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/35 text-sky-300 font-semibold">Jadwal / Ruangan</span>` : ''}
+                      ${st.hasAttendance ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 font-semibold">Absensi</span>` : ''}
+                    </div>
+                  </div>
+                  ${editable && !st.isFinal ? `
+                    <div class="flex items-center gap-1 shrink-0">
+                      ${!st.system && movIdx > 0 ? `<button type="button" data-action="fb-move-stage" data-stage="${escapeHtml(st.key)}" data-dir="-1" class="px-1.5 py-1 rounded bg-elevated hover:bg-slate-700 border border-line text-[10px] text-slate-200" title="Naik">&uarr;</button>` : ''}
+                      ${!st.system && movIdx >= 0 && movIdx < movable.length - 1 ? `<button type="button" data-action="fb-move-stage" data-stage="${escapeHtml(st.key)}" data-dir="1" class="px-1.5 py-1 rounded bg-elevated hover:bg-slate-700 border border-line text-[10px] text-slate-200" title="Turun">&darr;</button>` : ''}
+                      <button type="button" data-action="fb-edit-stage" data-stage="${escapeHtml(st.key)}" class="px-2 py-1 rounded bg-elevated hover:bg-slate-700 border border-line text-[11px] font-semibold text-slate-200">Edit</button>
+                      ${!st.system ? `<button type="button" data-action="fb-delete-stage" data-stage="${escapeHtml(st.key)}" class="px-2 py-1 rounded bg-red-950/70 hover:bg-red-900 border border-red-800 text-[11px] font-semibold text-red-300">Hapus</button>` : ''}
+                    </div>
+                  ` : ''}
+                </div>
+              `;
+            }).join('');
+          })()}
+        </div>
+      </div>
+
       <!-- 2B. Aspek Penilaian (Rubrik per Tahap) -->
       <div class="bg-surface border border-line rounded-2xl p-5 space-y-4">
         <div>
@@ -517,13 +638,7 @@ function renderFormBuilderTab({ periodId, config, sections, isArchived, hasAppli
           <p class="text-xs text-slate-400 mt-0.5">Atur aspek penilaian per tahap seleksi. Setiap penilai memberi skor 1&ndash;5 per aspek aktif.</p>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-          ${[
-            { key: 'cv', title: 'Seleksi CV' },
-            { key: 'interview', title: 'Wawancara' },
-            { key: 'tutor1', title: 'Tutor 1' },
-            { key: 'tutor2', title: 'Tutor 2' },
-            { key: 'tutor3', title: 'Tutor 3' }
-          ].map((st) => {
+          ${getRubricStages(cfg).map((st) => {
             const rawStage = cfg.rubrics?.[st.key] || getDefaultRubrics()[st.key] || {};
             const aspects = Object.entries(rawStage)
               .filter(([, a]) => a && typeof a === 'object')
@@ -532,22 +647,22 @@ function renderFormBuilderTab({ periodId, config, sections, isArchived, hasAppli
             return `
               <div class="rounded-xl bg-canvas/70 border border-line p-3.5 space-y-2.5">
                 <div class="flex items-center justify-between gap-2">
-                  <h4 class="text-xs font-extrabold uppercase tracking-wider text-brand-soft">${st.title}</h4>
+                  <h4 class="text-xs font-extrabold uppercase tracking-wider text-brand-soft">${escapeHtml(st.label)}</h4>
                   ${editable ? `
-                    <button type="button" data-action="fb-add-rubric" data-stage="${st.key}"
+                    <button type="button" data-action="fb-add-rubric" data-stage="${escapeHtml(st.key)}"
                       class="px-2 py-1 rounded-lg bg-brand/15 hover:bg-brand/25 border border-brand/40 text-[11px] font-bold text-brand-soft">+ Aspek</button>
                   ` : ''}
                 </div>
                 <div class="divide-y divide-line/50">
-                  ${aspects.map((a, idx) => `
+                  ${aspects.length === 0 ? `<div class="py-2 text-[11px] text-slate-500">Belum ada aspek penilaian.</div>` : aspects.map((a, idx) => `
                     <div class="py-1.5 flex items-center justify-between gap-2 text-xs ${a.active === false ? 'opacity-55' : ''}">
                       <span class="text-slate-200 truncate">${escapeHtml(a.label)}${a.active === false ? ' <span class="text-[10px] text-slate-400">(Arsip)</span>' : ''}</span>
                       ${editable ? `
                         <div class="flex items-center gap-1 shrink-0">
-                          ${idx > 0 ? `<button type="button" data-action="fb-move-rubric" data-stage="${st.key}" data-aspect-id="${escapeHtml(a.id)}" data-dir="-1" class="px-1.5 py-0.5 rounded bg-elevated border border-line text-[10px] text-slate-300">&uarr;</button>` : ''}
-                          ${idx < aspects.length - 1 ? `<button type="button" data-action="fb-move-rubric" data-stage="${st.key}" data-aspect-id="${escapeHtml(a.id)}" data-dir="1" class="px-1.5 py-0.5 rounded bg-elevated border border-line text-[10px] text-slate-300">&darr;</button>` : ''}
-                          <button type="button" data-action="fb-edit-rubric" data-stage="${st.key}" data-aspect-id="${escapeHtml(a.id)}" class="px-1.5 py-0.5 rounded bg-elevated border border-line text-[10px] text-slate-200">Edit</button>
-                          <button type="button" data-action="fb-toggle-rubric" data-stage="${st.key}" data-aspect-id="${escapeHtml(a.id)}" class="px-1.5 py-0.5 rounded bg-elevated border border-line text-[10px] ${a.active === false ? 'text-emerald-300' : 'text-red-300'}">${a.active === false ? 'Aktifkan' : 'Arsip'}</button>
+                          ${idx > 0 ? `<button type="button" data-action="fb-move-rubric" data-stage="${escapeHtml(st.key)}" data-aspect-id="${escapeHtml(a.id)}" data-dir="-1" class="px-1.5 py-0.5 rounded bg-elevated border border-line text-[10px] text-slate-300">&uarr;</button>` : ''}
+                          ${idx < aspects.length - 1 ? `<button type="button" data-action="fb-move-rubric" data-stage="${escapeHtml(st.key)}" data-aspect-id="${escapeHtml(a.id)}" data-dir="1" class="px-1.5 py-0.5 rounded bg-elevated border border-line text-[10px] text-slate-300">&darr;</button>` : ''}
+                          <button type="button" data-action="fb-edit-rubric" data-stage="${escapeHtml(st.key)}" data-aspect-id="${escapeHtml(a.id)}" class="px-1.5 py-0.5 rounded bg-elevated border border-line text-[10px] text-slate-200">Edit</button>
+                          <button type="button" data-action="fb-toggle-rubric" data-stage="${escapeHtml(st.key)}" data-aspect-id="${escapeHtml(a.id)}" class="px-1.5 py-0.5 rounded bg-elevated border border-line text-[10px] ${a.active === false ? 'text-emerald-300' : 'text-red-300'}">${a.active === false ? 'Aktifkan' : 'Arsip'}</button>
                         </div>
                       ` : ''}
                     </div>
@@ -1126,10 +1241,227 @@ async function handleFormBuilderAction(action, actionEl) {
         [`recruitment/periods/${ctx.periodId}/config/updatedBy`]: getActorLabel()
       });
       showToast('Status aspek rubrik diperbarui.', 'success');
+      return;
+    }
+
+    if (action === 'fb-add-stage' || action === 'fb-edit-stage') {
+      openStageModal(action === 'fb-edit-stage' ? (actionEl.dataset.stage || null) : null);
+      return;
+    }
+
+    if (action === 'fb-submit-stage') {
+      const existingKey = actionEl.dataset.stage || '';
+      const label = (document.getElementById('fb-st-label')?.value || '').trim().slice(0, 60);
+      const evaluatorCount = Math.max(1, Math.min(20, Number(document.getElementById('fb-st-evals')?.value) || 1));
+      const hasSchedule = Boolean(document.getElementById('fb-st-schedule')?.checked);
+      const hasAttendance = Boolean(document.getElementById('fb-st-attendance')?.checked);
+      if (!label) {
+        showToast('Nama tahap seleksi wajib diisi.', 'warning');
+        return;
+      }
+
+      const currentStages = getSelectionStages(ctx.config);
+      let nextStages;
+      let targetKey = existingKey;
+      const patch = {};
+
+      if (existingKey) {
+        nextStages = currentStages.map((s) => {
+          if (s.key !== existingKey) return s;
+          return {
+            ...s,
+            label,
+            evaluatorCount: s.isFinal ? 0 : evaluatorCount,
+            hasSchedule: s.isFinal ? false : (s.key === 'cv' ? false : hasSchedule),
+            hasAttendance: s.isFinal ? false : (s.key === 'cv' ? false : hasAttendance)
+          };
+        });
+      } else {
+        targetKey = slugId('stage', label);
+        const nonFinal = currentStages.filter((s) => !s.isFinal);
+        const finalSt = currentStages.find((s) => s.isFinal);
+        const newStage = {
+          key: targetKey,
+          label,
+          order: nonFinal.length + 1,
+          hasSchedule,
+          hasAttendance,
+          evaluatorCount,
+          isFinal: false,
+          system: false
+        };
+        nextStages = [...nonFinal, newStage, finalSt];
+        // Seed starter rubric aspects for newly created custom stage so BPH can score immediately
+        if (!ctx.config?.rubrics?.[targetKey]) {
+          patch[`recruitment/periods/${ctx.periodId}/config/rubrics/${targetKey}`] = {
+            performa: { label: 'Kualitas Performa', order: 1, active: true },
+            komunikasi: { label: 'Komunikasi & Sikap', order: 2, active: true }
+          };
+        }
+      }
+
+      const serialized = nextStages.map((s, idx) => ({
+        key: s.key,
+        label: s.label,
+        order: s.isFinal ? 999 : idx + 1,
+        hasSchedule: Boolean(s.hasSchedule),
+        hasAttendance: Boolean(s.hasAttendance),
+        evaluatorCount: s.isFinal ? 0 : (Number(s.evaluatorCount) || 1),
+        isFinal: Boolean(s.isFinal),
+        system: Boolean(s.system)
+      }));
+
+      patch[`recruitment/periods/${ctx.periodId}/config/selectionStages`] = serialized;
+      patch[`recruitment/periods/${ctx.periodId}/config/updatedAt`] = serverNow();
+      patch[`recruitment/periods/${ctx.periodId}/config/updatedBy`] = getActorLabel();
+      await update(ref(db), patch);
+      logAccountActivity({
+        action: 'recruitment_stage',
+        category: 'recruitment',
+        target: ctx.periodId,
+        detail: `${existingKey ? 'Ubah' : 'Tambah'} tahap seleksi "${label}"`
+      });
+      const root = document.getElementById('fb-editor-modal-root');
+      if (root) root.innerHTML = '';
+      showToast(`Tahap seleksi "${label}" disimpan.`, 'success');
+      return;
+    }
+
+    if (action === 'fb-move-stage') {
+      const stageKey = actionEl.dataset.stage;
+      const dir = Number(actionEl.dataset.dir) || 0;
+      const currentStages = getSelectionStages(ctx.config);
+      const cvStage = currentStages.find((s) => s.key === 'cv');
+      const finalStage = currentStages.find((s) => s.isFinal);
+      const middle = currentStages.filter((s) => s.key !== 'cv' && !s.isFinal);
+      const idx = middle.findIndex((s) => s.key === stageKey);
+      const tIdx = idx + dir;
+      if (idx < 0 || tIdx < 0 || tIdx >= middle.length) return;
+      [middle[idx], middle[tIdx]] = [middle[tIdx], middle[idx]];
+      const serialized = [cvStage, ...middle, finalStage].filter(Boolean).map((s, i) => ({
+        key: s.key,
+        label: s.label,
+        order: s.isFinal ? 999 : i + 1,
+        hasSchedule: Boolean(s.hasSchedule),
+        hasAttendance: Boolean(s.hasAttendance),
+        evaluatorCount: s.isFinal ? 0 : (Number(s.evaluatorCount) || 1),
+        isFinal: Boolean(s.isFinal),
+        system: Boolean(s.system)
+      }));
+      await update(ref(db), {
+        [`recruitment/periods/${ctx.periodId}/config/selectionStages`]: serialized,
+        [`recruitment/periods/${ctx.periodId}/config/updatedAt`]: serverNow(),
+        [`recruitment/periods/${ctx.periodId}/config/updatedBy`]: getActorLabel()
+      });
+      showToast('Urutan tahap seleksi diperbarui.', 'success');
+      return;
+    }
+
+    if (action === 'fb-delete-stage') {
+      const stageKey = actionEl.dataset.stage;
+      const currentStages = getSelectionStages(ctx.config);
+      const target = currentStages.find((s) => s.key === stageKey);
+      if (!target || target.system || target.isFinal) {
+        showToast('Tahap inti sistem tidak dapat dihapus.', 'warning');
+        return;
+      }
+      openConfirm({
+        title: `Hapus Tahap "${target.label}"?`,
+        message: `Tahap "${target.label}" akan dihapus dari alur seleksi & jadwal periode ini. Alur kelulusan otomatis menyambungkan tahap sebelum dan sesudahnya.`,
+        okText: 'Ya, Hapus',
+        danger: true,
+        onConfirm: async () => {
+          const remaining = currentStages
+            .filter((s) => s.key !== stageKey)
+            .map((s, i) => ({
+              key: s.key,
+              label: s.label,
+              order: s.isFinal ? 999 : i + 1,
+              hasSchedule: Boolean(s.hasSchedule),
+              hasAttendance: Boolean(s.hasAttendance),
+              evaluatorCount: s.isFinal ? 0 : (Number(s.evaluatorCount) || 1),
+              isFinal: Boolean(s.isFinal),
+              system: Boolean(s.system)
+            }));
+          await update(ref(db), {
+            [`recruitment/periods/${ctx.periodId}/config/selectionStages`]: remaining,
+            [`recruitment/periods/${ctx.periodId}/config/updatedAt`]: serverNow(),
+            [`recruitment/periods/${ctx.periodId}/config/updatedBy`]: getActorLabel()
+          });
+          logAccountActivity({
+            action: 'recruitment_stage',
+            category: 'recruitment',
+            target: ctx.periodId,
+            detail: `Hapus tahap seleksi "${target.label}"`
+          });
+          showToast(`Tahap "${target.label}" dihapus.`, 'success');
+        }
+      });
+      return;
     }
   } catch (err) {
     handleWriteError(err, 'Gagal menyimpan perubahan form builder');
   }
+}
+
+function openStageModal(stageKey = null) {
+  const ctx = getPeriodContext();
+  const stages = getSelectionStages(ctx.config);
+  const existing = stageKey ? stages.find((s) => s.key === stageKey) : null;
+  const isCv = existing?.key === 'cv';
+  const root = document.getElementById('fb-editor-modal-root');
+  if (!root) return;
+  root.innerHTML = `
+    <div class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-4" data-fb-backdrop="1">
+      <div class="bg-surface border border-line-strong rounded-2xl max-w-md w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        <div class="px-6 py-4 border-b border-line flex items-center justify-between gap-3 shrink-0">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-lg bg-brand/15 border border-brand/40 text-brand flex items-center justify-center shrink-0 font-extrabold text-sm">${existing ? '&#9998;' : '+'}</div>
+            <div class="min-w-0">
+              <h3 class="text-base font-bold text-white truncate">${existing ? 'Edit Tahap Seleksi' : 'Tambah Tahap Seleksi'}</h3>
+              <p class="text-[11px] text-slate-400 truncate">Atur nama tahap, jadwal, absensi, dan jumlah penilai</p>
+            </div>
+          </div>
+          <button type="button" data-action="fb-close-modal" class="text-slate-400 hover:text-white text-xl leading-none px-1">&times;</button>
+        </div>
+        <div class="p-6 space-y-4 overflow-y-auto">
+          <div>
+            <label for="fb-st-label" class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Nama Tahap</label>
+            <input id="fb-st-label" type="text" maxlength="60" value="${escapeHtml(existing?.label || '')}" placeholder="Contoh: Tutor 4 / FGD / Wawancara"
+              class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line text-sm text-white focus:border-brand focus:outline-none" />
+          </div>
+          <div>
+            <label for="fb-st-evals" class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Target Jumlah Penilai / Tutor / Pewawancara</label>
+            <input id="fb-st-evals" type="number" min="1" max="20" value="${Number(existing?.evaluatorCount) || 2}"
+              class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line text-sm text-white focus:border-brand focus:outline-none" />
+          </div>
+          ${!isCv ? `
+            <div class="space-y-2.5 pt-1">
+              <label class="flex items-center justify-between gap-3 p-3 rounded-xl bg-canvas border border-line cursor-pointer">
+                <div>
+                  <div class="text-xs font-bold text-white">Butuh Jadwal / Ruangan</div>
+                  <div class="text-[11px] text-slate-400">Muncul di tab Jadwal agar bisa atur slot &amp; ruangan</div>
+                </div>
+                <input id="fb-st-schedule" type="checkbox" ${existing ? (existing.hasSchedule ? 'checked' : '') : 'checked'} class="w-4 h-4 accent-brand" />
+              </label>
+              <label class="flex items-center justify-between gap-3 p-3 rounded-xl bg-canvas border border-line cursor-pointer">
+                <div>
+                  <div class="text-xs font-bold text-white">Catat Kehadiran (Hadir/Izin/Alpa)</div>
+                  <div class="text-[11px] text-slate-400">Tampilkan kolom kehadiran pada tab Seleksi (cocok untuk Tutor)</div>
+                </div>
+                <input id="fb-st-attendance" type="checkbox" ${existing?.hasAttendance ? 'checked' : ''} class="w-4 h-4 accent-brand" />
+              </label>
+            </div>
+          ` : ''}
+        </div>
+        <div class="px-6 py-4 border-t border-line bg-canvas/40 flex items-center justify-end gap-2.5 shrink-0">
+          <button type="button" data-action="fb-close-modal" class="px-4 py-2 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-xs font-bold text-slate-200 transition-colors">Batal</button>
+          <button type="button" data-action="fb-submit-stage" data-stage="${escapeHtml(stageKey || '')}"
+            class="px-4 py-2 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">Simpan Tahap</button>
+        </div>
+      </div>
+    </div>
+  `;
 }
 
 export {
@@ -1139,10 +1471,15 @@ export {
   getDefaultEmailTemplates,
   getDefaultRubrics,
   getDefaultSections,
+  getDefaultSelectionStages,
   getDefaultWaTemplates,
+  getRubricStages,
+  getScheduleStages,
+  getSelectionStages,
   getSortedFields,
   getSortedSections,
   handleFormBuilderAction,
   isFieldAnswerValid,
+  openStageModal,
   renderFormBuilderTab
 };
