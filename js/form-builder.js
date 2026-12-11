@@ -510,6 +510,55 @@ function renderFormBuilderTab({ periodId, config, sections, isArchived, hasAppli
         </div>
       </div>
 
+      <!-- 2B. Aspek Penilaian (Rubrik per Tahap) -->
+      <div class="bg-surface border border-line rounded-2xl p-5 space-y-4">
+        <div>
+          <h3 class="text-base font-extrabold text-white">Aspek Penilaian (Rubrik 1&ndash;5)</h3>
+          <p class="text-xs text-slate-400 mt-0.5">Atur aspek penilaian per tahap seleksi. Setiap penilai memberi skor 1&ndash;5 per aspek aktif.</p>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          ${[
+            { key: 'cv', title: 'Seleksi CV' },
+            { key: 'interview', title: 'Wawancara' },
+            { key: 'tutor1', title: 'Tutor 1' },
+            { key: 'tutor2', title: 'Tutor 2' },
+            { key: 'tutor3', title: 'Tutor 3' }
+          ].map((st) => {
+            const rawStage = cfg.rubrics?.[st.key] || getDefaultRubrics()[st.key] || {};
+            const aspects = Object.entries(rawStage)
+              .filter(([, a]) => a && typeof a === 'object')
+              .map(([id, a]) => ({ id, ...a }))
+              .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+            return `
+              <div class="rounded-xl bg-canvas/70 border border-line p-3.5 space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <h4 class="text-xs font-extrabold uppercase tracking-wider text-brand-soft">${st.title}</h4>
+                  ${editable ? `
+                    <button type="button" data-action="fb-add-rubric" data-stage="${st.key}"
+                      class="px-2 py-1 rounded-lg bg-brand/15 hover:bg-brand/25 border border-brand/40 text-[11px] font-bold text-brand-soft">+ Aspek</button>
+                  ` : ''}
+                </div>
+                <div class="divide-y divide-line/50">
+                  ${aspects.map((a, idx) => `
+                    <div class="py-1.5 flex items-center justify-between gap-2 text-xs ${a.active === false ? 'opacity-55' : ''}">
+                      <span class="text-slate-200 truncate">${escapeHtml(a.label)}${a.active === false ? ' <span class="text-[10px] text-slate-400">(Arsip)</span>' : ''}</span>
+                      ${editable ? `
+                        <div class="flex items-center gap-1 shrink-0">
+                          ${idx > 0 ? `<button type="button" data-action="fb-move-rubric" data-stage="${st.key}" data-aspect-id="${escapeHtml(a.id)}" data-dir="-1" class="px-1.5 py-0.5 rounded bg-elevated border border-line text-[10px] text-slate-300">&uarr;</button>` : ''}
+                          ${idx < aspects.length - 1 ? `<button type="button" data-action="fb-move-rubric" data-stage="${st.key}" data-aspect-id="${escapeHtml(a.id)}" data-dir="1" class="px-1.5 py-0.5 rounded bg-elevated border border-line text-[10px] text-slate-300">&darr;</button>` : ''}
+                          <button type="button" data-action="fb-edit-rubric" data-stage="${st.key}" data-aspect-id="${escapeHtml(a.id)}" class="px-1.5 py-0.5 rounded bg-elevated border border-line text-[10px] text-slate-200">Edit</button>
+                          <button type="button" data-action="fb-toggle-rubric" data-stage="${st.key}" data-aspect-id="${escapeHtml(a.id)}" class="px-1.5 py-0.5 rounded bg-elevated border border-line text-[10px] ${a.active === false ? 'text-emerald-300' : 'text-red-300'}">${a.active === false ? 'Aktifkan' : 'Arsip'}</button>
+                        </div>
+                      ` : ''}
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+
       <!-- 3. Template WA & Email -->
       <div class="bg-surface border border-line rounded-2xl p-5 space-y-4">
         <div>
@@ -952,6 +1001,102 @@ async function handleFormBuilderAction(action, actionEl) {
           showToast('Perubahan field disimpan.', 'success');
         }
       });
+      return;
+    }
+
+    if (action === 'fb-add-rubric' || action === 'fb-edit-rubric') {
+      const stage = actionEl.dataset.stage;
+      const aspectId = actionEl.dataset.aspectId || '';
+      const existing = aspectId ? (ctx.config?.rubrics?.[stage]?.[aspectId] || getDefaultRubrics()[stage]?.[aspectId]) : null;
+      const root = document.getElementById('fb-editor-modal-root');
+      if (!root) return;
+      root.innerHTML = `
+        <div class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+          <div class="bg-surface border border-line-strong rounded-2xl w-full max-w-sm p-5 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between">
+              <h4 class="text-base font-extrabold text-white">${existing ? 'Edit Aspek Rubrik' : 'Tambah Aspek Rubrik'}</h4>
+              <button type="button" data-action="fb-close-modal" class="text-slate-400 hover:text-white text-lg font-bold px-1">&times;</button>
+            </div>
+            <div>
+              <label for="fb-rubric-label" class="block text-xs font-bold text-slate-300 mb-1">Nama Aspek Penilaian</label>
+              <input id="fb-rubric-label" type="text" maxlength="80" value="${escapeHtml(existing?.label || '')}" placeholder="Contoh: Public Speaking"
+                class="w-full px-3 py-2.5 rounded-xl bg-canvas border border-line text-sm text-white focus:border-brand focus:outline-none" />
+            </div>
+            <div class="flex justify-end gap-2">
+              <button type="button" data-action="fb-close-modal" class="px-3.5 py-2 rounded-xl bg-elevated border border-line text-xs font-bold text-slate-300">Batal</button>
+              <button type="button" data-action="fb-submit-rubric" data-stage="${escapeHtml(stage)}" data-aspect-id="${escapeHtml(aspectId)}"
+                class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold">Simpan</button>
+            </div>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    if (action === 'fb-submit-rubric') {
+      const stage = actionEl.dataset.stage;
+      const existingId = actionEl.dataset.aspectId || '';
+      const label = (document.getElementById('fb-rubric-label')?.value || '').trim();
+      if (!label) { showToast('Nama aspek wajib diisi.', 'warning'); return; }
+      const rawStage = ctx.config?.rubrics?.[stage] || getDefaultRubrics()[stage] || {};
+      const aspectId = existingId || slugId('asp', label);
+      const order = existingId ? (Number(rawStage[existingId]?.order) || 1) : (Object.keys(rawStage).length + 1);
+      const baseRubrics = ctx.config?.rubrics?.[stage] ? {} : { [`recruitment/periods/${ctx.periodId}/config/rubrics/${stage}`]: rawStage };
+      if (Object.keys(baseRubrics).length > 0) await update(ref(db), baseRubrics);
+      await update(ref(db), {
+        [`recruitment/periods/${ctx.periodId}/config/rubrics/${stage}/${aspectId}`]: {
+          label,
+          order,
+          active: existingId ? (rawStage[existingId]?.active !== false) : true
+        },
+        [`recruitment/periods/${ctx.periodId}/config/updatedAt`]: serverNow(),
+        [`recruitment/periods/${ctx.periodId}/config/updatedBy`]: getActorLabel()
+      });
+      document.getElementById('fb-editor-modal-root').innerHTML = '';
+      showToast('Aspek rubrik disimpan.', 'success');
+      return;
+    }
+
+    if (action === 'fb-move-rubric') {
+      const stage = actionEl.dataset.stage;
+      const aspectId = actionEl.dataset.aspectId;
+      const dir = Number(actionEl.dataset.dir) || 0;
+      const rawStage = ctx.config?.rubrics?.[stage] || getDefaultRubrics()[stage] || {};
+      const list = Object.entries(rawStage)
+        .filter(([, a]) => a && typeof a === 'object')
+        .map(([id, a]) => ({ id, ...a }))
+        .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+      const idx = list.findIndex((a) => a.id === aspectId);
+      const tIdx = idx + dir;
+      if (idx < 0 || tIdx < 0 || tIdx >= list.length) return;
+      [list[idx], list[tIdx]] = [list[tIdx], list[idx]];
+      const nextStageObj = {};
+      list.forEach((a, i) => {
+        nextStageObj[a.id] = { label: a.label, order: i + 1, active: a.active !== false };
+      });
+      await update(ref(db), {
+        [`recruitment/periods/${ctx.periodId}/config/rubrics/${stage}`]: nextStageObj,
+        [`recruitment/periods/${ctx.periodId}/config/updatedAt`]: serverNow(),
+        [`recruitment/periods/${ctx.periodId}/config/updatedBy`]: getActorLabel()
+      });
+      return;
+    }
+
+    if (action === 'fb-toggle-rubric') {
+      const stage = actionEl.dataset.stage;
+      const aspectId = actionEl.dataset.aspectId;
+      const rawStage = ctx.config?.rubrics?.[stage] || getDefaultRubrics()[stage] || {};
+      const target = rawStage[aspectId];
+      if (!target) return;
+      if (!ctx.config?.rubrics?.[stage]) {
+        await update(ref(db), { [`recruitment/periods/${ctx.periodId}/config/rubrics/${stage}`]: rawStage });
+      }
+      await update(ref(db), {
+        [`recruitment/periods/${ctx.periodId}/config/rubrics/${stage}/${aspectId}/active`]: target.active === false,
+        [`recruitment/periods/${ctx.periodId}/config/updatedAt`]: serverNow(),
+        [`recruitment/periods/${ctx.periodId}/config/updatedBy`]: getActorLabel()
+      });
+      showToast('Status aspek rubrik diperbarui.', 'success');
     }
   } catch (err) {
     handleWriteError(err, 'Gagal menyimpan perubahan form builder');

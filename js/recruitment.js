@@ -14,11 +14,14 @@ import { formatDeadlineReadable } from './login-page.js';
 import {
   canAccessRecruitment,
   canManageRecruitment,
+  encodeEmailIndexKey,
   getActorLabel,
+  getMemberDefaultPermissions,
   isMasterUser,
   logAccountActivity,
   normalizeGenTag
 } from './permissions.js';
+import { computeStageAverages } from './recruitment-export.js';
 import { state } from './state.js';
 import {
   escapeHtml,
@@ -29,8 +32,30 @@ import {
 } from './utils.js';
 
 const PAGE_SIZE = 50;
+const SELECTION_STAGES = [
+  { key: 'cv', label: 'Seleksi CV', prev: null, isTutor: false },
+  { key: 'interview', label: 'Wawancara', prev: 'cv', isTutor: false },
+  { key: 'tutor1', label: 'Tutor 1', prev: 'interview', isTutor: true },
+  { key: 'tutor2', label: 'Tutor 2', prev: 'tutor1', isTutor: true },
+  { key: 'tutor3', label: 'Tutor 3', prev: 'tutor2', isTutor: true },
+  { key: 'final', label: 'Keputusan Akhir', prev: 'tutor3', isTutor: false }
+];
+const SCHEDULE_STAGES = [
+  { key: 'interview', label: 'Wawancara', prev: 'cv' },
+  { key: 'tutor1', label: 'Tutor 1', prev: 'interview' },
+  { key: 'tutor2', label: 'Tutor 2', prev: 'tutor1' },
+  { key: 'tutor3', label: 'Tutor 3', prev: 'tutor2' }
+];
+
 let detailCache = null; // { uid, forms, photo, logs, loading }
 let recalcRunning = false;
+let exportRunning = false;
+let exportProgressText = '';
+let selectionStage = 'cv';
+let scheduleStage = 'interview';
+let recruitmentSelection = {};
+let recruitmentResults = {};
+let recruitmentSchedules = {};
 
 function unsubscribePeriodData() {
   if (Array.isArray(state.recruitmentPeriodUnsubs)) {
@@ -42,6 +67,9 @@ function unsubscribePeriodData() {
   state.recruitmentConfig = null;
   state.recruitmentSections = {};
   state.recruitmentApplicants = {};
+  recruitmentSelection = {};
+  recruitmentResults = {};
+  recruitmentSchedules = {};
 }
 
 function unsubscribeRecruitmentData() {
@@ -64,7 +92,6 @@ function subscribeSelectedPeriod(periodId) {
   }
   const rerender = () => {
     if (canAccessRecruitment() && state.view === 'recruitment') {
-      // Avoid wiping focused form builder / search inputs during live updates
       const active = document.activeElement;
       const root = document.getElementById('view-recruitment');
       const isTyping = Boolean(active && root?.contains(active) && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName));
@@ -83,6 +110,18 @@ function subscribeSelectedPeriod(periodId) {
     }),
     onValue(ref(db, `recruitment/periods/${periodId}/applicants`), (snap) => {
       state.recruitmentApplicants = snap.val() || {};
+      rerender();
+    }),
+    onValue(ref(db, `recruitment/periods/${periodId}/selection`), (snap) => {
+      recruitmentSelection = snap.val() || {};
+      rerender();
+    }),
+    onValue(ref(db, `recruitment/periods/${periodId}/results`), (snap) => {
+      recruitmentResults = snap.val() || {};
+      rerender();
+    }),
+    onValue(ref(db, `recruitment/periods/${periodId}/schedules`), (snap) => {
+      recruitmentSchedules = snap.val() || {};
       rerender();
     })
   ];
@@ -262,6 +301,13 @@ function renderRecruitmentView() {
             </select>
           ` : ''}
 
+          ${selectedId ? `
+            <button type="button" data-action="rec-export-excel" ${exportRunning ? 'disabled' : ''}
+              class="px-3.5 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/45 text-emerald-200 text-xs sm:text-sm font-bold transition-colors disabled:opacity-50">
+              ${exportRunning ? escapeHtml(exportProgressText || 'Menyiapkan Excel...') : 'Download Rekap Recruitment'}
+            </button>
+          ` : ''}
+
           ${canWrite ? `
             <button type="button" data-action="rec-open-new-period"
               class="px-3.5 py-2.5 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs sm:text-sm font-extrabold transition-colors">
@@ -296,6 +342,14 @@ function renderRecruitmentView() {
             class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition-colors ${state.recruitmentTab === 'applicants' ? 'bg-brand text-slate-950' : 'bg-surface text-slate-300 hover:text-white border border-line'}">
             Pendaftar &amp; Progres
           </button>
+          <button type="button" data-action="rec-tab" data-tab="selection"
+            class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition-colors ${state.recruitmentTab === 'selection' ? 'bg-brand text-slate-950' : 'bg-surface text-slate-300 hover:text-white border border-line'}">
+            Seleksi
+          </button>
+          <button type="button" data-action="rec-tab" data-tab="schedule"
+            class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition-colors ${state.recruitmentTab === 'schedule' ? 'bg-brand text-slate-950' : 'bg-surface text-slate-300 hover:text-white border border-line'}">
+            Jadwal
+          </button>
           <button type="button" data-action="rec-tab" data-tab="settings"
             class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition-colors ${state.recruitmentTab === 'settings' ? 'bg-brand text-slate-950' : 'bg-surface text-slate-300 hover:text-white border border-line'}">
             Form &amp; Pengaturan
@@ -311,7 +365,11 @@ function renderRecruitmentView() {
               hasApplicants: Object.values(state.recruitmentApplicants || {}).some((a) => a && a.status !== 'deleted'),
               canWrite
             })
-          : renderApplicantsTab(selectedId, isArchived, canWrite)
+          : (state.recruitmentTab === 'selection'
+              ? renderSelectionTab(selectedId, isArchived, canWrite)
+              : (state.recruitmentTab === 'schedule'
+                  ? renderScheduleTab(selectedId, isArchived, canWrite)
+                  : renderApplicantsTab(selectedId, isArchived, canWrite)))
         }
       `}
 
@@ -446,6 +504,10 @@ function renderApplicantsTab(periodId, isArchived, canWrite) {
               </button>
             ` : ''}
             ${selectedSet.size > 0 && canWrite && !isArchived ? `
+              <button type="button" data-action="rec-start-selection-selected"
+                class="px-3 py-1.5 rounded-lg bg-brand/20 hover:bg-brand/30 border border-brand/50 text-xs font-bold text-brand-soft">
+                Mulai Seleksi (${selectedSet.size})
+              </button>
               <button type="button" data-action="rec-bulk-delete"
                 class="px-3 py-1.5 rounded-lg bg-red-950/70 hover:bg-red-900 border border-red-700 text-xs font-bold text-red-200">
                 Hapus Draft Terpilih (${selectedSet.size})
@@ -626,6 +688,94 @@ function bindRecruitmentControls() {
       renderRecruitmentView();
     });
   });
+
+  // Phase 2: Tutor Attendance select
+  document.querySelectorAll('[data-rec-attendance-uid]').forEach((sel) => {
+    sel.addEventListener('change', async (e) => {
+      if (!canManageRecruitment()) return;
+      const periodId = state.recruitmentSelectedPeriodId;
+      const uid = e.target.dataset.recAttendanceUid;
+      const stage = e.target.dataset.stage;
+      const val = e.target.value || null;
+      if (!periodId || !uid || !stage) return;
+      try {
+        await update(ref(db), {
+          [`recruitment/periods/${periodId}/selection/${uid}/${stage}/attendance`]: val
+        });
+      } catch (err) {
+        handleWriteError(err, 'Gagal menyimpan kehadiran');
+      }
+    });
+  });
+
+  // Phase 2: Stage / Final Decision select
+  document.querySelectorAll('[data-rec-decision-uid]').forEach((sel) => {
+    sel.addEventListener('change', async (e) => {
+      if (!canManageRecruitment()) return;
+      const periodId = state.recruitmentSelectedPeriodId;
+      const uid = e.target.dataset.recDecisionUid;
+      const stage = e.target.dataset.stage;
+      const decision = e.target.value || 'pending';
+      if (!periodId || !uid || !stage) return;
+      const now = serverNow();
+      const actor = getActorLabel();
+      const patch = {};
+      if (stage === 'final') {
+        patch[`recruitment/periods/${periodId}/selection/${uid}/final/decision`] = decision;
+        patch[`recruitment/periods/${periodId}/selection/${uid}/final/decidedBy`] = actor;
+        patch[`recruitment/periods/${periodId}/selection/${uid}/final/decidedAt`] = now;
+        if (decision === 'pass') {
+          patch[`recruitment/periods/${periodId}/applicants/${uid}/status`] = 'passed';
+          patch[`recruitment/periods/${periodId}/applicants/${uid}/eliminatedAt`] = null;
+        } else if (decision === 'fail') {
+          patch[`recruitment/periods/${periodId}/applicants/${uid}/status`] = 'eliminated';
+          patch[`recruitment/periods/${periodId}/applicants/${uid}/eliminatedAt`] = 'final';
+        } else {
+          patch[`recruitment/periods/${periodId}/applicants/${uid}/status`] = 'in_selection';
+          patch[`recruitment/periods/${periodId}/applicants/${uid}/eliminatedAt`] = null;
+        }
+      } else {
+        patch[`recruitment/periods/${periodId}/selection/${uid}/${stage}/decision`] = decision;
+        patch[`recruitment/periods/${periodId}/selection/${uid}/${stage}/decidedBy`] = actor;
+        patch[`recruitment/periods/${periodId}/selection/${uid}/${stage}/decidedAt`] = now;
+        if (decision === 'fail') {
+          patch[`recruitment/periods/${periodId}/applicants/${uid}/status`] = 'eliminated';
+          patch[`recruitment/periods/${periodId}/applicants/${uid}/eliminatedAt`] = stage;
+        } else {
+          const curApp = state.recruitmentApplicants?.[uid];
+          if (curApp?.status === 'eliminated' && curApp?.eliminatedAt === stage) {
+            patch[`recruitment/periods/${periodId}/applicants/${uid}/status`] = 'in_selection';
+            patch[`recruitment/periods/${periodId}/applicants/${uid}/eliminatedAt`] = null;
+          }
+        }
+      }
+      try {
+        await update(ref(db), patch);
+      } catch (err) {
+        handleWriteError(err, 'Gagal menyimpan keputusan seleksi');
+      }
+    });
+  });
+
+  // Phase 3: Manual Schedule Slot assignment
+  document.querySelectorAll('[data-rec-assign-uid]').forEach((sel) => {
+    sel.addEventListener('change', async (e) => {
+      if (!canManageRecruitment()) return;
+      const periodId = state.recruitmentSelectedPeriodId;
+      const uid = e.target.dataset.recAssignUid;
+      const stage = e.target.dataset.stage;
+      const slotId = e.target.value || null;
+      if (!periodId || !uid || !stage || !slotId) return;
+      try {
+        await update(ref(db), {
+          [`recruitment/periods/${periodId}/schedules/assignments/${uid}/${stage}`]: slotId
+        });
+        showToast('Jadwal pendaftar berhasil di-assign.', 'success');
+      } catch (err) {
+        handleWriteError(err, 'Gagal assign jadwal');
+      }
+    });
+  });
 }
 
 // ==================== MODALS: CREATE PERIOD, DELETE PERIOD, APPLICANT DETAIL ====================
@@ -763,7 +913,15 @@ function renderApplicantDetailModal() {
               <p class="text-xs text-slate-400 truncate">${escapeHtml(app.email || '')} &bull; NIM: ${escapeHtml(app.nim || '-')} &bull; Prodi: ${escapeHtml(app.major || '-')}</p>
             </div>
           </div>
-          <button type="button" data-action="rec-close-modal" class="text-slate-400 hover:text-white text-xl font-bold px-2">&times;</button>
+          <div class="flex items-center gap-2 shrink-0">
+            ${!detailCache.loading ? `
+              <button type="button" data-action="rec-preview-cv"
+                class="px-3 py-1.5 rounded-xl bg-brand/15 hover:bg-brand/25 border border-brand/45 text-xs font-bold text-brand-soft">
+                Preview / Cetak CV
+              </button>
+            ` : ''}
+            <button type="button" data-action="rec-close-modal" class="text-slate-400 hover:text-white text-xl font-bold px-2">&times;</button>
+          </div>
         </div>
 
         <div class="p-4 sm:p-5 overflow-y-auto space-y-5 flex-1 text-xs">
@@ -1156,9 +1314,844 @@ async function handleRecruitmentAction(action, actionEl) {
         recalcRunning = false;
         renderRecruitmentView();
       }
+      return;
+    }
+
+    // ==================== PHASE 2 & 3 ACTIONS ====================
+    if (action === 'rec-preview-cv') {
+      if (!detailCache) return;
+      const periodId = state.recruitmentSelectedPeriodId;
+      const app = state.recruitmentApplicants?.[detailCache.uid] || {};
+      const mod = await import('./cv-template.js');
+      mod.openCvPreviewModal({
+        periodName: state.recruitmentPeriodList?.[periodId]?.name || periodId,
+        applicant: app,
+        sections: state.recruitmentSections || {},
+        forms: detailCache.forms || {},
+        photoDataUrl: detailCache.photo || ''
+      });
+      return;
+    }
+
+    if (action === 'rec-export-excel') {
+      if (exportRunning) return;
+      const periodId = state.recruitmentSelectedPeriodId;
+      if (!periodId) return;
+      exportRunning = true;
+      exportProgressText = 'Memuat data...';
+      renderRecruitmentView();
+      try {
+        const mod = await import('./recruitment-export.js');
+        await mod.exportRecruitmentExcel({
+          periodId,
+          periodMeta: state.recruitmentPeriodList?.[periodId] || {},
+          config: state.recruitmentConfig || {},
+          sections: state.recruitmentSections || {},
+          applicants: state.recruitmentApplicants || {},
+          selection: recruitmentSelection,
+          schedules: recruitmentSchedules,
+          onProgress: (done, total) => {
+            exportProgressText = `Export ${done}/${total}...`;
+            const btn = document.querySelector('[data-action="rec-export-excel"]');
+            if (btn) btn.textContent = exportProgressText;
+          }
+        });
+      } finally {
+        exportRunning = false;
+        exportProgressText = '';
+        renderRecruitmentView();
+      }
+      return;
+    }
+
+    if (action === 'rec-sel-stage') {
+      selectionStage = actionEl.dataset.stage || 'cv';
+      renderRecruitmentView();
+      return;
+    }
+
+    if (action === 'rec-sched-stage') {
+      scheduleStage = actionEl.dataset.stage || 'interview';
+      renderRecruitmentView();
+      return;
+    }
+
+    if (action === 'rec-start-selection-selected' || action === 'rec-start-selection-complete') {
+      if (!canManageRecruitment()) return;
+      const periodId = state.recruitmentSelectedPeriodId;
+      if (!periodId || periodId !== state.recruitmentActivePeriodId) {
+        showToast('Folder arsip bersifat read-only.', 'warning');
+        return;
+      }
+      const activeSections = getSortedSections(state.recruitmentSections, false);
+      const targetUids = action === 'rec-start-selection-selected'
+        ? (state.recruitmentSelectedUids || []).filter((uid) => (state.recruitmentApplicants?.[uid]?.status || 'draft') === 'draft')
+        : Object.entries(state.recruitmentApplicants || {})
+            .filter(([, a]) => a && (a.status || 'draft') === 'draft' && getApplicantProgressStats(a, activeSections).isComplete)
+            .map(([uid]) => uid);
+
+      if (targetUids.length === 0) {
+        showToast('Tidak ada pendaftar draft yang memenuhi syarat untuk dimulai seleksinya.', 'warning');
+        return;
+      }
+      openConfirm({
+        title: `Mulai Seleksi (${targetUids.length} Pendaftar)?`,
+        message: 'Status pendaftar akan berubah menjadi Dalam Seleksi dan formulir mereka akan terkunci (read-only).',
+        okText: 'Mulai Seleksi',
+        onConfirm: async () => {
+          const patch = {};
+          targetUids.forEach((uid) => {
+            patch[`recruitment/periods/${periodId}/applicants/${uid}/status`] = 'in_selection';
+          });
+          await update(ref(db), patch);
+          state.recruitmentSelectedUids = [];
+          logAccountActivity({
+            action: 'recruitment_start_selection',
+            category: 'recruitment',
+            target: periodId,
+            detail: `Memulai seleksi untuk ${targetUids.length} pendaftar`
+          });
+          showToast(`${targetUids.length} pendaftar masuk tahap seleksi.`, 'success');
+        }
+      });
+      return;
+    }
+
+    if (action === 'rec-open-score') {
+      if (!canManageRecruitment()) return;
+      openScoreModal(actionEl.dataset.uid, actionEl.dataset.stage);
+      return;
+    }
+
+    if (action === 'rec-submit-score') {
+      if (!canManageRecruitment()) return;
+      const periodId = state.recruitmentSelectedPeriodId;
+      const uid = actionEl.dataset.uid;
+      const stage = actionEl.dataset.stage;
+      const evalUid = state.user?.uid;
+      if (!periodId || !uid || !stage || !evalUid) return;
+      const aspects = {};
+      document.querySelectorAll('[data-score-aspect]').forEach((inp) => {
+        const val = Number(inp.value);
+        if (val >= 1 && val <= 5) aspects[inp.dataset.scoreAspect] = val;
+      });
+      const notes = (document.getElementById('rec-score-notes')?.value || '').trim().slice(0, 600);
+      await update(ref(db), {
+        [`recruitment/periods/${periodId}/selection/${uid}/${stage}/scores/${evalUid}`]: {
+          evaluatorLabel: getActorLabel(),
+          aspects,
+          notes,
+          at: serverNow()
+        }
+      });
+      document.getElementById('rec-modal-root').innerHTML = '';
+      showToast('Nilai rubrik berhasil disimpan.', 'success');
+      return;
+    }
+
+    if (action === 'rec-announce-stage') {
+      if (!canManageRecruitment()) return;
+      const periodId = state.recruitmentSelectedPeriodId;
+      const stage = actionEl.dataset.stage || selectionStage;
+      if (!periodId || periodId !== state.recruitmentActivePeriodId) return;
+      const eligible = getStageApplicants(stage);
+      const decided = eligible.filter((a) => {
+        const dec = stage === 'final'
+          ? recruitmentSelection?.[a.uid]?.final?.decision
+          : recruitmentSelection?.[a.uid]?.[stage]?.decision;
+        return dec === 'pass' || dec === 'fail';
+      });
+      if (decided.length === 0) {
+        showToast('Belum ada keputusan Lolos/Tidak Lolos pada tahap ini untuk diumumkan.', 'warning');
+        return;
+      }
+      const stLabel = SELECTION_STAGES.find((s) => s.key === stage)?.label || stage;
+      openConfirm({
+        title: `Umumkan Hasil ${stLabel}?`,
+        message: `Keputusan untuk ${decided.length} pendaftar akan tampil di Timeline Seleksi panel pendaftar (nilai & catatan penilai tetap rahasia).`,
+        okText: 'Umumkan Sekarang',
+        onConfirm: async () => {
+          const now = serverNow();
+          const patch = {};
+          decided.forEach((a) => {
+            const dec = stage === 'final'
+              ? recruitmentSelection[a.uid].final.decision
+              : recruitmentSelection[a.uid][stage].decision;
+            patch[`recruitment/periods/${periodId}/results/${a.uid}/${stage}`] = dec;
+            patch[`recruitment/periods/${periodId}/results/${a.uid}/updatedAt`] = now;
+          });
+          await update(ref(db), patch);
+          logAccountActivity({
+            action: 'recruitment_announce',
+            category: 'recruitment',
+            target: periodId,
+            detail: `Mengumumkan hasil ${stLabel} (${decided.length} pendaftar)`
+          });
+          showToast(`Hasil ${stLabel} diumumkan ke ${decided.length} pendaftar.`, 'success');
+        }
+      });
+      return;
+    }
+
+    if (action === 'rec-wa-announce') {
+      const uid = actionEl.dataset.uid;
+      const stage = actionEl.dataset.stage || selectionStage;
+      const app = state.recruitmentApplicants?.[uid];
+      if (!app || !app.phone) return;
+      const stLabel = SELECTION_STAGES.find((s) => s.key === stage)?.label || stage;
+      const res = recruitmentResults?.[uid]?.[stage];
+      const periodMeta = state.recruitmentPeriodList?.[state.recruitmentSelectedPeriodId] || {};
+      const link = state.recruitmentConfig?.registrationLink || `${window.location.origin}${window.location.pathname}`;
+      const msg = res === 'pass'
+        ? `Halo ${app.fullName || 'Calon PIC'}! Selamat, kamu dinyatakan LOLOS tahap ${stLabel} Open Recruitment Camvis ${periodMeta.gen || ''}. Cek detail & jadwal selanjutnya di ${link}.`
+        : `Halo ${app.fullName || 'Calon PIC'}. Terima kasih sudah mengikuti ${stLabel} Open Recruitment Camvis ${periodMeta.gen || ''}. Cek hasil lengkapnya di ${link}.`;
+      window.open(`https://wa.me/${encodeURIComponent(app.phone)}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
+      return;
+    }
+
+    if (action === 'rec-activate-member' || action === 'rec-activate-all') {
+      if (!canManageRecruitment()) return;
+      const periodId = state.recruitmentSelectedPeriodId;
+      if (!periodId || periodId !== state.recruitmentActivePeriodId) {
+        showToast('Aktivasi hanya dapat dilakukan di folder aktif.', 'warning');
+        return;
+      }
+      const targetUids = action === 'rec-activate-member'
+        ? [actionEl.dataset.uid].filter(Boolean)
+        : Object.entries(state.recruitmentApplicants || {})
+            .filter(([uid, a]) => a && a.status === 'passed' && recruitmentSelection?.[uid]?.final?.decision === 'pass')
+            .map(([uid]) => uid);
+      if (targetUids.length === 0) {
+        showToast('Tidak ada pendaftar Lolos Final yang siap diaktifkan.', 'warning');
+        return;
+      }
+      const periodGen = state.recruitmentPeriodList?.[periodId]?.gen || 'Gen Baru';
+      openConfirm({
+        title: `Aktifkan ${targetUids.length} Peserta sebagai Member?`,
+        message: `Akun akan otomatis dibuat sebagai Member (PIC) dengan tag "${periodGen}" dan langsung masuk Portal Member pada login berikutnya.`,
+        okText: 'Aktifkan Sekarang',
+        onConfirm: () => activateMembersAtomic(periodId, periodGen, targetUids)
+      });
+      return;
+    }
+
+    if (action === 'rec-open-slot-modal') {
+      if (!canManageRecruitment()) return;
+      openSlotModal(actionEl.dataset.slotId || null);
+      return;
+    }
+
+    if (action === 'rec-submit-slot') {
+      if (!canManageRecruitment()) return;
+      const periodId = state.recruitmentSelectedPeriodId;
+      if (!periodId || periodId !== state.recruitmentActivePeriodId) return;
+      const slotId = actionEl.dataset.slotId || push(ref(db, `recruitment/periods/${periodId}/schedules/slots`)).key;
+      const stage = document.getElementById('rec-slot-stage')?.value || scheduleStage;
+      const date = (document.getElementById('rec-slot-date')?.value || '').trim();
+      const start = (document.getElementById('rec-slot-start')?.value || '').trim();
+      const end = (document.getElementById('rec-slot-end')?.value || '').trim();
+      const location = (document.getElementById('rec-slot-loc')?.value || '').trim();
+      const capacity = Math.max(1, Number(document.getElementById('rec-slot-cap')?.value) || 5);
+      const evaluatorNames = (document.getElementById('rec-slot-evals')?.value || '').trim();
+      if (!date || !start || !end || !location) {
+        showToast('Tanggal, jam mulai/selesai, dan lokasi wajib diisi.', 'warning');
+        return;
+      }
+      await update(ref(db), {
+        [`recruitment/periods/${periodId}/schedules/slots/${slotId}`]: {
+          stage,
+          date,
+          start,
+          end,
+          location,
+          capacity,
+          evaluatorNames
+        }
+      });
+      document.getElementById('rec-modal-root').innerHTML = '';
+      showToast('Slot jadwal disimpan.', 'success');
+      return;
+    }
+
+    if (action === 'rec-delete-slot') {
+      if (!canManageRecruitment()) return;
+      const periodId = state.recruitmentSelectedPeriodId;
+      const slotId = actionEl.dataset.slotId;
+      if (!periodId || !slotId) return;
+      const slot = recruitmentSchedules?.slots?.[slotId];
+      if (!slot) return;
+      openConfirm({
+        title: 'Hapus Slot Jadwal?',
+        message: 'Pendaftar yang di-assign ke slot ini akan dikembalikan ke daftar belum terjadwal.',
+        okText: 'Hapus Slot',
+        danger: true,
+        onConfirm: async () => {
+          const patch = { [`recruitment/periods/${periodId}/schedules/slots/${slotId}`]: null };
+          const assigns = recruitmentSchedules?.assignments || {};
+          Object.entries(assigns).forEach(([uid, map]) => {
+            if (map?.[slot.stage] === slotId) {
+              patch[`recruitment/periods/${periodId}/schedules/assignments/${uid}/${slot.stage}`] = null;
+            }
+          });
+          await update(ref(db), patch);
+          showToast('Slot jadwal dihapus.', 'info');
+        }
+      });
+      return;
+    }
+
+    if (action === 'rec-unassign-slot') {
+      if (!canManageRecruitment()) return;
+      const periodId = state.recruitmentSelectedPeriodId;
+      const uid = actionEl.dataset.uid;
+      const stage = actionEl.dataset.stage || scheduleStage;
+      if (!periodId || !uid) return;
+      await update(ref(db), {
+        [`recruitment/periods/${periodId}/schedules/assignments/${uid}/${stage}`]: null
+      });
+      return;
+    }
+
+    if (action === 'rec-auto-assign') {
+      if (!canManageRecruitment()) return;
+      const periodId = state.recruitmentSelectedPeriodId;
+      if (!periodId || periodId !== state.recruitmentActivePeriodId) return;
+      const stage = scheduleStage;
+      const slots = Object.entries(recruitmentSchedules?.slots || {})
+        .filter(([, s]) => s && s.stage === stage)
+        .map(([id, s]) => ({ id, ...s }))
+        .sort((a, b) => `${a.date} ${a.start}`.localeCompare(`${b.date} ${b.start}`));
+      if (slots.length === 0) {
+        showToast('Buat minimal 1 slot jadwal terlebih dahulu.', 'warning');
+        return;
+      }
+      const assigns = recruitmentSchedules?.assignments || {};
+      const eligible = getScheduleEligibleApplicants(stage);
+      const unassigned = eligible.filter((a) => !assigns?.[a.uid]?.[stage]);
+      if (unassigned.length === 0) {
+        showToast('Semua pendaftar yang memenuhi syarat sudah terjadwal.', 'info');
+        return;
+      }
+      const counts = {};
+      slots.forEach((s) => {
+        counts[s.id] = eligible.filter((a) => assigns?.[a.uid]?.[stage] === s.id).length;
+      });
+      const patch = {};
+      let assignedCount = 0;
+      unassigned.forEach((a) => {
+        const avail = slots.find((s) => (counts[s.id] || 0) < (Number(s.capacity) || 1));
+        if (avail) {
+          patch[`recruitment/periods/${periodId}/schedules/assignments/${a.uid}/${stage}`] = avail.id;
+          counts[avail.id] = (counts[avail.id] || 0) + 1;
+          assignedCount += 1;
+        }
+      });
+      if (assignedCount === 0) {
+        showToast('Semua slot sudah penuh. Tambah slot atau naikkan kapasitas.', 'warning');
+        return;
+      }
+      await update(ref(db), patch);
+      showToast(`${assignedCount} pendaftar berhasil dibagi otomatis ke slot jadwal.`, 'success');
+      return;
+    }
+
+    if (action === 'rec-wa-schedule') {
+      const uid = actionEl.dataset.uid;
+      const stage = actionEl.dataset.stage || scheduleStage;
+      const app = state.recruitmentApplicants?.[uid];
+      const slotId = recruitmentSchedules?.assignments?.[uid]?.[stage];
+      const slot = slotId ? recruitmentSchedules?.slots?.[slotId] : null;
+      if (!app || !app.phone || !slot) return;
+      const stLabel = SCHEDULE_STAGES.find((s) => s.key === stage)?.label || stage;
+      const periodMeta = state.recruitmentPeriodList?.[state.recruitmentSelectedPeriodId] || {};
+      const msg = `Halo ${app.fullName || 'Calon PIC'}! Berikut jadwal ${stLabel} Camvis ${periodMeta.gen || ''} kamu:\nTanggal: ${slot.date}\nJam: ${slot.start} - ${slot.end} WIB\nLokasi: ${slot.location}\nHarap hadir tepat waktu ya. Semangat!`;
+      window.open(`https://wa.me/${encodeURIComponent(app.phone)}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
     }
   } catch (err) {
     handleWriteError(err, 'Gagal memproses aksi Recruitment');
+  }
+}
+
+// ==================== PHASE 2: SELECTION TAB ====================
+function getStageAspects(stage) {
+  const raw = state.recruitmentConfig?.rubrics?.[stage] || getDefaultRubrics()[stage] || {};
+  return Object.entries(raw)
+    .filter(([, a]) => a && typeof a === 'object' && a.active !== false)
+    .map(([id, a]) => ({ id, ...a }))
+    .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+}
+
+function getStageApplicants(stage) {
+  const all = Object.entries(state.recruitmentApplicants || {})
+    .filter(([, a]) => a && typeof a === 'object' && a.status !== 'deleted' && a.status !== 'draft')
+    .map(([uid, a]) => ({ uid, ...a }));
+  const stageMeta = SELECTION_STAGES.find((s) => s.key === stage);
+  if (!stageMeta || !stageMeta.prev) return all;
+  return all.filter((a) => {
+    const prevDec = recruitmentSelection?.[a.uid]?.[stageMeta.prev]?.decision;
+    const hasOwn = stage === 'final'
+      ? Boolean(recruitmentSelection?.[a.uid]?.final)
+      : Boolean(recruitmentSelection?.[a.uid]?.[stage]);
+    return prevDec === 'pass' || hasOwn || (stage === 'final' && (a.status === 'passed' || a.status === 'activated'));
+  });
+}
+
+function renderSelectionTab(periodId, isArchived, canWrite) {
+  const editable = Boolean(canWrite && !isArchived);
+  const stageMeta = SELECTION_STAGES.find((s) => s.key === selectionStage) || SELECTION_STAGES[0];
+  const list = getStageApplicants(selectionStage);
+  const aspects = selectionStage === 'final' ? [] : getStageAspects(selectionStage);
+  const activeSections = getSortedSections(state.recruitmentSections, false);
+  const completeDraftCount = Object.values(state.recruitmentApplicants || {}).filter(
+    (a) => a && (a.status || 'draft') === 'draft' && getApplicantProgressStats(a, activeSections).isComplete
+  ).length;
+  const readyActivateCount = selectionStage === 'final'
+    ? list.filter((a) => a.status === 'passed' && recruitmentSelection?.[a.uid]?.final?.decision === 'pass').length
+    : 0;
+
+  return `
+    <div class="space-y-4">
+      <!-- Stage Pills + Top Actions -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-1.5 flex-wrap">
+          ${SELECTION_STAGES.map((st) => `
+            <button type="button" data-action="rec-sel-stage" data-stage="${st.key}"
+              class="px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${selectionStage === st.key ? 'bg-brand text-slate-950' : 'bg-surface border border-line text-slate-300 hover:text-white'}">
+              ${st.label}
+            </button>
+          `).join('')}
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          ${editable && selectionStage === 'cv' && completeDraftCount > 0 ? `
+            <button type="button" data-action="rec-start-selection-complete"
+              class="px-3.5 py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/50 text-sky-200 text-xs font-bold">
+              Mulai Seleksi (${completeDraftCount} Draft Lengkap)
+            </button>
+          ` : ''}
+          ${editable ? `
+            <button type="button" data-action="rec-announce-stage" data-stage="${selectionStage}"
+              class="px-3.5 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold">
+              Umumkan Hasil ${stageMeta.label}
+            </button>
+          ` : ''}
+          ${editable && selectionStage === 'final' && readyActivateCount > 0 ? `
+            <button type="button" data-action="rec-activate-all"
+              class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold">
+              Aktifkan Semua Lolos (${readyActivateCount})
+            </button>
+          ` : ''}
+        </div>
+      </div>
+
+      <!-- Selection Table -->
+      <div class="bg-surface border border-line rounded-2xl overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-line bg-canvas/70 text-[11px] uppercase tracking-wider text-slate-400">
+                <th class="p-3">Pendaftar</th>
+                ${stageMeta.isTutor ? '<th class="p-3">Kehadiran</th>' : ''}
+                <th class="p-3">${selectionStage === 'final' ? 'Ringkasan Nilai' : 'Penilaian Rubrik (1-5)'}</th>
+                <th class="p-3">Keputusan</th>
+                <th class="p-3 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-line/60">
+              ${list.length === 0 ? `
+                <tr><td colspan="${stageMeta.isTutor ? 5 : 4}" class="p-8 text-center text-slate-400">Belum ada pendaftar pada tahap ${stageMeta.label}.</td></tr>
+              ` : list.map((a) => {
+                const stData = selectionStage === 'final'
+                  ? recruitmentSelection?.[a.uid]?.final
+                  : recruitmentSelection?.[a.uid]?.[selectionStage];
+                const decision = stData?.decision || 'pending';
+                const announced = recruitmentResults?.[a.uid]?.[selectionStage];
+                const avg = selectionStage === 'final' ? null : computeStageAverages(stData, aspects);
+                const myScore = stData?.scores?.[state.user?.uid];
+                const isActivated = a.status === 'activated';
+
+                return `
+                  <tr class="hover:bg-elevated/40">
+                    <td class="p-3">
+                      <div class="font-bold text-white">${escapeHtml(a.fullName || a.email || '')}</div>
+                      <div class="text-[11px] text-slate-400">${escapeHtml(a.nim || '-')} &bull; ${escapeHtml(a.major || '-')}</div>
+                    </td>
+                    ${stageMeta.isTutor ? `
+                      <td class="p-3">
+                        <select data-rec-attendance-uid="${escapeHtml(a.uid)}" data-stage="${selectionStage}" ${editable ? '' : 'disabled'}
+                          class="px-2.5 py-1.5 rounded-lg bg-canvas border border-line text-xs text-white">
+                          <option value="" ${!stData?.attendance ? 'selected' : ''}>- Pilih -</option>
+                          <option value="hadir" ${stData?.attendance === 'hadir' ? 'selected' : ''}>Hadir</option>
+                          <option value="izin" ${stData?.attendance === 'izin' ? 'selected' : ''}>Izin</option>
+                          <option value="alpa" ${stData?.attendance === 'alpa' ? 'selected' : ''}>Alpa</option>
+                        </select>
+                      </td>
+                    ` : ''}
+                    <td class="p-3">
+                      ${selectionStage === 'final' ? renderFinalScoreSummary(a.uid) : `
+                        <div class="space-y-1">
+                          <div class="flex items-center gap-2 flex-wrap">
+                            <span class="font-mono font-extrabold ${avg.totalAvg ? 'text-brand' : 'text-slate-500'}">${avg.totalAvg ? `${avg.totalAvg} / 5` : 'Belum dinilai'}</span>
+                            <span class="text-[11px] text-slate-400">(${avg.evalCount} penilai)</span>
+                          </div>
+                          ${avg.evalEntries.length > 0 ? `
+                            <div class="flex flex-wrap gap-1">
+                              ${avg.evalEntries.map(([, ev]) => {
+                                const vals = Object.values(ev.aspects || {}).map(Number).filter((n) => n >= 1 && n <= 5);
+                                const evAvg = vals.length ? (vals.reduce((x, y) => x + y, 0) / vals.length).toFixed(1) : '-';
+                                return `<span class="px-1.5 py-0.5 rounded bg-canvas border border-line text-[10px] text-slate-300" title="${escapeHtml(ev.notes || '')}">${escapeHtml(ev.evaluatorLabel || 'BPH')}: <strong>${evAvg}</strong></span>`;
+                              }).join('')}
+                            </div>
+                          ` : ''}
+                        </div>
+                      `}
+                    </td>
+                    <td class="p-3">
+                      <div class="flex items-center gap-2 flex-wrap">
+                        <select data-rec-decision-uid="${escapeHtml(a.uid)}" data-stage="${selectionStage}" ${editable && !isActivated ? '' : 'disabled'}
+                          class="px-2.5 py-1.5 rounded-lg bg-canvas border ${decision === 'pass' ? 'border-emerald-500/60 text-emerald-300' : (decision === 'fail' ? 'border-red-500/60 text-red-300' : 'border-line text-slate-200')} text-xs font-bold">
+                          <option value="pending" ${decision === 'pending' ? 'selected' : ''}>Pending</option>
+                          <option value="pass" ${decision === 'pass' ? 'selected' : ''}>Lolos</option>
+                          <option value="fail" ${decision === 'fail' ? 'selected' : ''}>Tidak Lolos</option>
+                        </select>
+                        ${announced ? `<span class="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/40 text-sky-300 text-[10px] font-bold">Diumumkan</span>` : ''}
+                      </div>
+                    </td>
+                    <td class="p-3 text-right whitespace-nowrap">
+                      <div class="inline-flex items-center gap-1">
+                        <button type="button" data-action="rec-open-detail" data-uid="${escapeHtml(a.uid)}"
+                          class="px-2 py-1.5 rounded-lg bg-elevated border border-line text-[11px] font-bold text-slate-200">Detail</button>
+                        ${editable && selectionStage !== 'final' ? `
+                          <button type="button" data-action="rec-open-score" data-uid="${escapeHtml(a.uid)}" data-stage="${selectionStage}"
+                            class="px-2.5 py-1.5 rounded-lg bg-brand/15 hover:bg-brand/25 border border-brand/45 text-[11px] font-bold text-brand-soft">${myScore ? 'Edit Nilai' : 'Nilai'}</button>
+                        ` : ''}
+                        ${announced && a.phone ? `
+                          <button type="button" data-action="rec-wa-announce" data-uid="${escapeHtml(a.uid)}" data-stage="${selectionStage}"
+                            class="px-2 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-[11px] font-bold text-emerald-300">WA Hasil</button>
+                        ` : ''}
+                        ${editable && selectionStage === 'final' && decision === 'pass' && !isActivated ? `
+                          <button type="button" data-action="rec-activate-member" data-uid="${escapeHtml(a.uid)}"
+                            class="px-2.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-extrabold">Aktifkan Member</button>
+                        ` : ''}
+                        ${isActivated ? `<span class="px-2 py-1 rounded-lg bg-brand/15 border border-brand/40 text-brand-soft text-[10px] font-bold">Aktif (Member)</span>` : ''}
+                      </div>
+                    </td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderFinalScoreSummary(uid) {
+  const sel = recruitmentSelection?.[uid] || {};
+  const parts = ['cv', 'interview', 'tutor1', 'tutor2', 'tutor3'].map((k) => {
+    const avg = computeStageAverages(sel[k], getStageAspects(k)).totalAvg;
+    return avg ? { k, avg } : null;
+  }).filter(Boolean);
+  if (parts.length === 0) return '<span class="text-slate-500">-</span>';
+  const total = (parts.reduce((s, p) => s + p.avg, 0) / parts.length).toFixed(2);
+  return `
+    <div class="space-y-1">
+      <div class="font-mono font-extrabold text-brand">Rata-rata: ${total} / 5</div>
+      <div class="flex flex-wrap gap-1">${parts.map((p) => `<span class="px-1.5 py-0.5 rounded bg-canvas border border-line text-[10px] text-slate-300">${p.k}: ${p.avg}</span>`).join('')}</div>
+    </div>
+  `;
+}
+
+function openScoreModal(uid, stage) {
+  const root = document.getElementById('rec-modal-root');
+  if (!root || !uid || !stage) return;
+  const app = state.recruitmentApplicants?.[uid] || {};
+  const aspects = getStageAspects(stage);
+  const stData = recruitmentSelection?.[uid]?.[stage] || {};
+  const myScore = stData.scores?.[state.user?.uid] || {};
+  const stLabel = SELECTION_STAGES.find((s) => s.key === stage)?.label || stage;
+
+  root.innerHTML = `
+    <div class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4 overflow-y-auto">
+      <div class="bg-surface border border-line-strong rounded-2xl w-full max-w-lg p-5 space-y-4 shadow-2xl my-auto">
+        <div class="flex items-center justify-between">
+          <div>
+            <div class="text-[11px] font-bold uppercase text-brand">Penilaian ${escapeHtml(stLabel)}</div>
+            <h3 class="text-base font-extrabold text-white">${escapeHtml(app.fullName || app.email || '')}</h3>
+          </div>
+          <button type="button" data-action="rec-close-modal" class="text-slate-400 hover:text-white text-lg font-bold px-1">&times;</button>
+        </div>
+
+        <div class="space-y-3">
+          ${aspects.map((asp) => {
+            const cur = Number(myScore.aspects?.[asp.id]) || 3;
+            return `
+              <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-canvas border border-line">
+                <label for="score-asp-${escapeHtml(asp.id)}" class="text-xs font-bold text-slate-200">${escapeHtml(asp.label)}</label>
+                <select id="score-asp-${escapeHtml(asp.id)}" data-score-aspect="${escapeHtml(asp.id)}"
+                  class="px-3 py-1.5 rounded-lg bg-surface border border-line text-xs font-mono font-bold text-brand">
+                  ${[1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${cur === n ? 'selected' : ''}>${n}</option>`).join('')}
+                </select>
+              </div>
+            `;
+          }).join('')}
+
+          <div>
+            <label for="rec-score-notes" class="block text-xs font-bold text-slate-300 mb-1">Catatan Penilai (hanya terlihat BPH)</label>
+            <textarea id="rec-score-notes" rows="3" maxlength="600" placeholder="Kesan, catatan wawancara, kelebihan/kekurangan..."
+              class="w-full px-3 py-2 rounded-xl bg-canvas border border-line text-xs text-white focus:border-brand focus:outline-none">${escapeHtml(myScore.notes || '')}</textarea>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" data-action="rec-close-modal" class="px-3.5 py-2 rounded-xl bg-elevated border border-line text-xs font-bold text-slate-300">Batal</button>
+          <button type="button" data-action="rec-submit-score" data-uid="${escapeHtml(uid)}" data-stage="${escapeHtml(stage)}"
+            class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold">Simpan Nilai Saya</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+// ==================== PHASE 3: SCHEDULE TAB ====================
+function getScheduleEligibleApplicants(stage) {
+  const meta = SCHEDULE_STAGES.find((s) => s.key === stage);
+  if (!meta) return [];
+  return Object.entries(state.recruitmentApplicants || {})
+    .filter(([uid, a]) => a && a.status !== 'deleted' && a.status !== 'draft' && recruitmentSelection?.[uid]?.[meta.prev]?.decision === 'pass')
+    .map(([uid, a]) => ({ uid, ...a }));
+}
+
+function renderScheduleTab(periodId, isArchived, canWrite) {
+  const editable = Boolean(canWrite && !isArchived);
+  const slots = Object.entries(recruitmentSchedules?.slots || {})
+    .filter(([, s]) => s && s.stage === scheduleStage)
+    .map(([id, s]) => ({ id, ...s }))
+    .sort((a, b) => `${a.date} ${a.start}`.localeCompare(`${b.date} ${b.start}`));
+  const assigns = recruitmentSchedules?.assignments || {};
+  const eligible = getScheduleEligibleApplicants(scheduleStage);
+  const unassigned = eligible.filter((a) => !assigns?.[a.uid]?.[scheduleStage]);
+
+  return `
+    <div class="space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-1.5 flex-wrap">
+          ${SCHEDULE_STAGES.map((st) => `
+            <button type="button" data-action="rec-sched-stage" data-stage="${st.key}"
+              class="px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${scheduleStage === st.key ? 'bg-brand text-slate-950' : 'bg-surface border border-line text-slate-300 hover:text-white'}">
+              ${st.label}
+            </button>
+          `).join('')}
+        </div>
+        ${editable ? `
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" data-action="rec-auto-assign"
+              class="px-3.5 py-2 rounded-xl bg-elevated hover:bg-slate-700 border border-brand/45 text-brand-soft text-xs font-bold">
+              Bagi Otomatis (${unassigned.length} belum terjadwal)
+            </button>
+            <button type="button" data-action="rec-open-slot-modal"
+              class="px-3.5 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold">
+              + Buat Slot
+            </button>
+          </div>
+        ` : ''}
+      </div>
+
+      <!-- Slots Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        ${slots.length === 0 ? `
+          <div class="lg:col-span-2 bg-surface border border-line rounded-2xl p-8 text-center text-xs text-slate-400">
+            Belum ada slot jadwal untuk tahap ini.
+          </div>
+        ` : slots.map((slot) => {
+          const assignedList = eligible.filter((a) => assigns?.[a.uid]?.[scheduleStage] === slot.id);
+          return `
+            <div class="bg-surface border border-line rounded-2xl p-4 space-y-3">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="text-sm font-extrabold text-white">${escapeHtml(slot.date)} &bull; ${escapeHtml(slot.start)}&ndash;${escapeHtml(slot.end)}</div>
+                  <div class="text-xs text-slate-400 mt-0.5">Lokasi: <strong class="text-slate-200">${escapeHtml(slot.location)}</strong>${slot.evaluatorNames ? ` &bull; Penilai: ${escapeHtml(slot.evaluatorNames)}` : ''}</div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span class="px-2 py-0.5 rounded-full bg-canvas border border-line font-mono text-[11px] font-bold ${assignedList.length >= Number(slot.capacity) ? 'text-amber-300' : 'text-emerald-300'}">${assignedList.length}/${slot.capacity}</span>
+                  ${editable ? `
+                    <button type="button" data-action="rec-open-slot-modal" data-slot-id="${escapeHtml(slot.id)}" class="px-2 py-1 rounded-lg bg-elevated border border-line text-[10px] text-slate-200">Edit</button>
+                    <button type="button" data-action="rec-delete-slot" data-slot-id="${escapeHtml(slot.id)}" class="px-2 py-1 rounded-lg bg-red-950/70 border border-red-800 text-[10px] text-red-300">Hapus</button>
+                  ` : ''}
+                </div>
+              </div>
+              <div class="divide-y divide-line/50 border-t border-line/60 text-xs">
+                ${assignedList.length === 0 ? `<div class="py-2 text-slate-500">Belum ada pendaftar di-assign.</div>` : assignedList.map((a) => `
+                  <div class="py-2 flex items-center justify-between gap-2">
+                    <div class="min-w-0 truncate">
+                      <span class="font-bold text-white">${escapeHtml(a.fullName || a.email || '')}</span>
+                      <span class="text-slate-400 text-[11px]"> (${escapeHtml(a.major || '-')})</span>
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                      ${a.phone ? `<button type="button" data-action="rec-wa-schedule" data-uid="${escapeHtml(a.uid)}" data-stage="${scheduleStage}" class="px-2 py-1 rounded bg-emerald-500/15 border border-emerald-500/40 text-[10px] font-bold text-emerald-300">WA Jadwal</button>` : ''}
+                      ${editable ? `<button type="button" data-action="rec-unassign-slot" data-uid="${escapeHtml(a.uid)}" data-stage="${scheduleStage}" class="px-2 py-1 rounded bg-elevated border border-line text-[10px] text-slate-300">Lepas</button>` : ''}
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+
+      <!-- Unassigned Eligible Applicants -->
+      ${unassigned.length > 0 ? `
+        <div class="bg-surface border border-line rounded-2xl p-4 space-y-3">
+          <h3 class="text-sm font-extrabold text-white">Belum Terjadwal (${unassigned.length})</h3>
+          <div class="divide-y divide-line/60 text-xs">
+            ${unassigned.map((a) => `
+              <div class="py-2 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span class="font-bold text-white">${escapeHtml(a.fullName || a.email || '')}</span>
+                  <span class="text-slate-400"> &bull; ${escapeHtml(a.nim || '-')} &bull; ${escapeHtml(a.major || '-')}</span>
+                </div>
+                ${editable && slots.length > 0 ? `
+                  <select data-rec-assign-uid="${escapeHtml(a.uid)}" data-stage="${scheduleStage}"
+                    class="px-2.5 py-1.5 rounded-lg bg-canvas border border-line text-xs text-white">
+                    <option value="">-- Assign ke Slot --</option>
+                    ${slots.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.date)} ${escapeHtml(s.start)}-${escapeHtml(s.end)} (${escapeHtml(s.location)})</option>`).join('')}
+                  </select>
+                ` : ''}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
+    </div>
+  `;
+}
+
+function openSlotModal(slotId = null) {
+  const root = document.getElementById('rec-modal-root');
+  if (!root) return;
+  const existing = slotId ? recruitmentSchedules?.slots?.[slotId] : null;
+  root.innerHTML = `
+    <div class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+      <div class="bg-surface border border-line-strong rounded-2xl w-full max-w-md p-5 space-y-4 shadow-2xl">
+        <div class="flex items-center justify-between">
+          <h3 class="text-base font-extrabold text-white">${existing ? 'Edit Slot Jadwal' : 'Buat Slot Jadwal Baru'}</h3>
+          <button type="button" data-action="rec-close-modal" class="text-slate-400 hover:text-white text-lg font-bold px-1">&times;</button>
+        </div>
+        <div class="space-y-3 text-xs">
+          <div>
+            <label class="block font-bold text-slate-300 mb-1">Tahap</label>
+            <select id="rec-slot-stage" class="w-full px-3 py-2 rounded-xl bg-canvas border border-line text-white">
+              ${SCHEDULE_STAGES.map((st) => `<option value="${st.key}" ${(existing?.stage || scheduleStage) === st.key ? 'selected' : ''}>${st.label}</option>`).join('')}
+            </select>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label class="block font-bold text-slate-300 mb-1">Tanggal</label>
+              <input id="rec-slot-date" type="date" value="${escapeHtml(existing?.date || '')}" class="w-full px-2.5 py-2 rounded-xl bg-canvas border border-line text-white" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-300 mb-1">Mulai</label>
+              <input id="rec-slot-start" type="time" value="${escapeHtml(existing?.start || '09:00')}" class="w-full px-2.5 py-2 rounded-xl bg-canvas border border-line text-white" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-300 mb-1">Selesai</label>
+              <input id="rec-slot-end" type="time" value="${escapeHtml(existing?.end || '10:00')}" class="w-full px-2.5 py-2 rounded-xl bg-canvas border border-line text-white" />
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <div class="col-span-2">
+              <label class="block font-bold text-slate-300 mb-1">Lokasi / Ruangan</label>
+              <input id="rec-slot-loc" type="text" value="${escapeHtml(existing?.location || '')}" placeholder="Contoh: Ruang B201 / Zoom" class="w-full px-3 py-2 rounded-xl bg-canvas border border-line text-white" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-300 mb-1">Kapasitas</label>
+              <input id="rec-slot-cap" type="number" min="1" max="100" value="${Number(existing?.capacity) || 5}" class="w-full px-3 py-2 rounded-xl bg-canvas border border-line text-white" />
+            </div>
+          </div>
+          <div>
+            <label class="block font-bold text-slate-300 mb-1">Penilai / Pewawancara Bertugas (opsional)</label>
+            <input id="rec-slot-evals" type="text" value="${escapeHtml(existing?.evaluatorNames || '')}" placeholder="Contoh: Andi, Budi" class="w-full px-3 py-2 rounded-xl bg-canvas border border-line text-white" />
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" data-action="rec-close-modal" class="px-3.5 py-2 rounded-xl bg-elevated border border-line text-xs font-bold text-slate-300">Batal</button>
+          <button type="button" data-action="rec-submit-slot" data-slot-id="${escapeHtml(slotId || '')}" class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold">Simpan Slot</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+// ==================== PHASE 3: ATOMIC MEMBER ACTIVATION ====================
+async function activateMembersAtomic(periodId, periodGen, uids) {
+  const { resolvePicMajorCode } = await import('./pic.js');
+  const genTag = normalizeGenTag(periodGen) || periodGen;
+  let successCount = 0;
+
+  for (const uid of uids) {
+    const app = state.recruitmentApplicants?.[uid];
+    if (!app || app.status !== 'passed') continue;
+    try {
+      const photoSnap = await get(ref(db, `recruitment/periods/${periodId}/photos/${uid}`));
+      const photoDataUrl = photoSnap.val() || '';
+      const newPicId = push(ref(db, 'pics')).key;
+      const now = serverNow();
+      const majorCode = resolvePicMajorCode(app.major || '') || '';
+      const cleanName = String(app.fullName || app.email?.split('@')[0] || 'Member').trim().slice(0, 100);
+      const cleanEmail = String(app.email || '').trim().toLowerCase();
+      const cleanPhone = String(app.phone || '').replace(/\D+/g, '').slice(0, 20);
+      const emailKey = encodeEmailIndexKey(cleanEmail);
+
+      const patch = {
+        [`pics/${newPicId}`]: {
+          name: cleanName,
+          major: majorCode,
+          active: true,
+          linkedUid: uid,
+          accountRole: 'Member',
+          gens: [genTag],
+          createdAt: now,
+          updatedAt: now
+        },
+        [`picProfiles/${newPicId}`]: {
+          major: majorCode,
+          phone: cleanPhone,
+          studentEmail: cleanEmail,
+          ...(photoDataUrl ? { photoDataUrl } : {}),
+          updatedAt: now
+        },
+        [`userAccounts/${uid}`]: {
+          email: cleanEmail,
+          label: cleanName.slice(0, 60),
+          role: 'Member',
+          gens: [genTag],
+          linkedPicId: newPicId,
+          status: 'active',
+          createdAt: now,
+          updatedAt: now
+        },
+        [`userPermissions/${uid}`]: getMemberDefaultPermissions(),
+        [`recruitment/periods/${periodId}/applicants/${uid}/status`]: 'activated'
+      };
+      if (emailKey) {
+        patch[`accountEmailIndex/${emailKey}`] = uid;
+      }
+
+      await update(ref(db), patch);
+      logAccountActivity({
+        action: 'recruitment_activate_member',
+        category: 'recruitment',
+        target: uid,
+        detail: `Aktivasi ${cleanName} sebagai Member (${genTag})`
+      });
+      successCount += 1;
+    } catch (err) {
+      handleWriteError(err, `Gagal aktivasi ${app.fullName || uid}`);
+    }
+  }
+  if (successCount > 0) {
+    showToast(`${successCount} peserta berhasil diaktifkan sebagai Member (${genTag})!`, 'success');
   }
 }
 

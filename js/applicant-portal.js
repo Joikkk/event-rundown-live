@@ -15,6 +15,9 @@ import {
 
 let periodMeta = null;
 let liveActivePeriodId = null;
+let applicantResults = {};
+let applicantAssignments = {};
+let applicantSlots = {};
 let autosaveTimer = null;
 let countdownInterval = null;
 let lastSavedAt = 0;
@@ -31,6 +34,9 @@ function unsubscribeApplicantData() {
   countdownInterval = null;
   periodMeta = null;
   liveActivePeriodId = null;
+  applicantResults = {};
+  applicantAssignments = {};
+  applicantSlots = {};
 }
 
 function subscribeApplicantData(periodId, uid) {
@@ -72,13 +78,24 @@ function subscribeApplicantData(periodId, uid) {
     }),
     onValue(ref(db, `recruitment/periods/${periodId}/forms/${uid}`), (snap) => {
       state.applicantForms = snap.val() || {};
-      // Avoid clobbering focused inputs while typing
       const active = document.activeElement;
       const isEditing = Boolean(active && document.getElementById('view-apply')?.contains(active) && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName));
       if (!isEditing) rerender();
     }),
     onValue(ref(db, `recruitment/periods/${periodId}/photos/${uid}`), (snap) => {
       state.applicantPhoto = snap.val() || '';
+      rerender();
+    }),
+    onValue(ref(db, `recruitment/periods/${periodId}/results/${uid}`), (snap) => {
+      applicantResults = snap.val() || {};
+      rerender();
+    }),
+    onValue(ref(db, `recruitment/periods/${periodId}/schedules/assignments/${uid}`), (snap) => {
+      applicantAssignments = snap.val() || {};
+      rerender();
+    }),
+    onValue(ref(db, `recruitment/periods/${periodId}/schedules/slots`), (snap) => {
+      applicantSlots = snap.val() || {};
       rerender();
     })
   ];
@@ -259,6 +276,10 @@ function renderApplicantPortalView() {
                 Sisa waktu: <span id="apply-deadline-countdown">${escapeHtml(formatCountdownText(cfg.closeAt))}</span>
               </div>
             ` : ''}
+            <button type="button" data-action="apply-preview-cv"
+              class="mt-1 px-3 py-1.5 rounded-xl bg-elevated hover:bg-slate-700 border border-brand/45 text-xs font-bold text-brand-soft transition-colors">
+              Preview CV
+            </button>
           </div>
         </div>
 
@@ -275,6 +296,8 @@ function renderApplicantPortalView() {
       </div>
 
       ${statusBanner}
+      ${renderApplicantScheduleCards()}
+      ${renderApplicantTimelineCard(app.status)}
 
       <!-- Sub-Folder Cards -->
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -306,6 +329,72 @@ function renderApplicantPortalView() {
             </button>
           `;
         }).join('')}
+      </div>
+    </div>
+  `;
+}
+
+const TIMELINE_STAGES = [
+  { key: 'cv', label: 'Seleksi CV' },
+  { key: 'interview', label: 'Wawancara' },
+  { key: 'tutor1', label: 'Tutor 1' },
+  { key: 'tutor2', label: 'Tutor 2' },
+  { key: 'tutor3', label: 'Tutor 3' },
+  { key: 'final', label: 'Hasil Akhir' }
+];
+
+function renderApplicantTimelineCard(status) {
+  const hasAnyResult = TIMELINE_STAGES.some((s) => applicantResults?.[s.key]);
+  if (!hasAnyResult && (!status || status === 'draft')) return '';
+
+  return `
+    <div class="bg-surface border border-line rounded-2xl p-5 space-y-3">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="text-sm sm:text-base font-extrabold text-white">Timeline Seleksi</h2>
+        <span class="text-[11px] text-slate-400">Hasil tampil setelah diumumkan BPH</span>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+        ${TIMELINE_STAGES.map((st) => {
+          const res = applicantResults?.[st.key];
+          let badge = `<span class="text-[10px] font-bold text-slate-400">Menunggu</span>`;
+          let border = 'border-line bg-canvas/60';
+          if (res === 'pass') {
+            badge = `<span class="text-[10px] font-extrabold text-emerald-300">&#10003; Lolos</span>`;
+            border = 'border-emerald-500/45 bg-emerald-500/10';
+          } else if (res === 'fail') {
+            badge = `<span class="text-[10px] font-extrabold text-red-300">&times; Tidak Lolos</span>`;
+            border = 'border-red-500/45 bg-red-500/10';
+          }
+          return `
+            <div class="p-3 rounded-xl border ${border} text-center space-y-1">
+              <div class="text-xs font-bold text-white">${st.label}</div>
+              <div>${badge}</div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function renderApplicantScheduleCards() {
+  const stageLabels = { interview: 'Wawancara', tutor1: 'Tutor 1', tutor2: 'Tutor 2', tutor3: 'Tutor 3' };
+  const entries = Object.entries(applicantAssignments || {})
+    .map(([stage, slotId]) => ({ stage, slot: applicantSlots?.[slotId] }))
+    .filter((it) => it.slot);
+  if (entries.length === 0) return '';
+
+  return `
+    <div class="bg-surface border border-brand/40 rounded-2xl p-5 space-y-3">
+      <h2 class="text-sm sm:text-base font-extrabold text-white">Jadwal Seleksi Kamu</h2>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        ${entries.map(({ stage, slot }) => `
+          <div class="p-3.5 rounded-xl bg-canvas border border-line space-y-1 text-xs">
+            <div class="text-[11px] font-extrabold uppercase tracking-wider text-brand">${escapeHtml(stageLabels[stage] || stage)}</div>
+            <div class="font-bold text-white">${escapeHtml(slot.date || '-')} &bull; ${escapeHtml(slot.start || '')}&ndash;${escapeHtml(slot.end || '')}</div>
+            <div class="text-slate-300">Lokasi: <strong>${escapeHtml(slot.location || '-')}</strong></div>
+          </div>
+        `).join('')}
       </div>
     </div>
   `;
@@ -640,6 +729,18 @@ function bindSectionFormEvents(sec, editable) {
 async function handleApplicantAction(action, actionEl) {
   if (!state.isApplicant) return;
   const sections = getSortedSections(state.applicantSections, false);
+
+  if (action === 'apply-preview-cv') {
+    const mod = await import('./cv-template.js');
+    mod.openCvPreviewModal({
+      periodName: periodMeta?.name || `Open Recruitment ${periodMeta?.gen || ''}`.trim(),
+      applicant: state.applicantData || {},
+      sections: state.applicantSections || {},
+      forms: state.applicantForms || {},
+      photoDataUrl: state.applicantPhoto || ''
+    });
+    return;
+  }
 
   if (action === 'apply-open-section') {
     const nextSecId = actionEl.dataset.secId;
