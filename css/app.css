@@ -4573,5 +4573,20 @@ html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="ligh
   }
 }
 
+/* Full-screen Login Page (default landing for unauthenticated visitors) */
+body.is-login-page {
+  padding-top: 0 !important;
+}
+body.is-login-page main {
+  max-width: none !important;
+  padding: 0 !important;
+}
+.camvis-login-page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+}
+
+
 
 

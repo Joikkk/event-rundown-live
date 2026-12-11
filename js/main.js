@@ -35,7 +35,9 @@ import {
 } from './monitor.js';
 import {
   canAccessEdufair,
+  canAccessRecruitment,
   canAccessSelfPortal,
+  canManageRecruitment,
   canViewRegulerRecap,
   canViewUangKasLedger,
   getActorLabel,
@@ -45,6 +47,7 @@ import {
   getLegacyFallbackPermissions,
   hasAnyPermission,
   hasPermission,
+  isApplicantUser,
   isBphUser,
   isCaBphUser,
   isMasterUser,
@@ -123,14 +126,18 @@ const STATIC_MODAL_IDS = [
 const MOD_LOADERS = {
   accounts: () => import('./accounts.js'),
   ai: () => import('./ai.js'),
+  applicantPortal: () => import('./applicant-portal.js'),
   attendance: () => import('./attendance.js'),
   cropper: () => import('./cropper.js'),
   edufair: () => import('./edufair.js'),
+  formBuilder: () => import('./form-builder.js'),
   history: () => import('./history.js'),
+  loginPage: () => import('./login-page.js'),
   memberPortal: () => import('./member-portal.js'),
   pic: () => import('./pic.js'),
   picImport: () => import('./pic-import.js'),
-  picOverride: () => import('./pic-override.js')
+  picOverride: () => import('./pic-override.js'),
+  recruitment: () => import('./recruitment.js')
 };
 const modCache = Object.create(null);
 const modPromises = Object.create(null);
@@ -205,30 +212,38 @@ onValue(ref(db, '.info/serverTimeOffset'), (snap) => {
   }
 });
 
-// Rooms Live Subscription (Public Read)
-onValue(
-  ref(db, 'rooms'),
-  (snapshot) => {
-    state.rooms = snapshot.val() || {};
-    state.loaded = true;
-    hideGlobalAlert();
-    scheduleAutoStartCheck();
-    callIfLoaded('attendance', 'checkAndPerformAutoCheckIn');
-    scheduleRender();
-  },
-  (error) => {
-    state.loaded = true;
-    console.error('Firebase RTDB read error:', error);
-    if (error.code === 'PERMISSION_DENIED') {
-      showGlobalAlert(
-        `<strong>Akses Database Ditolak (PERMISSION_DENIED).</strong> Silakan periksa pengaturan izin akses server.`
-      );
-    } else {
-      showGlobalAlert(`Gagal memuat data dari server: ${escapeHtml(error.message)}`);
+// Rooms Live Subscription (Authenticated Registered Accounts Only)
+function ensureRoomsSubscribed() {
+  if (state.roomsUnsub) return;
+  state.roomsUnsub = onValue(
+    ref(db, 'rooms'),
+    (snapshot) => {
+      state.rooms = snapshot.val() || {};
+      state.loaded = true;
+      hideGlobalAlert();
+      scheduleAutoStartCheck();
+      callIfLoaded('attendance', 'checkAndPerformAutoCheckIn');
+      scheduleRender();
+    },
+    (error) => {
+      state.loaded = true;
+      console.error('Firebase RTDB read error:', error);
+      if (error.code === 'PERMISSION_DENIED') {
+        showGlobalAlert(
+          `<strong>Akses Database Ditolak (PERMISSION_DENIED).</strong> Silakan periksa pengaturan izin akses server.`
+        );
+      } else {
+        showGlobalAlert(`Gagal memuat data dari server: ${escapeHtml(error.message)}`);
+      }
+      scheduleRender();
     }
-    scheduleRender();
-  }
-);
+  );
+}
+
+function unsubscribeRooms() {
+  unsubscribeKey('roomsUnsub');
+  state.rooms = {};
+}
 
 
 function showLoginPane() {
@@ -315,7 +330,7 @@ function openLoginModal() {
 
 // Physically wipe all protected DOM containers when unauthorized or logged out
 function purgeProtectedDOM() {
-  ['view-workspace', 'view-history', 'view-jadwal', 'view-pic-data', 'view-pic-detail', 'view-absensi', 'view-uang-kas', 'view-bs-edufair', 'view-reguler', 'view-accounts', 'view-member-portal'].forEach((id) => {
+  ['view-workspace', 'view-history', 'view-jadwal', 'view-pic-data', 'view-pic-detail', 'view-absensi', 'view-uang-kas', 'view-bs-edufair', 'view-reguler', 'view-accounts', 'view-member-portal', 'view-apply', 'view-recruitment'].forEach((id) => {
     const el = document.getElementById(id);
     if (el) {
       el.innerHTML = '';
@@ -481,6 +496,9 @@ function resetSessionState({
   callIfLoaded('attendance', 'unsubscribeAttendanceData');
   callIfLoaded('edufair', 'resetEdufairState');
   callIfLoaded('memberPortal', 'unsubscribeMemberPicData');
+  callIfLoaded('applicantPortal', 'unsubscribeApplicantData');
+  callIfLoaded('recruitment', 'unsubscribeRecruitmentData');
+  unsubscribeRooms();
   [
     'historyUnsub',
     'picsUnsub',
@@ -499,6 +517,14 @@ function resetSessionState({
   state.isAdmin = false;
   state.isMaster = false;
   state.isMember = false;
+  state.isApplicant = false;
+  state.applicantPeriodId = null;
+  state.applicantData = null;
+  state.applicantConfig = null;
+  state.applicantSections = null;
+  state.applicantForms = {};
+  state.applicantPhoto = '';
+  state.applicantActiveSectionId = null;
   state.accountRole = 'guest';
   state.accountStatus = accountStatus;
   state.accountLabel = '';
@@ -671,16 +697,78 @@ async function expireStartupSession(timeoutLabel) {
   showToast(`Sesi akun telah berakhir (tidak aktif > ${timeoutLabel}). Silakan login kembali.`, 'warning');
 }
 
+async function activateApplicantSession(user, registryVal, wasJustLoggedIn = false) {
+  const periodId = String(registryVal?.periodId || '').trim();
+  if (!periodId) return false;
+  let appSnap = null;
+  try {
+    appSnap = await get(ref(db, `recruitment/periods/${periodId}/applicants/${user.uid}`));
+  } catch (_) {}
+  const appVal = appSnap ? appSnap.val() : null;
+
+  if (appVal && appVal.status === 'deleted') {
+    resetSessionState({ accountStatus: 'guest', authResolved: true, clearActivity: true, stopIdle: true });
+    state.loaded = true;
+    guardAndResolveRoute({ silentRedirect: true });
+    updateAuthUI();
+    renderAll();
+    try { await signOut(auth); } catch (_) {}
+    const delMsg = 'Pendaftaran kamu telah dihapus. Hubungi tim Camvis.';
+    loadMod('loginPage').then((m) => m.showLoginPageError(delMsg));
+    showToast(delMsg, 'error');
+    return true;
+  }
+
+  unsubscribeRooms();
+  callIfLoaded('history', 'unsubscribeAdminHistory');
+  callIfLoaded('pic', 'unsubscribeAdminPics');
+  callIfLoaded('attendance', 'unsubscribeAttendanceData');
+  callIfLoaded('recruitment', 'unsubscribeRecruitmentData');
+
+  state.user = user;
+  state.isMaster = false;
+  state.isAdmin = false;
+  state.isMember = false;
+  state.isApplicant = true;
+  state.applicantPeriodId = periodId;
+  state.applicantData = appVal || null;
+  state.accountRole = 'applicant';
+  state.accountStatus = 'active';
+  state.accountLabel = appVal?.fullName || user.email || 'Pendaftar';
+  state.permissions = {};
+  state.authResolved = true;
+  state.loaded = true;
+
+  loadMod('applicantPortal').then((m) => {
+    if (state.isApplicant && state.user?.uid === user.uid) {
+      m.subscribeApplicantData(periodId, user.uid);
+    }
+  });
+
+  guardAndResolveRoute({ isPostLogin: wasJustLoggedIn, silentRedirect: true });
+  if (wasJustLoggedIn) {
+    closeModal('modal-login');
+    resetLoginFormFields();
+    showToast('Selamat datang di Panel Pendaftaran Camvis!', 'success');
+  }
+  updateAuthUI();
+  renderAll();
+  return true;
+}
+
 // Auth State Listener (Gatekeeper before protected rendering)
 onAuthStateChanged(auth, async (user) => {
+  if (state.applicantSignupInProgress) return;
   const seq = ++authEventSeq;
-  const wasSignedIn = state.isAdmin || state.isMember;
+  const wasSignedIn = state.isAdmin || state.isMember || state.isApplicant;
   const wasJustLoggedIn = state.justLoggedIn;
   state.justLoggedIn = false;
 
   unsubscribeSelfAccountWatchers();
   callIfLoaded('accounts', 'unsubscribeMasterAccounts');
   callIfLoaded('memberPortal', 'unsubscribeMemberPicData');
+  callIfLoaded('applicantPortal', 'unsubscribeApplicantData');
+  callIfLoaded('recruitment', 'unsubscribeRecruitmentData');
 
   if (user) {
     const storedTs = getStoredAdminActivity();
@@ -695,6 +783,7 @@ onAuthStateChanged(auth, async (user) => {
       state.isMaster = true;
       state.isAdmin = true;
       state.isMember = false;
+      state.isApplicant = false;
       state.accountRole = 'master';
       state.accountStatus = 'active';
       state.accountLabel = 'Master';
@@ -704,6 +793,7 @@ onAuthStateChanged(auth, async (user) => {
       if (!storedTs) {
         recordAdminActivity(true);
       }
+      ensureRoomsSubscribed();
       startAdminIdleMonitor();
       syncPermissionScopedSubscriptions();
       guardAndResolveRoute({ isPostLogin: wasJustLoggedIn });
@@ -752,7 +842,21 @@ onAuthStateChanged(auth, async (user) => {
     const isKnownAccount = Boolean(accVal && typeof accVal === 'object') || isLegacy;
 
     if (!isKnownAccount) {
+      // Check Applicant Mode (recruitment/registry/{uid}) before signing out
+      if (!accTimedOut) {
+        try {
+          const regSnap = await withTimeout(get(ref(db, `recruitment/registry/${user.uid}`)), 6000);
+          if (seq !== authEventSeq) return;
+          const regVal = regSnap.val();
+          if (regVal && typeof regVal === 'object' && regVal.periodId) {
+            await activateApplicantSession(user, regVal, wasJustLoggedIn);
+            return;
+          }
+        } catch (_) {}
+      }
+
       resetSessionState({ accountStatus: 'guest', authResolved: true, clearActivity: false, stopIdle: true });
+      state.loaded = true;
       guardAndResolveRoute({ silentRedirect: true });
       updateAuthUI();
       renderAll();
@@ -769,12 +873,9 @@ onAuthStateChanged(auth, async (user) => {
       } catch (err) {
         console.error('Unauthorized UID signOut error:', err);
       }
+      const unregMsg = 'Akun ini tidak terdaftar atau belum diaktifkan oleh Master.';
       if (wasJustLoggedIn) {
-        const errBox = document.getElementById('login-error');
-        if (errBox) {
-          errBox.textContent = 'Akun ini tidak terdaftar atau belum diaktifkan oleh Master.';
-          errBox.classList.remove('d-none');
-        }
+        loadMod('loginPage').then((m) => m.showLoginPageError(unregMsg));
       }
       showToast('Akun ini tidak terdaftar di sistem.', 'error');
       return;
@@ -840,7 +941,11 @@ onAuthStateChanged(auth, async (user) => {
       state.accountLabel = sanitizePublicLabel(accVal?.label, resolvedRole === 'Ex-BPH' ? 'Ex-BPH' : 'Member');
       state.accountGens = normalizeGensList(accVal?.gens);
       state.linkedPicId = String(accVal?.linkedPicId || '').trim() || null;
-      state.permissions = { roomsRead: true };
+      state.permissions = {
+        roomsRead: true,
+        recruitmentRead: permVal?.recruitmentRead === true,
+        recruitmentWrite: permVal?.recruitmentWrite === true
+      };
       state.authResolved = true;
 
       if (!storedTs) {
@@ -903,6 +1008,7 @@ onAuthStateChanged(auth, async (user) => {
       );
 
       startAdminIdleMonitor();
+      ensureRoomsSubscribed();
       guardAndResolveRoute({ isPostLogin: wasJustLoggedIn });
       scheduleAutoStartCheck();
 
@@ -1035,6 +1141,7 @@ onAuthStateChanged(auth, async (user) => {
     );
 
     startAdminIdleMonitor();
+    ensureRoomsSubscribed();
     syncPermissionScopedSubscriptions();
     guardAndResolveRoute({ isPostLogin: wasJustLoggedIn });
     if (state.view === 'history' && hasPermission('historyRead')) {
@@ -1059,8 +1166,21 @@ onAuthStateChanged(auth, async (user) => {
     }
   } else {
     resetSessionState({ accountStatus: 'guest', authResolved: true, clearActivity: true, stopIdle: true });
-    // If user just logged out from an internal route, silently reset to #monitor without triggering unauthorized modal
+    state.loaded = true;
     guardAndResolveRoute({ silentRedirect: wasSignedIn });
+    loadMod('loginPage').then((m) => {
+      m.setLoginSignupCallback(async (newUser) => {
+        const regSnap = await get(ref(db, `recruitment/registry/${newUser.uid}`));
+        if (regSnap.val()) {
+          await activateApplicantSession(newUser, regSnap.val(), true);
+        }
+      });
+      m.fetchPublicOprecStatus().then(() => {
+        if (!state.user && (state.view === 'login' || state.view === 'daftar')) {
+          m.renderLoginPageView({ isDaftarRoute: state.view === 'daftar' });
+        }
+      });
+    });
   }
   updateAuthUI();
   renderAll();
@@ -1077,19 +1197,24 @@ function updateAuthUI() {
   const bphActive = isBphUser();
   const caBphActive = isCaBphUser();
   const memberActive = isMemberUser();
+  const applicantActive = isApplicantUser();
   const selfPortalActive = canAccessSelfPortal();
-  const isSignedIn = state.isAdmin || memberActive;
+  const isSignedIn = state.isAdmin || memberActive || applicantActive;
 
   if (isSignedIn) {
     btnLogin.classList.add('d-none');
     adminBar.classList.remove('d-none');
-    emailLabel.textContent = masterActive ? 'Master' : getActorLabel();
+    emailLabel.textContent = masterActive ? 'Master' : (applicantActive ? (state.applicantData?.fullName || state.user?.email || 'Pendaftar') : getActorLabel());
     emailLabel.title = state.user?.email || '';
 
     if (masterActive) {
       modePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span><span class="text-amber-300">Mode Master</span>`;
       modePill.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-500/15 border border-amber-400/50 text-[11px] font-bold tracking-wide uppercase shadow-[0_0_16px_rgba(245,158,11,0.16)]';
       modePill.title = 'Mode Master Aktif (Full Control)';
+    } else if (applicantActive) {
+      modePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span><span class="text-emerald-300">Pendaftar</span>`;
+      modePill.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-500/15 border border-emerald-400/45 text-[11px] font-bold tracking-wide uppercase';
+      modePill.title = 'Akun Pendaftar Open Recruitment';
     } else if (memberActive) {
       if (state.accountRole === 'ex-bph') {
         modePill.innerHTML = `<span class="w-2 h-2 rounded-full role-dot-exbph"></span><span>Ex-BPH</span>`;
@@ -1204,12 +1329,15 @@ function updateAuthUI() {
     toggleByPerm('nav-uang-kas', canViewKas);
     toggleByPerm('nav-bs-edufair', canAccessEdufair());
     toggleByPerm('nav-reguler', canViewRegulerRecap());
+    toggleByPerm('nav-recruitment', canAccessRecruitment());
     toggleByPerm('btn-toggle-apikey', canSecretsWrite);
     if (!canSecretsWrite) {
       const apiKeyPanel = document.getElementById('import-apikey-panel');
       if (apiKeyPanel) apiKeyPanel.classList.add('d-none');
     }
   } else {
+    const navRec = document.getElementById('nav-recruitment');
+    if (navRec) navRec.classList.toggle('d-none', !canAccessRecruitment());
     const toggleKeyBtn = document.getElementById('btn-toggle-apikey');
     if (toggleKeyBtn) toggleKeyBtn.classList.add('d-none');
     const apiKeyPanel = document.getElementById('import-apikey-panel');
@@ -1256,6 +1384,12 @@ const ADMIN_ROUTE_PERMS = {
     requireRegulerRecap: true,
     deniedMsg: 'Akun Anda tidak memiliki izin untuk mengakses halaman Reguler.',
     navDeniedMsg: 'Akun Anda tidak memiliki izin untuk melihat Reguler.'
+  },
+  recruitment: {
+    perm: null,
+    requireRecruitmentAccess: true,
+    deniedMsg: 'Akun Anda tidak memiliki izin untuk mengakses modul Recruitment.',
+    navDeniedMsg: 'Akun Anda tidak memiliki izin untuk melihat Recruitment.'
   }
 };
 function isMobileOrStandalone() {
@@ -1320,15 +1454,14 @@ function parseRequestedLocation() {
   return { kind: 'internal', route: normalized, rawHash };
 }
 
-function promptUnauthorizedRedirect(message = 'Akses halaman internal dibatasi khusus Admin. Silakan login terlebih dahulu.') {
+function promptUnauthorizedRedirect(message = 'Silakan login terlebih dahulu untuk mengakses halaman ini.') {
   purgeProtectedDOM();
-  state.view = 'monitor';
+  state.view = 'login';
   state.selectedRoomId = null;
   state.selectedPicId = null;
   state.selectedAccountUid = null;
-  replaceUrlToHash('#monitor');
-  showToast(message, 'warning');
-  openLoginModal();
+  replaceUrlToHash('#login');
+  if (message) showToast(message, 'warning');
 }
 
 function redirectAdminToSafeLanding(mobileMode, { silentRedirect = false, toastMsg = '' } = {}) {
@@ -1346,44 +1479,61 @@ function redirectAdminToSafeLanding(mobileMode, { silentRedirect = false, toastM
 function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = {}) {
   const mobileMode = isMobileOrStandalone();
   const memberActive = isMemberUser();
+  const applicantActive = isApplicantUser();
 
-  // 1. Fresh Post-Login Landing Split
-  if (isPostLogin && memberActive) {
-    state.view = 'monitor';
+  // 0. APPLICANT STRICT ROUTE GUARD — locked exclusively to #apply
+  if (applicantActive) {
+    state.pendingRedirectHash = '';
+    state.view = 'apply';
     state.selectedRoomId = null;
     state.selectedPicId = null;
     state.selectedAccountUid = null;
-    replaceUrlToHash('#monitor');
+    replaceUrlToHash('#apply');
     return;
   }
 
-  if (isPostLogin && state.isAdmin) {
-    if (mobileMode || isCaBphUser()) {
+  // 1. Fresh Post-Login Landing Split (restore pending redirect if any)
+  if (isPostLogin && (memberActive || state.isAdmin)) {
+    const savedHash = state.pendingRedirectHash;
+    state.pendingRedirectHash = '';
+    if (savedHash && savedHash !== '#login' && savedHash !== '#daftar' && savedHash !== '#apply') {
+      replaceUrlToHash(savedHash);
+      // Fall through to validate savedHash against role permissions
+    } else if (memberActive) {
       state.view = 'monitor';
       state.selectedRoomId = null;
       state.selectedPicId = null;
       state.selectedAccountUid = null;
       replaceUrlToHash('#monitor');
-    } else {
-      state.view = 'workspace';
-      state.selectedRoomId = null;
-      state.selectedPicId = null;
-      state.selectedAccountUid = null;
-      replaceUrlToHash('#workspace');
+      return;
+    } else if (state.isAdmin) {
+      if (mobileMode || isCaBphUser()) {
+        state.view = 'monitor';
+        state.selectedRoomId = null;
+        state.selectedPicId = null;
+        state.selectedAccountUid = null;
+        replaceUrlToHash('#monitor');
+      } else {
+        state.view = 'workspace';
+        state.selectedRoomId = null;
+        state.selectedPicId = null;
+        state.selectedAccountUid = null;
+        replaceUrlToHash('#workspace');
+      }
+      return;
     }
-    return;
   }
 
   const req = parseRequestedLocation();
 
   // 1B. MEMBER (PIC) STRICT ROUTE GUARD
   if (memberActive) {
-    if (req.kind === 'empty' || (req.kind === 'public' && req.route === 'monitor') || req.route === 'monitor') {
+    if (req.kind === 'empty' || req.route === 'login' || req.route === 'daftar' || (req.kind === 'public' && req.route === 'monitor') || req.route === 'monitor') {
       state.view = 'monitor';
       state.selectedRoomId = null;
       state.selectedPicId = null;
       state.selectedAccountUid = null;
-      if (window.location.search) replaceUrlToHash('#monitor');
+      if (window.location.search || req.route === 'login' || req.route === 'daftar') replaceUrlToHash('#monitor');
       return;
     }
 
@@ -1427,6 +1577,17 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
       return;
     }
 
+    if (req.route === 'recruitment' && canAccessRecruitment()) {
+      state.view = 'recruitment';
+      state.selectedRoomId = null;
+      state.selectedPicId = null;
+      state.selectedAccountUid = null;
+      loadMod('recruitment').then((m) => {
+        if (canAccessRecruitment() && state.view === 'recruitment') m.ensureRecruitmentSubscribed();
+      });
+      return;
+    }
+
     // Block all Admin/Master routes (#workspace, #history, #jadwal, #pic-data, #pic-detail, #accounts, #absensi, etc.)
     state.view = 'monitor';
     state.selectedRoomId = null;
@@ -1439,49 +1600,27 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
     return;
   }
 
-  // 2. UNAUTHENTICATED / GUEST GUARD (Anti-Bypass & Anti Copy-Paste URL)
+  // 2. UNAUTHENTICATED / GUEST GUARD — Full-Screen Login Page & #daftar ONLY
   if (!state.isAdmin) {
-    if (req.kind === 'empty' || (req.kind === 'public' && req.route === 'monitor')) {
-      state.view = 'monitor';
+    if (req.route === 'daftar') {
+      state.view = 'daftar';
       state.selectedRoomId = null;
       state.selectedPicId = null;
       state.selectedAccountUid = null;
-      if (window.location.search) {
-        replaceUrlToHash('#monitor');
-      }
       return;
     }
 
-    if (req.kind === 'room') {
-      const targetRoom = state.rooms[req.roomId];
-      if (targetRoom && targetRoom.status !== 'history') {
-        state.view = 'room';
-        state.selectedRoomId = req.roomId;
-        return;
-      }
-      if (state.loaded) {
-        state.view = 'monitor';
-        state.selectedRoomId = null;
-        replaceUrlToHash('#monitor');
-        if (!silentRedirect && targetRoom && targetRoom.status === 'history') {
-          promptUnauthorizedRedirect('Arsip History hanya dapat diakses oleh Admin. Silakan login terlebih dahulu.');
-        }
-      }
-      return;
+    // Preserve intended destination (#monitor, #room/..., internal routes) so user returns after login
+    if (req.rawHash && req.route !== 'login' && req.route !== 'daftar' && req.route !== 'apply') {
+      state.pendingRedirectHash = req.rawHash;
     }
 
-    // Any internal/protected route (#workspace, #history, #jadwal, #pic-data, #pic-detail/..., #accounts, #my-profile, #my-attendance, etc.)
-    if (silentRedirect) {
-      state.view = 'monitor';
-      state.selectedRoomId = null;
-      state.selectedPicId = null;
-      state.selectedAccountUid = null;
-      replaceUrlToHash('#monitor');
-    } else {
-      const msg = (req.route === 'my-profile' || req.route === 'my-attendance' || req.route === 'my-uang-kas')
-        ? 'Silakan login menggunakan akun Member (PIC) untuk membuka halaman ini.'
-        : 'Akses halaman internal dibatasi khusus Admin. Silakan login terlebih dahulu.';
-      promptUnauthorizedRedirect(msg);
+    state.view = 'login';
+    state.selectedRoomId = null;
+    state.selectedPicId = null;
+    state.selectedAccountUid = null;
+    if (req.kind !== 'empty' && req.route !== 'login') {
+      replaceUrlToHash('#login');
     }
     return;
   }
@@ -1566,7 +1705,8 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
       (routePermCfg.perm && !hasPermission(routePermCfg.perm)) ||
       (routePermCfg.requireKasLedger && !canViewUangKasLedger()) ||
       (routePermCfg.requireEdufairAccess && !canAccessEdufair()) ||
-      (routePermCfg.requireRegulerRecap && !canViewRegulerRecap())
+      (routePermCfg.requireRegulerRecap && !canViewRegulerRecap()) ||
+      (routePermCfg.requireRecruitmentAccess && !canAccessRecruitment())
     ) {
       redirectAdminToSafeLanding(mobileMode, {
         silentRedirect,
@@ -1577,7 +1717,7 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
     state.view = route;
     state.selectedRoomId = null;
     state.selectedAccountUid = null;
-    if (route === 'pic-data' || route === 'absensi' || route === 'uang-kas' || route === 'bs-edufair') {
+    if (route === 'pic-data' || route === 'absensi' || route === 'uang-kas' || route === 'bs-edufair' || route === 'recruitment') {
       state.selectedPicId = null;
     }
     if (route === 'absensi' || route === 'uang-kas') {
@@ -1591,6 +1731,12 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
         if (canAccessEdufair() && state.view === 'bs-edufair') {
           m.ensureEdufairSubscribed();
           m.renderEdufairView();
+        }
+      });
+    } else if (route === 'recruitment') {
+      loadMod('recruitment').then((m) => {
+        if (canAccessRecruitment() && state.view === 'recruitment') {
+          m.ensureRecruitmentSubscribed();
         }
       });
     }
@@ -1666,12 +1812,36 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
 }
 
 function navigateTo(view, idParam = null) {
+  if (isApplicantUser()) {
+    state.view = 'apply';
+    window.location.hash = '#apply';
+    renderAll();
+    return;
+  }
   const mobileMode = isMobileOrStandalone();
   const memberActive = isMemberUser();
   const selfPortalActive = canAccessSelfPortal();
   const adminOnlyViews = ['workspace', 'history', 'jadwal', 'pic-data', 'pic-detail', 'absensi', 'uang-kas', 'bs-edufair', 'reguler', 'accounts', 'account-detail', 'account-logs'];
   const memberOnlyViews = ['my-profile', 'my-attendance', 'my-uang-kas'];
   const masterOnlyViews = ['accounts', 'account-detail', 'account-logs'];
+
+  if (view === 'recruitment') {
+    if (!canAccessRecruitment()) {
+      showToast('Akun Anda tidak memiliki izin untuk mengakses modul Recruitment.', 'error');
+      return;
+    }
+    state.view = 'recruitment';
+    state.selectedRoomId = null;
+    state.selectedPicId = null;
+    state.selectedAccountUid = null;
+    loadMod('recruitment').then((m) => {
+      if (canAccessRecruitment() && state.view === 'recruitment') m.ensureRecruitmentSubscribed();
+    });
+    window.location.hash = '#recruitment';
+    renderAll();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    return;
+  }
 
   // Self-portal views (Member, Ca-BPH & BPH)
   if (memberOnlyViews.includes(view)) {
@@ -1869,8 +2039,9 @@ function renderAll() {
     cancelAnimationFrame(renderRafId);
     renderRafId = null;
   }
-  // Gate rendering until BOTH Firebase Auth status and initial room data are resolved
-  if (!state.loaded || !state.authResolved) return;
+  // Gate rendering until Auth is resolved (and rooms loaded for registered internal/member users)
+  if (!state.authResolved) return;
+  if ((state.isAdmin || state.isMember) && !state.loaded) return;
 
   if (loadingWatchdogTimer !== null) {
     clearTimeout(loadingWatchdogTimer);
@@ -1885,7 +2056,11 @@ function renderAll() {
 
   const mobileMode = isMobileOrStandalone();
   const memberActive = isMemberUser();
+  const applicantActive = isApplicantUser();
   const selfPortalActive = canAccessSelfPortal();
+  const isLoginView = !state.user && (state.view === 'login' || state.view === 'daftar');
+  const isApplyActive = applicantActive && state.view === 'apply';
+  const isRecruitmentActive = canAccessRecruitment() && state.view === 'recruitment';
   const isWorkspaceActive = state.isAdmin && !mobileMode && state.view === 'workspace';
   const isHistoryActive = state.isAdmin && hasPermission('historyRead') && state.view === 'history';
   const isJadwalActive = state.isAdmin && hasPermission('picSchedulesRead') && state.view === 'jadwal';
@@ -1905,15 +2080,20 @@ function renderAll() {
   const isMemberPortalActive = isMemberProfileActive || isMemberAttendanceActive || isMemberUangKasActive;
   const isRundownModule = state.view === 'monitor' || state.view === 'room' || isHistoryActive;
 
+  // Hide app chrome (top bar & footer) on Full-Screen Login Page
+  const topHeader = document.querySelector('header.camvis-top-bar');
+  if (topHeader) topHeader.classList.toggle('d-none', isLoginView);
+  document.body.classList.toggle('is-login-page', isLoginView);
+
   const activeRooms = getActiveRoomList();
   const visibleActiveRooms = filterRoomsForCurrentUser(activeRooms);
   const historyRooms = (isHistoryActive || state.view === 'monitor' || state.historySubscribed)
     ? getHistoryRoomList()
     : [];
 
-  // Desktop Left Icon Rail Visibility (hidden on Workspace, Mobile, and Guest Viewer)
+  // Desktop Left Icon Rail Visibility (hidden on Workspace, Mobile, Login Page, and Applicant Mode)
   const desktopNav = document.getElementById('desktop-main-nav');
-  const showDesktopRail = !mobileMode && !isWorkspaceActive && (state.isAdmin || memberActive);
+  const showDesktopRail = !mobileMode && !isWorkspaceActive && !isLoginView && !applicantActive && (state.isAdmin || memberActive);
   if (desktopNav) {
     desktopNav.classList.toggle('d-none', !showDesktopRail);
   }
@@ -1941,18 +2121,19 @@ function renderAll() {
   setNavBtnStyle('nav-uang-kas', isUangKasActive);
   setNavBtnStyle('nav-bs-edufair', isBsEdufairActive);
   setNavBtnStyle('nav-reguler', isRegulerActive);
+  setNavBtnStyle('nav-recruitment', isRecruitmentActive);
   setNavBtnStyle('nav-member-profile', isMemberProfileActive);
   setNavBtnStyle('nav-member-attendance', isMemberAttendanceActive);
   setNavBtnStyle('nav-member-uang-kas', isMemberUangKasActive);
 
-  // Master Monitor Stats Strip & Footer: HIDDEN completely on Mobile / APK
+  // Master Monitor Stats Strip & Footer: HIDDEN completely on Mobile / APK and Login Page
   const appFooter = document.getElementById('app-footer');
   if (appFooter) {
-    appFooter.classList.toggle('d-none', mobileMode);
+    appFooter.classList.toggle('d-none', mobileMode || isLoginView);
   }
   const mobileUiStyleBtn = document.getElementById('btn-mobile-uistyle');
   if (mobileUiStyleBtn) {
-    mobileUiStyleBtn.classList.toggle('d-none', !(mobileMode && !state.isAdmin));
+    mobileUiStyleBtn.classList.toggle('d-none', !(mobileMode && !state.isAdmin && !applicantActive && !isLoginView));
   }
   const statsGrid = document.getElementById('monitor-stats');
   if (statsGrid) {
@@ -1962,9 +2143,34 @@ function renderAll() {
   }
 
   // Toggle Public Views & Full-Page Room Form
+  document.getElementById('view-login')?.classList.toggle('d-none', !isLoginView);
   document.getElementById('view-monitor').classList.toggle('d-none', state.view !== 'monitor');
   document.getElementById('view-room').classList.toggle('d-none', state.view !== 'room');
   document.getElementById('view-room-form')?.classList.toggle('d-none', !(state.isAdmin && hasPermission('roomsWrite') && state.view === 'room-form'));
+
+  if (isLoginView) {
+    loadMod('loginPage').then((m) => {
+      if (!state.user && (state.view === 'login' || state.view === 'daftar')) {
+        m.renderLoginPageView({ isDaftarRoute: state.view === 'daftar' });
+      }
+    });
+  } else {
+    unmountProtectedView('view-login');
+  }
+
+  if (isApplyActive) {
+    if (modCache.applicantPortal) modCache.applicantPortal.renderApplicantPortalView();
+    else loadMod('applicantPortal').then(() => scheduleRender());
+  } else {
+    unmountProtectedView('view-apply');
+  }
+
+  if (isRecruitmentActive) {
+    if (modCache.recruitment) modCache.recruitment.renderRecruitmentView();
+    else loadMod('recruitment').then(() => scheduleRender());
+  } else {
+    unmountProtectedView('view-recruitment');
+  }
 
   // Protected Views: True DOM Mount/Unmount + Lazy Module Loading
   renderWorkspaceView(isWorkspaceActive);
@@ -2219,7 +2425,9 @@ document.getElementById('btn-theme-toggle')?.addEventListener('click', () => {
 
 // Navigation buttons
 document.getElementById('btn-brand-home').addEventListener('click', () => {
-  if (state.isAdmin && !isCaBphUser() && !isMobileOrStandalone()) {
+  if (isApplicantUser()) {
+    navigateTo('apply');
+  } else if (state.isAdmin && !isCaBphUser() && !isMobileOrStandalone()) {
     navigateTo('workspace');
   } else {
     navigateTo('monitor');
@@ -2233,6 +2441,7 @@ document.getElementById('nav-absensi')?.addEventListener('click', () => navigate
 document.getElementById('nav-uang-kas')?.addEventListener('click', () => navigateTo('uang-kas'));
 document.getElementById('nav-bs-edufair')?.addEventListener('click', () => navigateTo('bs-edufair'));
 document.getElementById('nav-reguler')?.addEventListener('click', () => navigateTo('reguler'));
+document.getElementById('nav-recruitment')?.addEventListener('click', () => navigateTo('recruitment'));
 document.getElementById('nav-member-profile')?.addEventListener('click', () => navigateTo('my-profile'));
 document.getElementById('nav-member-attendance')?.addEventListener('click', () => navigateTo('my-attendance'));
 document.getElementById('nav-member-uang-kas')?.addEventListener('click', () => navigateTo('my-uang-kas'));
@@ -2330,14 +2539,16 @@ document.getElementById('btn-logout').addEventListener('click', () => {
     danger: true,
     onConfirm: async () => {
       try {
-        await logAccountActivity({
-          action: 'logout',
-          category: 'auth',
-          detail: 'Logout manual oleh pengguna'
-        });
+        if (!isApplicantUser()) {
+          await logAccountActivity({
+            action: 'logout',
+            category: 'auth',
+            detail: 'Logout manual oleh pengguna'
+          });
+        }
         await resetSessionState({ accountStatus: 'guest', clearActivity: true, stopIdle: true });
         await signOut(auth);
-        showToast('Berhasil logout. Kembali ke Mode Viewer Publik.', 'info');
+        showToast('Berhasil logout.', 'info');
       } catch (err) {
         showToast('Gagal logout: ' + err.message, 'error');
       }
@@ -3029,6 +3240,21 @@ document.addEventListener('click', (e) => {
     return;
   }
 
+  if (action.startsWith('rec-')) {
+    loadMod('recruitment').then((m) => m.handleRecruitmentAction(action, actionEl));
+    return;
+  }
+
+  if (action.startsWith('fb-')) {
+    loadMod('formBuilder').then((m) => m.handleFormBuilderAction(action, actionEl));
+    return;
+  }
+
+  if (action.startsWith('apply-')) {
+    loadMod('applicantPortal').then((m) => m.handleApplicantAction(action, actionEl));
+    return;
+  }
+
   switch (action) {
     // ---- Mode Master: Account Management ----
     case 'open-account-detail':
@@ -3144,6 +3370,9 @@ document.addEventListener('click', (e) => {
       break;
     case 'workspace-open-edufair':
       navigateTo('bs-edufair');
+      break;
+    case 'workspace-open-recruitment':
+      navigateTo('recruitment');
       break;
     case 'bottom-nav-monitor':
       navigateTo('monitor');

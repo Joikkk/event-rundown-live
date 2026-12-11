@@ -1,7 +1,7 @@
 {
   "rules": {
     "rooms": {
-      ".read": true,
+      ".read": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22' || (root.child('userAccounts').child(auth.uid).exists() && root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive'))",
       ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('roomsWrite').val() === true || (!root.child('userPermissions').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))",
       ".indexOn": ["status", "completedAt", "date"],
       "$roomId": {
@@ -403,7 +403,9 @@
         "edufairRead": { ".validate": "newData.isBoolean()" },
         "edufairWrite": { ".validate": "newData.isBoolean()" },
         "uangKasRead": { ".validate": "newData.isBoolean()" },
-        "uangKasWrite": { ".validate": "newData.isBoolean()" }
+        "uangKasWrite": { ".validate": "newData.isBoolean()" },
+        "recruitmentRead": { ".validate": "newData.isBoolean()" },
+        "recruitmentWrite": { ".validate": "newData.isBoolean()" }
       }
     },
     "accountLogs": {
@@ -574,6 +576,173 @@
         "createdBy": { ".validate": "newData.isString() && newData.val().length <= 128" },
         "updatedAt": { ".validate": "newData.isNumber() && newData.val() >= 0" },
         "updatedBy": { ".validate": "newData.isString() && newData.val().length <= 128" }
+      }
+    },
+    "recruitment": {
+      "activePeriodId": {
+        ".read": true,
+        ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (newData.exists() && root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('recruitmentWrite').val() === true || (!root.child('userPermissions').child(auth.uid).child('recruitmentWrite').exists() && (root.child('userAccounts').child(auth.uid).child('role').val() === 'BPH' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Koor' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Admin' || (!root.child('userAccounts').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))))",
+        ".validate": "newData.isString() && newData.val().length <= 64"
+      },
+      "periodList": {
+        ".read": "auth != null",
+        "$periodId": {
+          ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (newData.exists() && root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('recruitmentWrite').val() === true || (!root.child('userPermissions').child(auth.uid).child('recruitmentWrite').exists() && (root.child('userAccounts').child(auth.uid).child('role').val() === 'BPH' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Koor' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Admin' || (!root.child('userAccounts').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))))",
+          "name": {
+            ".read": true,
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80"
+          },
+          "gen": {
+            ".read": true,
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 32"
+          },
+          "genNumber": { ".validate": "newData.isNumber() && newData.val() >= 1" },
+          "createdAt": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+          "createdBy": { ".validate": "newData.isString() && newData.val().length <= 128" },
+          "copiedFrom": { ".validate": "newData.isString() && newData.val().length <= 64" },
+          "archivedAt": { ".validate": "newData.isNumber() && newData.val() >= 0" }
+        }
+      },
+      "registry": {
+        ".read": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('recruitmentRead').val() === true || root.child('userPermissions').child(auth.uid).child('recruitmentWrite').val() === true || (!root.child('userPermissions').child(auth.uid).child('recruitmentRead').exists() && (root.child('userAccounts').child(auth.uid).child('role').val() === 'BPH' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Koor' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Admin' || (!root.child('userAccounts').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))))",
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (!data.exists() && newData.exists() && auth.uid === $uid && auth.token.email.matches(/^[^@]+@student\\.umn\\.ac\\.id$/) && newData.child('periodId').val() === root.child('recruitment/activePeriodId').val() && root.child('recruitment/periods').child(newData.child('periodId').val()).child('config/isOpen').val() === true && (!root.child('recruitment/periods').child(newData.child('periodId').val()).child('config/closeAt').exists() || root.child('recruitment/periods').child(newData.child('periodId').val()).child('config/closeAt').val() === null || now < root.child('recruitment/periods').child(newData.child('periodId').val()).child('config/closeAt').val())))",
+          ".validate": "newData.hasChildren(['periodId', 'email', 'createdAt'])",
+          "periodId": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 64" },
+          "email": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 160" },
+          "nim": { ".validate": "newData.isString() && newData.val().length <= 40" },
+          "createdAt": { ".validate": "newData.isNumber() && newData.val() >= 0" }
+        }
+      },
+      "periods": {
+        "$periodId": {
+          ".write": "auth != null && auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63'",
+          "config": {
+            ".read": "auth != null && (root.child('recruitment/registry').child(auth.uid).child('periodId').val() === $periodId || auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('recruitmentRead').val() === true || root.child('userPermissions').child(auth.uid).child('recruitmentWrite').val() === true || (!root.child('userPermissions').child(auth.uid).child('recruitmentRead').exists() && (root.child('userAccounts').child(auth.uid).child('role').val() === 'BPH' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Koor' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Admin' || (!root.child('userAccounts').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))))",
+            ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (newData.exists() && root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('recruitmentWrite').val() === true || (!root.child('userPermissions').child(auth.uid).child('recruitmentWrite').exists() && (root.child('userAccounts').child(auth.uid).child('role').val() === 'BPH' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Koor' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Admin' || (!root.child('userAccounts').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))))",
+            "isOpen": {
+              ".read": true,
+              ".validate": "newData.isBoolean()"
+            },
+            "closeAt": {
+              ".read": true,
+              ".validate": "newData.isNumber() && newData.val() >= 0"
+            },
+            "formVersion": { ".validate": "newData.isNumber() && newData.val() >= 1" },
+            "registrationLink": { ".validate": "newData.isString() && newData.val().length <= 300" },
+            "updatedAt": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+            "updatedBy": { ".validate": "newData.isString() && newData.val().length <= 128" }
+          },
+          "sections": {
+            ".read": "auth != null && (root.child('recruitment/registry').child(auth.uid).child('periodId').val() === $periodId || auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('recruitmentRead').val() === true || root.child('userPermissions').child(auth.uid).child('recruitmentWrite').val() === true || (!root.child('userPermissions').child(auth.uid).child('recruitmentRead').exists() && (root.child('userAccounts').child(auth.uid).child('role').val() === 'BPH' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Koor' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Admin' || (!root.child('userAccounts').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))))",
+            ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (newData.exists() && root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('recruitmentWrite').val() === true || (!root.child('userPermissions').child(auth.uid).child('recruitmentWrite').exists() && (root.child('userAccounts').child(auth.uid).child('role').val() === 'BPH' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Koor' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Admin' || (!root.child('userAccounts').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))))"
+          },
+          "applicants": {
+            ".read": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('recruitmentRead').val() === true || root.child('userPermissions').child(auth.uid).child('recruitmentWrite').val() === true || (!root.child('userPermissions').child(auth.uid).child('recruitmentRead').exists() && (root.child('userAccounts').child(auth.uid).child('role').val() === 'BPH' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Koor' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Admin' || (!root.child('userAccounts').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))))",
+            ".indexOn": ["status"],
+            "$uid": {
+              ".read": "auth != null && auth.uid === $uid",
+              ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('recruitmentWrite').val() === true || (!root.child('userPermissions').child(auth.uid).child('recruitmentWrite').exists() && (root.child('userAccounts').child(auth.uid).child('role').val() === 'BPH' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Koor' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Admin' || (!root.child('userAccounts').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))) || (!data.exists() && newData.exists() && auth.uid === $uid && auth.token.email.matches(/^[^@]+@student\\.umn\\.ac\\.id$/) && root.child('recruitment/registry').child($uid).child('periodId').val() === $periodId && root.child('recruitment/activePeriodId').val() === $periodId && root.child('recruitment/periods').child($periodId).child('config/isOpen').val() === true && (!root.child('recruitment/periods').child($periodId).child('config/closeAt').exists() || root.child('recruitment/periods').child($periodId).child('config/closeAt').val() === null || now < root.child('recruitment/periods').child($periodId).child('config/closeAt').val()) && newData.child('status').val() === 'draft' && (!newData.hasChild('followUp') || newData.child('followUp/status').val() === 'none') && !newData.hasChild('eliminatedAt')))",
+              "email": { ".validate": "newData.isString() && newData.val().length <= 160" },
+              "phone": {
+                ".write": "auth != null && auth.uid === $uid && data.parent().exists() && data.parent().child('status').val() === 'draft' && root.child('recruitment/activePeriodId').val() === $periodId && root.child('recruitment/periods').child($periodId).child('config/isOpen').val() === true && (!root.child('recruitment/periods').child($periodId).child('config/closeAt').exists() || root.child('recruitment/periods').child($periodId).child('config/closeAt').val() === null || now < root.child('recruitment/periods').child($periodId).child('config/closeAt').val())",
+                ".validate": "newData.isString() && newData.val().length <= 24"
+              },
+              "fullName": {
+                ".write": "auth != null && auth.uid === $uid && data.parent().exists() && data.parent().child('status').val() === 'draft' && root.child('recruitment/activePeriodId').val() === $periodId && root.child('recruitment/periods').child($periodId).child('config/isOpen').val() === true && (!root.child('recruitment/periods').child($periodId).child('config/closeAt').exists() || root.child('recruitment/periods').child($periodId).child('config/closeAt').val() === null || now < root.child('recruitment/periods').child($periodId).child('config/closeAt').val())",
+                ".validate": "newData.isString() && newData.val().length <= 120"
+              },
+              "nim": {
+                ".write": "auth != null && auth.uid === $uid && data.parent().exists() && data.parent().child('status').val() === 'draft' && root.child('recruitment/activePeriodId').val() === $periodId && root.child('recruitment/periods').child($periodId).child('config/isOpen').val() === true && (!root.child('recruitment/periods').child($periodId).child('config/closeAt').exists() || root.child('recruitment/periods').child($periodId).child('config/closeAt').val() === null || now < root.child('recruitment/periods').child($periodId).child('config/closeAt').val())",
+                ".validate": "newData.isString() && newData.val().length <= 40"
+              },
+              "major": {
+                ".write": "auth != null && auth.uid === $uid && data.parent().exists() && data.parent().child('status').val() === 'draft' && root.child('recruitment/activePeriodId').val() === $periodId && root.child('recruitment/periods').child($periodId).child('config/isOpen').val() === true && (!root.child('recruitment/periods').child($periodId).child('config/closeAt').exists() || root.child('recruitment/periods').child($periodId).child('config/closeAt').val() === null || now < root.child('recruitment/periods').child($periodId).child('config/closeAt').val())",
+                ".validate": "newData.isString() && newData.val().length <= 40"
+              },
+              "lastActiveAt": {
+                ".write": "auth != null && auth.uid === $uid && data.parent().exists() && data.parent().child('status').val() === 'draft' && root.child('recruitment/activePeriodId').val() === $periodId && root.child('recruitment/periods').child($periodId).child('config/isOpen').val() === true && (!root.child('recruitment/periods').child($periodId).child('config/closeAt').exists() || root.child('recruitment/periods').child($periodId).child('config/closeAt').val() === null || now < root.child('recruitment/periods').child($periodId).child('config/closeAt').val())",
+                ".validate": "newData.isNumber() && newData.val() >= 0"
+              },
+              "progress": {
+                ".write": "auth != null && auth.uid === $uid && data.parent().exists() && data.parent().child('status').val() === 'draft' && root.child('recruitment/activePeriodId').val() === $periodId && root.child('recruitment/periods').child($periodId).child('config/isOpen').val() === true && (!root.child('recruitment/periods').child($periodId).child('config/closeAt').exists() || root.child('recruitment/periods').child($periodId).child('config/closeAt').val() === null || now < root.child('recruitment/periods').child($periodId).child('config/closeAt').val())"
+              },
+              "status": {
+                ".validate": "newData.isString() && (newData.val() === 'draft' || newData.val() === 'in_selection' || newData.val() === 'eliminated' || newData.val() === 'passed' || newData.val() === 'activated' || newData.val() === 'deleted')"
+              },
+              "eliminatedAt": {
+                ".validate": "newData.isString() && (newData.val() === '' || newData.val() === 'cv' || newData.val() === 'interview' || newData.val() === 'tutor1' || newData.val() === 'tutor2' || newData.val() === 'tutor3' || newData.val() === 'final')"
+              }
+            }
+          },
+          "forms": {
+            ".read": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('recruitmentRead').val() === true || root.child('userPermissions').child(auth.uid).child('recruitmentWrite').val() === true || (!root.child('userPermissions').child(auth.uid).child('recruitmentRead').exists() && (root.child('userAccounts').child(auth.uid).child('role').val() === 'BPH' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Koor' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Admin' || (!root.child('userAccounts').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))))",
+            "$uid": {
+              ".read": "auth != null && auth.uid === $uid",
+              ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('recruitmentWrite').val() === true || (!root.child('userPermissions').child(auth.uid).child('recruitmentWrite').exists() && (root.child('userAccounts').child(auth.uid).child('role').val() === 'BPH' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Koor' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Admin' || (!root.child('userAccounts').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))) || (auth.uid === $uid && root.child('recruitment/activePeriodId').val() === $periodId && root.child('recruitment/periods').child($periodId).child('config/isOpen').val() === true && (!root.child('recruitment/periods').child($periodId).child('config/closeAt').exists() || root.child('recruitment/periods').child($periodId).child('config/closeAt').val() === null || now < root.child('recruitment/periods').child($periodId).child('config/closeAt').val()) && root.child('recruitment/periods').child($periodId).child('applicants').child($uid).child('status').val() === 'draft'))"
+            }
+          },
+          "photos": {
+            ".read": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('recruitmentRead').val() === true || root.child('userPermissions').child(auth.uid).child('recruitmentWrite').val() === true || (!root.child('userPermissions').child(auth.uid).child('recruitmentRead').exists() && (root.child('userAccounts').child(auth.uid).child('role').val() === 'BPH' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Koor' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Admin' || (!root.child('userAccounts').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))))",
+            "$uid": {
+              ".read": "auth != null && auth.uid === $uid",
+              ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('recruitmentWrite').val() === true || (!root.child('userPermissions').child(auth.uid).child('recruitmentWrite').exists() && (root.child('userAccounts').child(auth.uid).child('role').val() === 'BPH' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Koor' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Admin' || (!root.child('userAccounts').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))) || (auth.uid === $uid && root.child('recruitment/activePeriodId').val() === $periodId && root.child('recruitment/periods').child($periodId).child('config/isOpen').val() === true && (!root.child('recruitment/periods').child($periodId).child('config/closeAt').exists() || root.child('recruitment/periods').child($periodId).child('config/closeAt').val() === null || now < root.child('recruitment/periods').child($periodId).child('config/closeAt').val()) && root.child('recruitment/periods').child($periodId).child('applicants').child($uid).child('status').val() === 'draft'))",
+              ".validate": "newData.isString() && (newData.val().length === 0 || (newData.val().beginsWith('data:image/') && newData.val().length <= 60000))"
+            }
+          },
+          "followUpLogs": {
+            ".read": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('recruitmentRead').val() === true || root.child('userPermissions').child(auth.uid).child('recruitmentWrite').val() === true || (!root.child('userPermissions').child(auth.uid).child('recruitmentRead').exists() && (root.child('userAccounts').child(auth.uid).child('role').val() === 'BPH' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Koor' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Admin' || (!root.child('userAccounts').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))))",
+            ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('recruitmentWrite').val() === true || (!root.child('userPermissions').child(auth.uid).child('recruitmentWrite').exists() && (root.child('userAccounts').child(auth.uid).child('role').val() === 'BPH' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Koor' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Admin' || (!root.child('userAccounts').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))))"
+          },
+          "selection": {
+            ".read": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('recruitmentRead').val() === true || root.child('userPermissions').child(auth.uid).child('recruitmentWrite').val() === true || (!root.child('userPermissions').child(auth.uid).child('recruitmentRead').exists() && (root.child('userAccounts').child(auth.uid).child('role').val() === 'BPH' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Koor' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Admin' || (!root.child('userAccounts').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))))",
+            "$uid": {
+              "$stage": {
+                "scores": {
+                  "$evaluatorUid": {
+                    ".write": "auth != null && auth.uid === $evaluatorUid && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('recruitmentWrite').val() === true || (!root.child('userPermissions').child(auth.uid).child('recruitmentWrite').exists() && (root.child('userAccounts').child(auth.uid).child('role').val() === 'BPH' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Koor' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Admin' || (!root.child('userAccounts').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))))"
+                  }
+                },
+                "attendance": {
+                  ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('recruitmentWrite').val() === true || (!root.child('userPermissions').child(auth.uid).child('recruitmentWrite').exists() && (root.child('userAccounts').child(auth.uid).child('role').val() === 'BPH' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Koor' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Admin' || (!root.child('userAccounts').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))))"
+                },
+                "decision": {
+                  ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('recruitmentWrite').val() === true || (!root.child('userPermissions').child(auth.uid).child('recruitmentWrite').exists() && (root.child('userAccounts').child(auth.uid).child('role').val() === 'BPH' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Koor' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Admin' || (!root.child('userAccounts').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))))"
+                },
+                "decidedBy": {
+                  ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('recruitmentWrite').val() === true || (!root.child('userPermissions').child(auth.uid).child('recruitmentWrite').exists() && (root.child('userAccounts').child(auth.uid).child('role').val() === 'BPH' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Koor' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Admin' || (!root.child('userAccounts').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))))"
+                },
+                "decidedAt": {
+                  ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('recruitmentWrite').val() === true || (!root.child('userPermissions').child(auth.uid).child('recruitmentWrite').exists() && (root.child('userAccounts').child(auth.uid).child('role').val() === 'BPH' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Koor' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Admin' || (!root.child('userAccounts').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))))"
+                }
+              },
+              "final": {
+                ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('recruitmentWrite').val() === true || (!root.child('userPermissions').child(auth.uid).child('recruitmentWrite').exists() && (root.child('userAccounts').child(auth.uid).child('role').val() === 'BPH' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Koor' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Admin' || (!root.child('userAccounts').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))))"
+              }
+            }
+          },
+          "results": {
+            ".read": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('recruitmentRead').val() === true || root.child('userPermissions').child(auth.uid).child('recruitmentWrite').val() === true || (!root.child('userPermissions').child(auth.uid).child('recruitmentRead').exists() && (root.child('userAccounts').child(auth.uid).child('role').val() === 'BPH' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Koor' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Admin' || (!root.child('userAccounts').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))))",
+            ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('recruitmentWrite').val() === true || (!root.child('userPermissions').child(auth.uid).child('recruitmentWrite').exists() && (root.child('userAccounts').child(auth.uid).child('role').val() === 'BPH' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Koor' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Admin' || (!root.child('userAccounts').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))))",
+            "$uid": {
+              ".read": "auth != null && auth.uid === $uid"
+            }
+          },
+          "schedules": {
+            "slots": {
+              ".read": "auth != null && (root.child('recruitment/registry').child(auth.uid).child('periodId').val() === $periodId || auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('recruitmentRead').val() === true || root.child('userPermissions').child(auth.uid).child('recruitmentWrite').val() === true || (!root.child('userPermissions').child(auth.uid).child('recruitmentRead').exists() && (root.child('userAccounts').child(auth.uid).child('role').val() === 'BPH' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Koor' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Admin' || (!root.child('userAccounts').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))))",
+              ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('recruitmentWrite').val() === true || (!root.child('userPermissions').child(auth.uid).child('recruitmentWrite').exists() && (root.child('userAccounts').child(auth.uid).child('role').val() === 'BPH' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Koor' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Admin' || (!root.child('userAccounts').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))))"
+            },
+            "assignments": {
+              ".read": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('recruitmentRead').val() === true || root.child('userPermissions').child(auth.uid).child('recruitmentWrite').val() === true || (!root.child('userPermissions').child(auth.uid).child('recruitmentRead').exists() && (root.child('userAccounts').child(auth.uid).child('role').val() === 'BPH' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Koor' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Admin' || (!root.child('userAccounts').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))))",
+              ".write": "auth != null && (auth.uid === 'olj9CQX47IePTMfp2AQFzAbo3v63' || (root.child('userAccounts').child(auth.uid).child('status').val() !== 'deactive' && (root.child('userPermissions').child(auth.uid).child('recruitmentWrite').val() === true || (!root.child('userPermissions').child(auth.uid).child('recruitmentWrite').exists() && (root.child('userAccounts').child(auth.uid).child('role').val() === 'BPH' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Koor' || root.child('userAccounts').child(auth.uid).child('role').val() === 'Admin' || (!root.child('userAccounts').child(auth.uid).exists() && (auth.uid === 'mVgLQUPGr3dIDaD79y9yjRSUR4q2' || auth.uid === 'rHKvYGdKw6RghtgYocwRizkKWCb2' || auth.uid === 'Xven0pVDIVYzkgAbpj564T1vzi22')))))))",
+              "$uid": {
+                ".read": "auth != null && auth.uid === $uid"
+              }
+            }
+          }
+        }
       }
     }
   }

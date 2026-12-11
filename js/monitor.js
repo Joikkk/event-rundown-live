@@ -12,6 +12,7 @@ import {
 } from './main.js';
 import {
   canAccessEdufair,
+  canAccessRecruitment,
   canAccessSelfPortal,
   canSubmitOwnUangKasPayment,
   canViewRegulerRecap,
@@ -68,8 +69,9 @@ function renderWorkspaceView(shouldRender) {
   const canJadwal = hasPermission('picSchedulesRead');
   const canAbsensi = hasPermission('picAttendanceRead');
   const canPics = hasPermission('picsRead');
+  const canRecruitment = canAccessRecruitment();
   const hasSelfPortal = canAccessSelfPortal();
-  const permSig = `${canJadwal ? 1 : 0}${canAbsensi ? 1 : 0}${canPics ? 1 : 0}${hasSelfPortal ? 1 : 0}`;
+  const permSig = `${canJadwal ? 1 : 0}${canAbsensi ? 1 : 0}${canPics ? 1 : 0}${canRecruitment ? 1 : 0}${hasSelfPortal ? 1 : 0}`;
   const totalPics = Object.keys(state.pics || {}).length;
   const picCountEl = document.getElementById('ws-pic-count-pill');
   if (wsEl.dataset.mounted === 'true' && wsEl.dataset.permSig === permSig && wsEl.children.length > 0) {
@@ -232,6 +234,29 @@ function renderWorkspaceView(shouldRender) {
               </button>
             </div>` : ''}
 
+            ${canRecruitment ? `
+            <div class="pt-1">
+              <button type="button" data-action="workspace-open-recruitment" class="w-full text-left group bg-canvas/90 hover:bg-surface border border-line hover:border-emerald-500/50 rounded-xl px-4 py-3.5 flex items-center justify-between gap-3 transition-all">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="w-9 h-9 rounded-lg bg-elevated border border-line-strong text-emerald-400 flex items-center justify-center shrink-0">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                      <circle cx="8.5" cy="7" r="4"></circle>
+                      <line x1="20" y1="8" x2="20" y2="14"></line>
+                      <line x1="23" y1="11" x2="17" y2="11"></line>
+                    </svg>
+                  </div>
+                  <div class="min-w-0">
+                    <div class="text-sm font-bold text-slate-100 group-hover:text-emerald-300 transition-colors">Recruitment (Oprec)</div>
+                    <div class="text-xs text-slate-400 truncate">Kelola folder Oprec, form registrasi, progres pendaftar, &amp; follow-up</div>
+                  </div>
+                </div>
+                <svg class="w-4 h-4 text-emerald-400 group-hover:translate-x-0.5 transition-transform shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="9 18 15 12 9 6"></polyline>
+                </svg>
+              </button>
+            </div>` : ''}
+
             ${canPics ? `
             <!-- Bottom Centralized Master Data Access: Data PIC -->
             <div class="pt-1">
@@ -388,6 +413,20 @@ function openMobileMenuSheet() {
         <path d="m4 6 8-4 8 4"></path>
         <path d="M6 5v17"></path>
         <circle cx="12" cy="9" r="2"></circle>
+      </svg>`
+    });
+  }
+
+  if (canAccessRecruitment()) {
+    menuItems.push({
+      route: 'recruitment',
+      label: 'Recruitment',
+      active: state.view === 'recruitment',
+      icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+        <circle cx="8.5" cy="7" r="4"></circle>
+        <line x1="20" y1="8" x2="20" y2="14"></line>
+        <line x1="23" y1="11" x2="17" y2="11"></line>
       </svg>`
     });
   }
@@ -620,7 +659,7 @@ function renderMobileBottomNav() {
   const isJadwalActive = state.view === 'jadwal';
   const isAbsensiActive = state.view === 'absensi';
   const isMenuActive = [
-    'uang-kas', 'bs-edufair', 'reguler', 'pic-data', 'pic-detail',
+    'uang-kas', 'bs-edufair', 'reguler', 'recruitment', 'pic-data', 'pic-detail',
     'accounts', 'account-detail', 'account-logs',
     'my-profile', 'my-attendance', 'my-uang-kas'
   ].includes(state.view);
