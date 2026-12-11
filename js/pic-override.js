@@ -76,7 +76,7 @@ function openPicOverrideModal(picId, overrideId = null) {
     dailySlots: clonedDaily
   };
 
-  renderPicOverrideModal();
+  renderPicOverrideModal({ resetScroll: true });
   openModal('modal-pic-schedule-override');
   setTimeout(() => {
     document.getElementById('pic-override-start-date')?.focus();
@@ -136,7 +136,7 @@ function addPicOverrideDraftSlot(dateKey = '') {
   } else {
     draft.slots.push(computeNextSuggestedSlot(draft.slots));
   }
-  renderPicOverrideModal();
+  renderPicOverrideModal({ focusDateKey: dateKey });
 }
 
 function removePicOverrideDraftSlot(idx, dateKey = '') {
@@ -194,10 +194,13 @@ function renderPicOverrideSlotRowsHtml(slots, dateKey = '') {
   `).join('');
 }
 
-function renderPicOverrideModal() {
+function renderPicOverrideModal({ resetScroll = false, focusDateKey = '' } = {}) {
   const mount = document.getElementById('pic-override-modal-mount');
   const draft = state.picOverrideDraft;
   if (!mount || !draft) return;
+
+  const prevForm = document.getElementById('form-pic-schedule-override');
+  const prevScrollTop = !resetScroll && prevForm ? prevForm.scrollTop : 0;
 
   draft.mode = 'per-day';
   const isEdit = Boolean(draft.overrideId);
@@ -324,6 +327,19 @@ function renderPicOverrideModal() {
       syncPicOverrideDraftFromDom();
       renderPicOverrideModal();
     });
+  }
+
+  const nextForm = document.getElementById('form-pic-schedule-override');
+  if (nextForm && prevScrollTop > 0) {
+    nextForm.scrollTop = prevScrollTop;
+  }
+  if (focusDateKey) {
+    const safeKey = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(focusDateKey) : focusDateKey.replace(/"/g, '\\"');
+    const slotInputs = mount.querySelectorAll(`[data-ov-slot-date="${safeKey}"][data-ov-slot-field="start"]`);
+    const lastInput = slotInputs.length > 0 ? slotInputs[slotInputs.length - 1] : null;
+    if (lastInput && typeof lastInput.scrollIntoView === 'function') {
+      lastInput.scrollIntoView({ block: 'nearest' });
+    }
   }
 }
 
