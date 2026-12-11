@@ -572,8 +572,12 @@ function bindLoginPageEvents() {
         try { await signOut(auth); } catch (_) {}
       }
       if (err?.code === 'auth/email-already-in-use') {
-        showErr('Email ini sudah terdaftar. Silakan login menggunakan akun kamu.');
-        showToast('Email sudah terdaftar. Arahkan ke halaman Login.', 'info');
+        setLoginPagePane('login');
+        const loginEmailEl = document.getElementById('lp-login-email');
+        if (loginEmailEl) loginEmailEl.value = email;
+        showLoginPageError('Email ini sudah terdaftar. Silakan login menggunakan akun kamu.');
+        showToast('Email sudah terdaftar. Silakan login.', 'info');
+        return;
       } else if (err?.code === 'auth/weak-password') {
         showErr('Password terlalu lemah. Gunakan minimal 6 karakter.');
       } else if (err?.code === 'PERMISSION_DENIED' || String(err?.message || '').includes('PERMISSION_DENIED')) {

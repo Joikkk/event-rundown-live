@@ -28,15 +28,15 @@ const DEFAULT_MAJOR_OPTIONS = [
   'TF - Teknik Fisika',
   'TE - Teknik Elektro',
   'TK - Teknik Komputer',
-  'AI - Ilmu Komunikasi',
+  'AI - Artificial Intelligence',
   'SC - Strategic Communication',
-  'JR - Jurnalistik',
+  'JR - Journalism & Content Creation',
   'MAN - Manajemen',
   'AKUN - Akuntansi',
-  'DKV - Desain Komunikasi Visual',
-  'FILM - Film & Animasi',
+  'DKV - Design Komunikasi Visual',
+  'FILM - Film',
   'ARSI - Arsitektur',
-  'HTL - Perhotelan'
+  'HTL - D3 Hotel Operations'
 ];
 
 function getDefaultSections() {
