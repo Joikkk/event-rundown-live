@@ -1878,7 +1878,12 @@ html[data-theme="light"] .border-sky-400\/60,
 html[data-theme="light"] .border-sky-500\/35,
 html[data-theme="light"] .border-sky-500\/40,
 html[data-theme="light"] .border-sky-500\/50 {
-  border-color: rgba(22, 78, 109, 0.42) !important;
+  border-color: rgba(22, 78, 109, 0.55) !important;
+}
+html[data-theme="light"] .camvis-post-submit-banner,
+html[data-theme="light"] .camvis-post-submit-banner strong {
+  color: #164E6D !important;
+  border-color: #164E6D !important;
 }
 
 /* Blue & Teal Accents */

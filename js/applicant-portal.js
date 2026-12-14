@@ -651,7 +651,7 @@ function renderApplicantStatusBanner(status, editable, isFormOpen, isSubmitted =
   }
   if (status === 'in_selection' || status === 'passed' || status === 'eliminated') {
     return `
-      <div class="p-4 rounded-2xl bg-sky-500/12 border border-sky-400/40 text-xs sm:text-sm text-sky-200 leading-relaxed">
+      <div class="camvis-post-submit-banner p-4 rounded-2xl bg-sky-500/12 border border-sky-400/40 text-xs sm:text-sm text-sky-200 leading-relaxed">
         <div class="font-bold text-sky-100 mb-1">Menunggu Pengumuman Seleksi</div>
         Pendaftaran kamu sudah masuk <strong>tahap seleksi</strong>. Pantau pengumuman dan jadwal tahap selanjutnya dari tim Camvis di halaman ini.
       </div>
@@ -659,7 +659,7 @@ function renderApplicantStatusBanner(status, editable, isFormOpen, isSubmitted =
   }
   if (isSubmitted) {
     return `
-      <div class="p-4 sm:p-5 rounded-2xl bg-sky-500/12 border border-sky-400/40 text-xs sm:text-sm text-sky-200 leading-relaxed">
+      <div class="camvis-post-submit-banner p-4 sm:p-5 rounded-2xl bg-sky-500/12 border border-sky-400/40 text-xs sm:text-sm text-sky-200 leading-relaxed">
         <div class="font-bold text-sky-100 mb-1">Menunggu Pengumuman</div>
         Formulir pendaftaran kamu telah berhasil di-submit dan dikunci. Tim Camvis akan meninjau berkas kamu — pantau halaman ini secara berkala untuk informasi pengumuman dan jadwal seleksi berikutnya.
       </div>
