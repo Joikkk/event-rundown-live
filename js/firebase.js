@@ -33,7 +33,7 @@ import {
 
 // ==================== 1. FIREBASE INIT ====================
 // Master UID has unrestricted full control across all modules & Account Management
-const MASTER_UID = 'olj9CQX47IePTMfp2AQFzAbo3v63';
+const MASTER_UID = '8lGmncYXOmPghg1bO1neGUn51IM2';
 
 // Legacy primary admin UID (had adminSecrets access before Account Management)
 const PRIMARY_LEGACY_ADMIN_UID = 'mVgLQUPGr3dIDaD79y9yjRSUR4q2';
