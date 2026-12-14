@@ -70,14 +70,14 @@ const LEGACY_KNOWN_ACCOUNTS = [
 const ADMIN_UIDS = [MASTER_UID, ...LEGACY_ADMIN_UIDS];
 
 const firebaseConfig = {
-  apiKey: "AIzaSyA-p0t3-CQflp79SqIkZLN1re6Sj5cCvoQ",
-  authDomain: "event-rundown-live.firebaseapp.com",
-  databaseURL: "https://event-rundown-live-default-rtdb.asia-southeast1.firebasedatabase.app",
-  projectId: "event-rundown-live",
-  storageBucket: "event-rundown-live.firebasestorage.app",
-  messagingSenderId: "1031310238109",
-  appId: "1:1031310238109:web:4ce4c99b7be9549e020f74",
-  measurementId: "G-Q9QT66XC7B"
+  apiKey: "AIzaSyCZbJfDjr4VuoMiG7d0TS6n3tKKahsOO1E",
+  authDomain: "dummy-camvis.firebaseapp.com",
+  databaseURL: "https://dummy-camvis-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "dummy-camvis",
+  storageBucket: "dummy-camvis.firebasestorage.app",
+  messagingSenderId: "260691098997",
+  appId: "1:260691098997:web:7594555c65d90f7455e73c",
+  measurementId: "G-F13LPPY1XK"
 };
 
 // Clear stale RTDB WebSocket failure flag so every page load starts fast via WebSocket
