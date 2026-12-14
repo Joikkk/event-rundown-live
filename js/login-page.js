@@ -405,7 +405,7 @@ function renderSignupPaneHtml(genLabel, deadlineText) {
 
         <div>
           <label for="lp-signup-email" class="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1.5">Email Student UMN</label>
-          <div class="camvis-login-field rounded-xl flex items-center gap-3 px-4 py-3">
+          <div id="lp-signup-email-wrap" class="camvis-login-field rounded-xl flex items-center gap-3 px-4 py-3">
             <svg class="w-4 h-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
               <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
               <polyline points="22,6 12,13 2,6"></polyline>
@@ -414,6 +414,7 @@ function renderSignupPaneHtml(genLabel, deadlineText) {
               placeholder="nama@student.umn.ac.id"
               class="camvis-login-input text-sm" />
           </div>
+          <p id="lp-signup-email-err" class="d-none mt-1.5 text-xs font-semibold text-red-400 camvis-field-error">Gunakan akun student anda (@student.umn.ac.id)</p>
         </div>
 
         <div>
@@ -610,6 +611,19 @@ function bindLoginPageEvents() {
     }
   });
 
+  const signupEmailInput = document.getElementById('lp-signup-email');
+  const validateSignupStudentEmail = (showWhenEmpty = false) => {
+    const val = (signupEmailInput?.value || '').trim().toLowerCase();
+    const errEl = document.getElementById('lp-signup-email-err');
+    const wrapEl = document.getElementById('lp-signup-email-wrap');
+    const invalid = val ? !STUDENT_EMAIL_RE.test(val) : showWhenEmpty;
+    if (errEl) errEl.classList.toggle('d-none', !invalid);
+    if (wrapEl) wrapEl.classList.toggle('border-red-500', invalid);
+    return !invalid;
+  };
+  signupEmailInput?.addEventListener('input', () => validateSignupStudentEmail(false));
+  signupEmailInput?.addEventListener('blur', () => validateSignupStudentEmail(false));
+
   // Applicant signup submit
   document.getElementById('lp-form-signup')?.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -630,8 +644,9 @@ function bindLoginPageEvents() {
     };
     errBox?.classList.add('d-none');
 
-    if (!STUDENT_EMAIL_RE.test(email)) {
-      showErr('Pendaftaran wajib menggunakan email @student.umn.ac.id.');
+    if (!validateSignupStudentEmail(true)) {
+      showErr('Gunakan akun student anda (@student.umn.ac.id)');
+      signupEmailInput?.focus();
       return;
     }
     const phone = normalizePhone62(rawPhone);

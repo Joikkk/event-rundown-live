@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id" class="dark">
+<html lang="id" data-theme="light" data-ui-style="glassmorphism">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
@@ -10,7 +10,7 @@
 
   <!-- PWA Manifest & Theme -->
   <link rel="manifest" href="./manifest.json" />
-  <meta name="theme-color" content="#081014" />
+  <meta name="theme-color" content="#EDE8DF" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
 
   <!-- iOS Safari & Mobile Web App Support -->
@@ -256,6 +256,20 @@
 
       <!-- Group 2: Personal (Self-Portal: Member, Ca-BPH, BPH) -->
       <div id="rail-group-personal" class="camvis-rail-group">
+        <button id="nav-member-edufair" type="button" class="member-only d-none camvis-rail-item" title="Edufair Saya">
+          <span class="camvis-rail-icon-wrap">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 22v-4a2 2 0 1 0-4 0v4"></path>
+              <path d="m18 10 4 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-8l4-2"></path>
+              <path d="M18 5v17"></path>
+              <path d="m4 6 8-4 8 4"></path>
+              <path d="M6 5v17"></path>
+              <circle cx="12" cy="9" r="2"></circle>
+            </svg>
+          </span>
+          <span class="camvis-rail-label">Edufair</span>
+        </button>
+
         <button id="nav-member-attendance" type="button" class="member-only d-none camvis-rail-item" title="Absensi &amp; Fee Saya">
           <span class="camvis-rail-icon-wrap">
             <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">

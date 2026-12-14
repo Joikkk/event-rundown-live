@@ -908,6 +908,7 @@ function openAddAccountModal() {
               <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5" for="add-account-email">Email Akun Baru *</label>
               <input id="add-account-email" type="email" required autocomplete="off" placeholder="nama@student.umn.ac.id"
                 class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-line focus:border-amber-400 focus:outline-none text-sm text-white placeholder-slate-500" />
+              <p id="add-account-email-err" class="d-none mt-1.5 text-xs font-semibold text-red-400 camvis-field-error">Gunakan akun student anda (@student.umn.ac.id)</p>
             </div>
             <div>
               <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5" for="add-account-password">Password Awal *</label>
@@ -1021,6 +1022,18 @@ function openAddAccountModal() {
     syncRoleUi();
   }
 
+  const addEmailInput = document.getElementById('add-account-email');
+  const validateAddAccountEmail = (showWhenEmpty = false) => {
+    const val = normalizeEmail(addEmailInput?.value);
+    const errEl = document.getElementById('add-account-email-err');
+    const invalid = val ? !/^[^@\s]+@student\.umn\.ac\.id$/i.test(val) : showWhenEmpty;
+    if (errEl) errEl.classList.toggle('d-none', !invalid);
+    if (addEmailInput) addEmailInput.classList.toggle('border-red-500', invalid);
+    return !invalid;
+  };
+  addEmailInput?.addEventListener('input', () => validateAddAccountEmail(false));
+  addEmailInput?.addEventListener('blur', () => validateAddAccountEmail(false));
+
   const form = document.getElementById('form-add-account');
   if (form) {
     form.addEventListener('submit', submitAddAccountForm);
@@ -1066,8 +1079,14 @@ async function submitAddAccountForm(e) {
   };
   if (errBox) errBox.classList.add('d-none');
 
-  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    showErr('Masukkan alamat email yang valid.');
+  if (!email || !/^[^@\s]+@student\.umn\.ac\.id$/i.test(email)) {
+    const inlineErr = document.getElementById('add-account-email-err');
+    if (inlineErr) inlineErr.classList.remove('d-none');
+    if (emailEl) {
+      emailEl.classList.add('border-red-500');
+      emailEl.focus();
+    }
+    showErr('Gunakan akun student anda (@student.umn.ac.id)');
     return;
   }
   if (password.length < 6) {

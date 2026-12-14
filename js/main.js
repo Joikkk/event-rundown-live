@@ -1293,6 +1293,10 @@ function updateAuthUI() {
       ? 'Recap Absensi — Approval, Event Budget & Status Paid'
       : 'Absensi PIC & Budget';
   }
+  const navMemberEdufair = document.getElementById('nav-member-edufair');
+  if (navMemberEdufair) {
+    navMemberEdufair.classList.toggle('d-none', !memberActive);
+  }
   const navMemberUangKas = document.getElementById('nav-member-uang-kas');
   if (navMemberUangKas) {
     navMemberUangKas.classList.toggle('d-none', !selfPortalActive || bphActive);
@@ -1578,7 +1582,7 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
       return;
     }
 
-    if (req.route === 'my-profile' || req.route === 'my-attendance' || req.route === 'my-uang-kas') {
+    if (req.route === 'my-profile' || req.route === 'my-attendance' || req.route === 'my-uang-kas' || req.route === 'my-edufair') {
       state.view = req.route;
       state.selectedRoomId = null;
       state.selectedPicId = null;
@@ -1800,8 +1804,8 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
     return;
   }
 
-  // Self-Portal routes (Profil Saya, Absensi Saya & Uang Kas Saya) for Member, Ca-BPH & BPH
-  if (route === 'my-profile' || route === 'my-attendance' || route === 'my-uang-kas') {
+  // Self-Portal routes (Profil Saya, Absensi Saya, Edufair Saya & Uang Kas Saya) for Member, Ca-BPH & BPH
+  if (route === 'my-profile' || route === 'my-attendance' || route === 'my-uang-kas' || route === 'my-edufair') {
     if (canAccessSelfPortal()) {
       state.view = route;
       state.selectedRoomId = null;
@@ -1811,7 +1815,7 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
     } else {
       redirectAdminToSafeLanding(mobileMode, {
         silentRedirect,
-        toastMsg: 'Halaman Profil, Absensi & Uang Kas Saya khusus untuk akun Member / Ca-BPH / BPH.'
+        toastMsg: 'Halaman Profil, Absensi, Edufair & Uang Kas Saya khusus untuk akun Member / Ca-BPH / BPH.'
       });
     }
     return;
@@ -1832,7 +1836,7 @@ function navigateTo(view, idParam = null) {
   const memberActive = isMemberUser();
   const selfPortalActive = canAccessSelfPortal();
   const adminOnlyViews = ['workspace', 'history', 'jadwal', 'pic-data', 'pic-detail', 'absensi', 'uang-kas', 'bs-edufair', 'reguler', 'accounts', 'account-detail', 'account-logs'];
-  const memberOnlyViews = ['my-profile', 'my-attendance', 'my-uang-kas'];
+  const memberOnlyViews = ['my-profile', 'my-attendance', 'my-uang-kas', 'my-edufair'];
   const masterOnlyViews = ['accounts', 'account-detail', 'account-logs'];
 
   if (view === 'recruitment') {
@@ -1993,6 +1997,183 @@ function navigateTo(view, idParam = null) {
   window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
+// ==================== MOBILE BACK NAVIGATION (pushState / popstate + DOUBLE-BACK EXIT) ====================
+let mobileBackGuardArmed = false;
+let lastRootBackPressAt = 0;
+let suppressNextPopstate = false;
+
+function armMobileBackGuard() {
+  if (!isMobileOrStandalone()) return;
+  try {
+    if (!history.state || !history.state.camvisBackGuard) {
+      history.pushState({ camvisBackGuard: true, ts: Date.now() }, '', window.location.href);
+    }
+    mobileBackGuardArmed = true;
+  } catch (_) {}
+}
+
+function pushMobileBackEntry(kind = 'overlay') {
+  if (!isMobileOrStandalone()) return;
+  try {
+    history.pushState({ camvisBackGuard: true, kind, ts: Date.now() }, '', window.location.href);
+    mobileBackGuardArmed = true;
+  } catch (_) {}
+}
+
+function closeTopActiveOverlay() {
+  // 1. Mobile bottom menu sheet
+  const sheetRoot = document.getElementById('mobile-menu-sheet-root');
+  if (sheetRoot && sheetRoot.children.length > 0) {
+    closeMobileMenuSheet();
+    return true;
+  }
+  // 2. Confirm modal (highest priority)
+  const confirmModal = document.getElementById('modal-confirm');
+  if (confirmModal && !confirmModal.classList.contains('d-none')) {
+    state.confirmCallback = null;
+    closeModal('modal-confirm');
+    return true;
+  }
+  // 3. Dynamic modal containers (Recruitment, Form Builder, Accounts, Calendar popups)
+  const dynamicRoots = ['fb-editor-modal-root', 'rec-modal-root', 'account-modal-root'];
+  for (const rid of dynamicRoots) {
+    const r = document.getElementById(rid);
+    if (r && r.children.length > 0) {
+      r.innerHTML = '';
+      if (rid === 'rec-modal-root') callIfLoaded('recruitment', 'closeRecruitmentModal');
+      return true;
+    }
+  }
+  const customCal = document.getElementById('camvis-custom-calendar') || document.getElementById('jadwal-mini-calendar');
+  if (customCal) {
+    customCal.remove();
+    state.jadwalCalendarOpen = false;
+    return true;
+  }
+  // 4. Static modals
+  for (let i = STATIC_MODAL_IDS.length - 1; i >= 0; i -= 1) {
+    const mid = STATIC_MODAL_IDS[i];
+    if (mid === 'modal-confirm') continue;
+    const el = document.getElementById(mid);
+    if (el && !el.classList.contains('d-none')) {
+      closeModal(mid);
+      return true;
+    }
+  }
+  return false;
+}
+
+function handleMobileSubViewBack() {
+  // Applicant sub-folder back to overview
+  if (state.view === 'apply' && state.applicantActiveSectionId) {
+    state.applicantActiveSectionId = null;
+    callIfLoaded('applicantPortal', 'renderApplicantPortalView', { force: true });
+    return true;
+  }
+  // Absensi PIC Fee detail back to list
+  if (state.view === 'absensi' && state.absensiTab === 'pic-fee' && state.picFeeSelectedPicId) {
+    state.picFeeSelectedPicId = null;
+    state.picFeeSelectMode = false;
+    state.picFeeSelectedKeys = [];
+    callIfLoaded('attendance', 'renderAbsensiView');
+    return true;
+  }
+  // Room detail -> Monitor
+  if (state.view === 'room') {
+    state.view = 'monitor';
+    state.selectedRoomId = null;
+    replaceUrlToHash('#monitor');
+    renderAll();
+    return true;
+  }
+  // PIC Detail -> Data PIC
+  if (state.view === 'pic-detail') {
+    state.view = 'pic-data';
+    state.selectedPicId = null;
+    replaceUrlToHash('#pic-data');
+    renderAll();
+    return true;
+  }
+  // Account Detail / Logs -> Accounts
+  if (state.view === 'account-detail' || state.view === 'account-logs') {
+    state.view = 'accounts';
+    state.selectedAccountUid = null;
+    replaceUrlToHash('#accounts');
+    renderAll();
+    return true;
+  }
+  // Non-root views -> return to root ('monitor')
+  const rootViews = new Set(['monitor', 'workspace', 'apply', 'login', 'daftar']);
+  if (!rootViews.has(state.view)) {
+    state.view = 'monitor';
+    state.selectedRoomId = null;
+    state.selectedPicId = null;
+    state.selectedAccountUid = null;
+    replaceUrlToHash('#monitor');
+    renderAll();
+    return true;
+  }
+  return false;
+}
+
+window.addEventListener('camvis:overlay-open', () => {
+  pushMobileBackEntry('modal');
+});
+
+// Observe dynamic modal roots & bottom sheet so opening them pushes a mobile back entry
+['mobile-menu-sheet-root', 'rec-modal-root', 'fb-editor-modal-root', 'account-modal-root'].forEach((rid) => {
+  const el = document.getElementById(rid);
+  if (!el || typeof MutationObserver === 'undefined') return;
+  let hadChildren = el.children.length > 0;
+  new MutationObserver(() => {
+    const hasChildren = el.children.length > 0;
+    if (hasChildren && !hadChildren) {
+      pushMobileBackEntry(rid);
+    }
+    hadChildren = hasChildren;
+  }).observe(el, { childList: true });
+});
+
+window.addEventListener('popstate', () => {
+  if (suppressNextPopstate) {
+    suppressNextPopstate = false;
+    return;
+  }
+  if (!isMobileOrStandalone()) return;
+
+  // 1) Close open overlay / modal / bottom sheet first
+  if (closeTopActiveOverlay()) {
+    armMobileBackGuard();
+    return;
+  }
+
+  // 2) Navigate back from sub-view / secondary tab to parent view
+  if (handleMobileSubViewBack()) {
+    armMobileBackGuard();
+    return;
+  }
+
+  // 3) At root view with no overlay: double-back within 2s to exit
+  const now = Date.now();
+  if (now - lastRootBackPressAt < 2000) {
+    lastRootBackPressAt = 0;
+    mobileBackGuardArmed = false;
+    suppressNextPopstate = true;
+    try { history.back(); } catch (_) {}
+    return;
+  }
+  lastRootBackPressAt = now;
+  showToast('Tekan sekali lagi untuk keluar dari aplikasi', 'info');
+  armMobileBackGuard();
+});
+
+// Arm guard on first user interaction in mobile/standalone mode
+document.addEventListener('pointerdown', () => {
+  if (!mobileBackGuardArmed && isMobileOrStandalone()) {
+    armMobileBackGuard();
+  }
+}, { passive: true });
+
 window.addEventListener('hashchange', () => {
   if (!state.authResolved) return;
   guardAndResolveRoute();
@@ -2085,13 +2266,18 @@ function renderAll() {
   const isMemberProfileActive = selfPortalActive && state.view === 'my-profile';
   const isMemberAttendanceActive = selfPortalActive && state.view === 'my-attendance';
   const isMemberUangKasActive = selfPortalActive && state.view === 'my-uang-kas';
-  const isMemberPortalActive = isMemberProfileActive || isMemberAttendanceActive || isMemberUangKasActive;
+  const isMemberEdufairActive = selfPortalActive && state.view === 'my-edufair';
+  const isMemberPortalActive = isMemberProfileActive || isMemberAttendanceActive || isMemberUangKasActive || isMemberEdufairActive;
   const isRundownModule = state.view === 'monitor' || state.view === 'room' || isHistoryActive;
 
-  // Hide app chrome (top bar & footer) on Full-Screen Login Page
+  // Hide app chrome (top bar & footer) on Full-Screen Login Page & keep Login strictly Dark Mode
   const topHeader = document.querySelector('header.camvis-top-bar');
   if (topHeader) topHeader.classList.toggle('d-none', isLoginView);
   document.body.classList.toggle('is-login-page', isLoginView);
+  const targetTheme = isLoginView ? 'dark' : (userPreferredTheme || 'light');
+  if (document.documentElement.dataset.theme !== targetTheme) {
+    applyTheme(targetTheme, { persist: false, animate: false });
+  }
 
   const activeRooms = getActiveRoomList();
   const visibleActiveRooms = filterRoomsForCurrentUser(activeRooms);
@@ -2130,6 +2316,7 @@ function renderAll() {
   setNavBtnStyle('nav-bs-edufair', isBsEdufairActive);
   setNavBtnStyle('nav-reguler', isRegulerActive);
   setNavBtnStyle('nav-recruitment', isRecruitmentActive);
+  setNavBtnStyle('nav-member-edufair', isMemberEdufairActive);
   setNavBtnStyle('nav-member-profile', isMemberProfileActive);
   setNavBtnStyle('nav-member-attendance', isMemberAttendanceActive);
   setNavBtnStyle('nav-member-uang-kas', isMemberUangKasActive);
@@ -2408,13 +2595,18 @@ function applyUiStyle(styleKey, { persist = true, animate = false } = {}) {
   }
 }
 
+let userPreferredTheme = 'light';
+
 (function initTheme() {
-  let saved = 'dark';
+  let saved = 'light';
   try {
     const raw = localStorage.getItem(THEME_STORAGE_KEY);
     if (raw === 'light' || raw === 'dark') saved = raw;
   } catch (_) {}
-  applyTheme(saved, { persist: false, animate: false });
+  userPreferredTheme = saved;
+  const h = (window.location.hash || '').toLowerCase();
+  const isInitialLoginHash = !h || h === '#' || h === '#login' || h === '#daftar';
+  applyTheme(isInitialLoginHash ? 'dark' : saved, { persist: false, animate: false });
 })();
 
 (function initUiStyle() {
@@ -2433,6 +2625,7 @@ function applyUiStyle(styleKey, { persist = true, animate = false } = {}) {
 
 document.getElementById('btn-theme-toggle')?.addEventListener('click', () => {
   const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+  userPreferredTheme = next;
   applyTheme(next, { persist: true, animate: true });
 });
 
@@ -2455,6 +2648,7 @@ document.getElementById('nav-uang-kas')?.addEventListener('click', () => navigat
 document.getElementById('nav-bs-edufair')?.addEventListener('click', () => navigateTo('bs-edufair'));
 document.getElementById('nav-reguler')?.addEventListener('click', () => navigateTo('reguler'));
 document.getElementById('nav-recruitment')?.addEventListener('click', () => navigateTo('recruitment'));
+document.getElementById('nav-member-edufair')?.addEventListener('click', () => navigateTo('my-edufair'));
 document.getElementById('nav-member-profile')?.addEventListener('click', () => navigateTo('my-profile'));
 document.getElementById('nav-member-attendance')?.addEventListener('click', () => navigateTo('my-attendance'));
 document.getElementById('nav-member-uang-kas')?.addEventListener('click', () => navigateTo('my-uang-kas'));
@@ -3262,6 +3456,7 @@ document.addEventListener('click', (e) => {
     action.startsWith('absensi-') ||
     action.startsWith('picfee-') ||
     action.startsWith('member-att-') ||
+    action.startsWith('extra-att-') ||
     action.startsWith('room-evg-') ||
     action.startsWith('assign-') ||
     action.startsWith('kas-')
@@ -3362,6 +3557,9 @@ document.addEventListener('click', (e) => {
       }
       break;
     // ---- Portal Member (PIC) ----
+    case 'member-open-edufair':
+      navigateTo('my-edufair');
+      break;
     case 'member-open-profile':
       navigateTo('my-profile');
       break;

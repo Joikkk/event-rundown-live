@@ -331,7 +331,10 @@ function renderRecruitmentView() {
             <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-brand/15 text-brand-soft border border-brand/30">Open Recruitment</span>
             ${isArchived ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-700/70 text-slate-300 border border-line">Arsip</span>` : ''}
           </div>
-          <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">Recruitment (Oprec)</h1>
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">Recruitment (Oprec)</h1>
+            <span class="camvis-dev-badge inline-flex items-center px-2.5 py-0.5 rounded-full bg-orange-500/15 border border-orange-500/35 text-[10px] font-bold uppercase tracking-wider text-orange-300">Dalam Pengembangan</span>
+          </div>
           <p class="text-sm text-slate-400 mt-1">Kelola folder Open Recruitment per Gen, pantau progres pendaftar, follow-up WA/Email, dan atur form pendaftaran.</p>
         </div>
 

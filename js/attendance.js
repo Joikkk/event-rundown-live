@@ -1762,12 +1762,26 @@ async function toggleEventTransferStatus(evgId) {
 
 async function setPicFeePaymentStatusBulk(picId, evgIds = [], nextPaymentStatus = 'paid') {
   if (!requirePermission('picAttendanceWrite', 'Akun Anda tidak memiliki izin untuk mengubah status pembayaran PIC.')) return;
+  let blockedByPendingBudget = 0;
   const validIds = evgIds.filter((evgId) => {
     const rec = state.allPicAttendance?.[picId]?.[evgId];
-    return rec && rec.approvalStatus === 'approved';
+    if (!rec || rec.approvalStatus !== 'approved') return false;
+    if (nextPaymentStatus === 'paid') {
+      const liveTransfer = (state.eventGroups?.[evgId]?.transferStatus || rec.eventTransferStatus) === 'paid' ? 'paid' : 'pending';
+      if (liveTransfer !== 'paid') {
+        blockedByPendingBudget += 1;
+        return false;
+      }
+    }
+    return true;
   });
   if (validIds.length === 0) {
-    showToast('Tidak ada event Approved yang dipilih untuk diubah status bayarnya.', 'warning');
+    showToast(
+      blockedByPendingBudget > 0
+        ? 'Status event di All Data Event Budget masih Pending. Tandai event Paid terlebih dahulu sebelum menandai PIC Fee Paid.'
+        : 'Tidak ada event Approved yang dipilih untuk diubah status bayarnya.',
+      'warning'
+    );
     return;
   }
 
@@ -2040,6 +2054,236 @@ function buildEventGroupsIndex() {
   });
 }
 
+// ==================== 8B. ABSENSI LAINNYA (DILUAR INCHARGE) & PRIORITY SORTING ====================
+const EDU_FORBIDDEN_RE = /\bedu/i;
+const extraAttState = {
+  subscribedAll: false,
+  subscribedSelfPicId: '',
+  allByPic: {},
+  selfItems: {},
+  memberSubTab: 'incharge', // 'incharge' | 'diluar'
+  formOpen: false,
+  date: '',
+  startTime: '09:00',
+  endTime: '12:00',
+  jobDesc: '',
+  jobError: ''
+};
+
+function getStatusPriorityRank(key) {
+  // Pending / waiting approval / waiting payment on top; paid / done / clear / declined below
+  if (key === 'waiting_approval' || key === 'pending') return 0;
+  if (key === 'waiting') return 1;
+  if (key === 'paid' || key === 'approved' || key === 'clear' || key === 'done') return 2;
+  return 3; // rejected / declined
+}
+
+function ensureExtraAttendanceSubscribed({ all = false } = {}) {
+  if (!state.user || state.accountStatus === 'deactive') return;
+  if (all && state.isAdmin && hasPermission('picAttendanceRead')) {
+    if (!extraAttState.subscribedAll) {
+      extraAttState.subscribedAll = true;
+      const unsub = onValue(
+        ref(db, 'extraAttendance'),
+        (snap) => {
+          extraAttState.allByPic = snap.exists() ? (snap.val() || {}) : {};
+          if (state.view === 'absensi') renderAbsensiView();
+          else if (state.view === 'my-attendance') scheduleRender();
+        },
+        () => {}
+      );
+      state.extraAttendanceAllUnsub = () => {
+        unsub();
+        extraAttState.subscribedAll = false;
+      };
+    }
+    return;
+  }
+  const picId = state.linkedPicId;
+  if (picId && extraAttState.subscribedSelfPicId !== picId) {
+    unsubscribeKey('extraAttendanceSelfUnsub');
+    extraAttState.subscribedSelfPicId = picId;
+    const unsub = onValue(
+      ref(db, `extraAttendance/${picId}`),
+      (snap) => {
+        extraAttState.selfItems = snap.exists() ? (snap.val() || {}) : {};
+        if (state.view === 'my-attendance') scheduleRender();
+      },
+      () => {}
+    );
+    state.extraAttendanceSelfUnsub = () => {
+      unsub();
+      extraAttState.subscribedSelfPicId = '';
+    };
+  }
+}
+
+function getNormalizedExtraAttendanceList({ picIdOnly = '' } = {}) {
+  const rows = [];
+  const pushPicMap = (pid, map) => {
+    Object.entries(map || {}).forEach(([id, r]) => {
+      if (!r || typeof r !== 'object') return;
+      rows.push({
+        id,
+        picId: pid,
+        picName: String(r.picName || state.pics?.[pid]?.name || pid).trim(),
+        date: String(r.date || '').trim(),
+        startTime: String(r.startTime || '').trim(),
+        endTime: String(r.endTime || '').trim(),
+        jobDesc: String(r.jobDesc || '').trim(),
+        approvalStatus: r.approvalStatus === 'approved' ? 'approved' : (r.approvalStatus === 'declined' ? 'declined' : 'pending'),
+        createdAt: Number(r.createdAt || 0),
+        approvedBy: String(r.approvedBy || '').trim()
+      });
+    });
+  };
+  if (picIdOnly) {
+    const src = (extraAttState.selfItems && Object.keys(extraAttState.selfItems).length > 0 && picIdOnly === state.linkedPicId)
+      ? extraAttState.selfItems
+      : (extraAttState.allByPic?.[picIdOnly] || {});
+    pushPicMap(picIdOnly, src);
+  } else {
+    Object.entries(extraAttState.allByPic || {}).forEach(([pid, map]) => pushPicMap(pid, map));
+  }
+  return rows.sort((a, b) => {
+    const ra = getStatusPriorityRank(a.approvalStatus);
+    const rb = getStatusPriorityRank(b.approvalStatus);
+    if (ra !== rb) return ra - rb;
+    return (b.date || '').localeCompare(a.date || '') || (b.createdAt - a.createdAt);
+  });
+}
+
+function renderExtraAttendanceFormHtml() {
+  const todayStr = todayISO();
+  return `
+    <div class="bg-surface border border-brand/45 rounded-2xl p-4 sm:p-5 space-y-3">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h3 class="text-sm sm:text-base font-extrabold text-white">Tambah Absensi Lainnya</h3>
+          <p class="text-xs text-slate-400">Untuk pekerjaan di luar event Incharge &amp; di luar Edufair.</p>
+        </div>
+        <button type="button" data-action="extra-att-toggle-form" class="text-xs font-bold text-slate-400 hover:text-white px-2 py-1">Tutup</button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+        <div>
+          <label for="extra-att-date" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Tanggal *</label>
+          <input id="extra-att-date" type="date" value="${escapeHtml(extraAttState.date || todayStr)}"
+            class="w-full px-3 py-2 rounded-lg bg-canvas border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
+        </div>
+        <div>
+          <label for="extra-att-start" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Jam Mulai *</label>
+          <input id="extra-att-start" type="time" value="${escapeHtml(extraAttState.startTime || '09:00')}"
+            class="w-full px-3 py-2 rounded-lg bg-canvas border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
+        </div>
+        <div>
+          <label for="extra-att-end" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Jam Selesai *</label>
+          <input id="extra-att-end" type="time" value="${escapeHtml(extraAttState.endTime || '12:00')}"
+            class="w-full px-3 py-2 rounded-lg bg-canvas border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
+        </div>
+      </div>
+      <div class="text-xs">
+        <label for="extra-att-job" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">Pekerjaan *</label>
+        <input id="extra-att-job" type="text" maxlength="160" value="${escapeHtml(extraAttState.jobDesc || '')}"
+          placeholder="Contoh: Persiapan booth Open House, dokumentasi, bantu administrasi..."
+          class="w-full px-3 py-2 rounded-lg bg-canvas border ${extraAttState.jobError ? 'border-red-500' : 'border-line-strong'} text-white focus:border-brand focus:outline-none" />
+        <p id="extra-att-job-err" class="${extraAttState.jobError ? '' : 'd-none '}mt-1.5 text-xs font-semibold text-red-400 camvis-field-error">${escapeHtml(extraAttState.jobError || 'Lakukan Request Edufair')}</p>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button type="button" data-action="extra-att-toggle-form"
+          class="px-3.5 py-2 rounded-xl bg-elevated hover:bg-slate-700 border border-line-strong text-xs font-bold text-slate-300">Batal</button>
+        <button type="button" data-action="extra-att-save"
+          class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold">Simpan Absensi Lainnya</button>
+      </div>
+    </div>
+  `;
+}
+
+function bindExtraAttendanceJobInput() {
+  const jobEl = document.getElementById('extra-att-job');
+  const errEl = document.getElementById('extra-att-job-err');
+  if (!jobEl) return;
+  jobEl.addEventListener('input', () => {
+    const val = jobEl.value || '';
+    const hasEdu = EDU_FORBIDDEN_RE.test(val);
+    extraAttState.jobError = hasEdu ? 'Lakukan Request Edufair' : '';
+    if (errEl) {
+      errEl.textContent = 'Lakukan Request Edufair';
+      errEl.classList.toggle('d-none', !hasEdu);
+    }
+    jobEl.classList.toggle('border-red-500', hasEdu);
+  });
+}
+
+function renderDiluarInchargeBphTabHtml(canWrite) {
+  ensureExtraAttendanceSubscribed({ all: true });
+  const list = getNormalizedExtraAttendanceList();
+  const pendingCount = list.filter((r) => r.approvalStatus === 'pending').length;
+  const selfPicId = state.linkedPicId;
+
+  return `
+    <div class="space-y-4">
+      <div class="bg-surface border border-line rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-extrabold text-white">Absensi Diluar Incharge (Edufair &amp; Absensi Lainnya)</h2>
+          <p class="text-xs text-slate-400 mt-0.5">Approval Absensi Lainnya dari Member/BPH (${pendingCount} menunggu approval). Absensi Edufair tetap dikelola di modul Edufair.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          ${selfPicId ? `
+            <button type="button" data-action="extra-att-toggle-form"
+              class="px-3.5 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">
+              ${extraAttState.formOpen ? 'Tutup Form' : '+ Absensi Lainnya'}
+            </button>
+          ` : ''}
+          <button type="button" data-action="workspace-open-edufair"
+            class="px-3.5 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 text-xs font-bold transition-colors">
+            Buka Modul Edufair
+          </button>
+        </div>
+      </div>
+
+      ${extraAttState.formOpen ? renderExtraAttendanceFormHtml() : ''}
+
+      <div class="bg-surface border border-line rounded-2xl overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-line flex items-center justify-between gap-2">
+          <h3 class="text-sm font-extrabold text-white">Daftar Absensi Lainnya (${list.length})</h3>
+          <span class="text-[11px] text-slate-400">Urutan: Menunggu Approval di atas, Selesai di bawah</span>
+        </div>
+        ${list.length === 0
+          ? '<div class="p-8 text-center text-sm text-slate-400">Belum ada catatan Absensi Lainnya.</div>'
+          : `<div class="divide-y divide-line/70">
+              ${list.map((r) => {
+                const badge = r.approvalStatus === 'approved'
+                  ? '<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold">Approved</span>'
+                  : (r.approvalStatus === 'declined'
+                      ? '<span class="px-2 py-0.5 rounded-full bg-red-500/15 border border-red-500/40 text-red-300 text-[10px] font-bold">Declined</span>'
+                      : '<span class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/45 text-amber-300 text-[10px] font-bold">Waiting Approval</span>');
+                return `
+                  <div class="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="min-w-0 space-y-1">
+                      <div class="flex items-center gap-2 flex-wrap">
+                        <span class="text-sm font-extrabold text-white">${escapeHtml(r.picName)}</span>
+                        ${badge}
+                        <span class="text-xs font-mono text-slate-400">${escapeHtml(r.date ? formatDateReadable(r.date) : '-')} &bull; ${escapeHtml(r.startTime)}&ndash;${escapeHtml(r.endTime)}</span>
+                      </div>
+                      <div class="text-xs text-slate-300">Pekerjaan: <strong class="text-white">${escapeHtml(r.jobDesc)}</strong></div>
+                    </div>
+                    ${canWrite && r.approvalStatus === 'pending' ? `
+                      <div class="flex items-center gap-1.5 shrink-0">
+                        <button type="button" data-action="extra-att-approve" data-pic-id="${escapeHtml(r.picId)}" data-entry-id="${escapeHtml(r.id)}"
+                          class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-extrabold">Approve</button>
+                        <button type="button" data-action="extra-att-decline" data-pic-id="${escapeHtml(r.picId)}" data-entry-id="${escapeHtml(r.id)}"
+                          class="px-3 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-red-300 text-[11px] font-bold">Decline</button>
+                      </div>
+                    ` : ''}
+                  </div>
+                `;
+              }).join('')}
+            </div>`}
+      </div>
+    </div>
+  `;
+}
+
 function renderAbsensiView() {
   const container = document.getElementById('view-absensi');
   if (!container) return;
@@ -2054,7 +2298,10 @@ function renderAbsensiView() {
   container.dataset.mounted = '1';
 
   const canWrite = hasPermission('picAttendanceWrite');
-  const activeTab = state.absensiTab === 'pic-fee' ? 'pic-fee' : 'events';
+  const activeTab = state.absensiTab === 'pic-fee'
+    ? 'pic-fee'
+    : (state.absensiTab === 'extra' ? 'extra' : 'events');
+  const isDiluarMode = activeTab === 'extra';
   const showRecapLabel = canAccessSelfPortal();
 
   const headerHtml = `
@@ -2065,11 +2312,11 @@ function renderAbsensiView() {
           ${showRecapLabel ? 'Recap Absen &amp; Event Budget' : 'Absensi &amp; Event Budget'}
         </div>
         <div class="flex items-center gap-2.5 flex-wrap">
-          <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">${showRecapLabel ? 'Recap Absen &amp; Budget' : 'Absensi PIC &amp; Budget'}</h1>
-          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-orange-500/15 border border-orange-500/35 text-[10px] font-bold uppercase tracking-wider text-orange-300">Dalam Pengembangan</span>
+          <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">${showRecapLabel ? 'Recap Absensi &amp; Budget' : 'Recap Absensi PIC &amp; Budget'}</h1>
+          <span class="camvis-dev-badge inline-flex items-center px-2.5 py-0.5 rounded-full bg-orange-500/15 border border-orange-500/35 text-[10px] font-bold uppercase tracking-wider text-orange-300">Dalam Pengembangan</span>
         </div>
         <p class="text-sm text-slate-400 mt-1">
-          Verifikasi kehadiran PIC/BPH, approval, pantau total budget per Event Group, status transfer dana ke BPH, dan pembayaran fee per PIC.
+          Verifikasi kehadiran PIC/BPH (Incharge &amp; Diluar Incharge), approval, total budget per Event Group, dan pembayaran fee per PIC.
         </p>
       </div>
 
@@ -2086,7 +2333,7 @@ function renderAbsensiView() {
               ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
               : 'bg-surface border-line text-slate-300 hover:text-white hover:bg-elevated'
           }">
-          All Data Event &amp; Budget
+          Incharge &bull; Event &amp; Budget
         </button>
         <button type="button" data-action="absensi-tab" data-tab="pic-fee"
           class="px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-bold transition-colors ${
@@ -2094,11 +2341,25 @@ function renderAbsensiView() {
               ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
               : 'bg-surface border-line text-slate-300 hover:text-white hover:bg-elevated'
           }">
-          PIC Fee
+          Incharge &bull; PIC Fee
+        </button>
+        <button type="button" data-action="absensi-tab" data-tab="extra"
+          class="px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-bold transition-colors ${
+            isDiluarMode
+              ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
+              : 'bg-surface border-line text-slate-300 hover:text-white hover:bg-elevated'
+          }">
+          Diluar Incharge
         </button>
       </div>
     </div>
   `;
+
+  if (isDiluarMode) {
+    container.innerHTML = `<div class="space-y-6">${headerHtml}${renderDiluarInchargeBphTabHtml(canWrite)}</div>`;
+    bindExtraAttendanceJobInput();
+    return;
+  }
 
   if (activeTab === 'pic-fee') {
     container.innerHTML = `<div class="space-y-6">${headerHtml}${renderPicFeeTabHtml(canWrite)}</div>`;
@@ -2124,7 +2385,13 @@ function renderAllEventsBudgetTabHtml(canWrite) {
       if ((ev.date || '').includes(q)) return true;
       return ev.records.some((r) => (r.picName || '').toLowerCase().includes(q));
     })
-    .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (a.eventTitle || '').localeCompare(b.eventTitle || ''));
+    .sort((a, b) => {
+      const rankOf = (ev) => (ev.waitingApprovalCount > 0 ? 0 : (ev.transferStatus === 'pending' ? 1 : 2));
+      const ra = rankOf(a);
+      const rb = rankOf(b);
+      if (ra !== rb) return ra - rb;
+      return (b.date || '').localeCompare(a.date || '') || (a.eventTitle || '').localeCompare(b.eventTitle || '');
+    });
 
   // Grand Totals across all Event Groups
   const grandTotalBudget = allEvents.reduce((s, e) => s + e.totalBudget, 0);
@@ -2436,7 +2703,12 @@ function computePicFeeSummary(picId, picObj) {
         displayStatus: st
       };
     })
-    .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    .sort((a, b) => {
+      const ra = getStatusPriorityRank(a.displayStatus.key);
+      const rb = getStatusPriorityRank(b.displayStatus.key);
+      if (ra !== rb) return ra - rb;
+      return (b.date || '').localeCompare(a.date || '');
+    });
 
   let pendingFee = 0;
   let waitingFee = 0;
@@ -2590,6 +2862,8 @@ function renderPicFeeTabHtml(canWrite) {
               ${summary.records.map((rec) => {
                 const isApproved = rec.approvalStatus === 'approved';
                 const isPaid = rec.paymentStatus === 'paid';
+                const isEventBudgetPaid = rec.liveTransfer === 'paid';
+                const canMarkPaid = isApproved && (isPaid || isEventBudgetPaid);
                 const isSelected = selectedSet.has(rec.eventGroupId);
                 const canEditFee = canEditFeeLate && isRecordFeeEditable(rec);
                 const canEditLate = canEditFeeLate && isRecordLateEditable(rec);
@@ -2598,7 +2872,8 @@ function renderPicFeeTabHtml(canWrite) {
                     <div class="flex items-start gap-3 min-w-0">
                       ${selectMode && canWrite ? `
                         <input type="checkbox" data-action="picfee-toggle-item" data-evg-id="${escapeHtml(rec.eventGroupId)}"
-                          ${isSelected ? 'checked' : ''} ${!isApproved ? 'disabled' : ''}
+                          ${isSelected ? 'checked' : ''} ${!canMarkPaid ? 'disabled' : ''}
+                          title="${!isEventBudgetPaid && !isPaid ? 'Event di All Data Event Budget masih Pending' : ''}"
                           class="mt-1 w-4 h-4 rounded border-line-strong bg-canvas accent-brand cursor-pointer disabled:opacity-30 shrink-0" />
                       ` : ''}
                       <div class="min-w-0 space-y-1">
@@ -2613,7 +2888,7 @@ function renderPicFeeTabHtml(canWrite) {
                         </div>
                         <div class="text-xs text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-1">
                           <span>Event: <strong class="text-slate-200">${escapeHtml(rec.eventName || '-')}</strong></span>
-                          <span>Transfer Event BPH: <strong class="${rec.liveTransfer === 'paid' ? 'text-emerald-300' : 'text-orange-300'}">${rec.liveTransfer === 'paid' ? 'Paid' : 'Pending'}</strong></span>
+                          <span>Transfer Event BPH: <strong class="${isEventBudgetPaid ? 'text-emerald-300' : 'text-orange-300'}">${isEventBudgetPaid ? 'Paid' : 'Pending'}</strong></span>
                           ${isPaid && rec.paidAt ? `<span>Dibayar: <span class="text-emerald-300">${escapeHtml(formatDateTimeReadable(rec.paidAt))}</span></span>` : ''}
                         </div>
                         ${rec.approvalStatus === 'declined' && rec.declineReason ? `
@@ -2643,12 +2918,15 @@ function renderPicFeeTabHtml(canWrite) {
                       ` : ''}
                       ${canWrite && isApproved && !selectMode ? `
                         <button type="button" data-action="picfee-toggle-single-pay" data-pic-id="${escapeHtml(picId)}" data-evg-id="${escapeHtml(rec.eventGroupId)}" data-next="${isPaid ? 'unpaid' : 'paid'}"
-                          class="px-3 py-1.5 rounded-lg border text-xs font-extrabold transition-colors ${
+                          ${!isPaid && !isEventBudgetPaid ? 'disabled title="Event di All Data Event Budget masih Pending"' : ''}
+                          class="px-3 py-1.5 rounded-lg border text-xs font-extrabold transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
                             isPaid
                               ? 'bg-emerald-500/15 hover:bg-elevated border-emerald-500/40 text-emerald-300'
-                              : 'bg-emerald-500 hover:bg-emerald-400 border-emerald-400 text-slate-950'
+                              : (isEventBudgetPaid
+                                  ? 'bg-emerald-500 hover:bg-emerald-400 border-emerald-400 text-slate-950'
+                                  : 'bg-elevated border-line-strong text-slate-400')
                           }">
-                          ${isPaid ? 'Paid ✓ (Batalkan)' : 'Tandai Paid'}
+                          ${isPaid ? 'Paid ✓ (Batalkan)' : (isEventBudgetPaid ? 'Tandai Paid' : 'Terkunci (Event Pending)')}
                         </button>
                       ` : ''}
                     </div>
@@ -2840,7 +3118,12 @@ function renderMemberAttendanceSection(container, pic, subTabsHtml) {
         displayStatus
       };
     })
-    .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    .sort((a, b) => {
+      const ra = getStatusPriorityRank(a.displayStatus.key);
+      const rb = getStatusPriorityRank(b.displayStatus.key);
+      if (ra !== rb) return ra - rb;
+      return (b.date || '').localeCompare(a.date || '');
+    });
 
   const WAITING_BUCKET_KEYS = new Set(['waiting', 'pending', 'waiting_approval']);
   const rawFilter = state.memberAttendanceFilter || 'all';
@@ -3006,14 +3289,93 @@ function renderMemberAttendanceSection(container, pic, subTabsHtml) {
       </div>
     `;
 
+  const activeSubTab = extraAttState.memberSubTab === 'diluar' ? 'diluar' : 'incharge';
+  const subPageBarHtml = `
+    <div class="flex items-center gap-2 flex-wrap">
+      <button type="button" data-action="member-att-subpage" data-subtab="incharge"
+        class="px-4 py-2 rounded-xl border text-xs sm:text-sm font-extrabold transition-colors ${
+          activeSubTab === 'incharge'
+            ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-300'
+            : 'bg-surface border-line text-slate-300 hover:text-white'
+        }">
+        Incharge (Event)
+      </button>
+      <button type="button" data-action="member-att-subpage" data-subtab="diluar"
+        class="px-4 py-2 rounded-xl border text-xs sm:text-sm font-extrabold transition-colors ${
+          activeSubTab === 'diluar'
+            ? 'bg-sky-500/15 border-sky-500/45 text-sky-300'
+            : 'bg-surface border-line text-slate-300 hover:text-white'
+        }">
+        Diluar Incharge (Edufair &amp; Lainnya)
+      </button>
+    </div>
+  `;
+
+  if (activeSubTab === 'diluar') {
+    const selfPicId = pic?.id || state.linkedPicId || '';
+    ensureExtraAttendanceSubscribed({ all: false });
+    const myExtraList = getNormalizedExtraAttendanceList({ picIdOnly: selfPicId });
+    container.innerHTML = `
+      ${subTabsHtml}
+      ${subPageBarHtml}
+
+      <!-- Absensi Edufair Saya (Member / Ca-BPH / BPH) -->
+      ${renderMemberEdufairAttendanceHtml(pic)}
+
+      <!-- Absensi Lainnya (di luar Edufair) -->
+      <div class="space-y-4">
+        <div class="bg-surface border border-line rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-sm sm:text-base font-extrabold text-white">Absensi Lainnya</h2>
+            <p class="text-xs text-slate-400 mt-0.5">Catat pekerjaan di luar event Incharge &amp; di luar Edufair (tanpa wajib assignment Edufair).</p>
+          </div>
+          <button type="button" data-action="extra-att-toggle-form"
+            class="px-3.5 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">
+            ${extraAttState.formOpen ? 'Tutup Form' : '+ Absensi Lainnya'}
+          </button>
+        </div>
+
+        ${extraAttState.formOpen ? renderExtraAttendanceFormHtml() : ''}
+
+        <div class="bg-surface border border-line rounded-2xl overflow-hidden">
+          <div class="px-5 py-3.5 border-b border-line flex items-center justify-between gap-2">
+            <h3 class="text-sm font-extrabold text-white">Riwayat Absensi Lainnya (${myExtraList.length})</h3>
+            <span class="text-[11px] text-slate-400">Menunggu Approval di atas</span>
+          </div>
+          ${myExtraList.length === 0
+            ? '<div class="p-8 text-center text-sm text-slate-400">Belum ada catatan Absensi Lainnya.</div>'
+            : `<div class="divide-y divide-line/70">
+                ${myExtraList.map((r) => {
+                  const badge = r.approvalStatus === 'approved'
+                    ? '<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold">Approved</span>'
+                    : (r.approvalStatus === 'declined'
+                        ? '<span class="px-2 py-0.5 rounded-full bg-red-500/15 border border-red-500/40 text-red-300 text-[10px] font-bold">Declined</span>'
+                        : '<span class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/45 text-amber-300 text-[10px] font-bold">Waiting Approval</span>');
+                  return `
+                    <div class="px-5 py-3.5 space-y-1">
+                      <div class="flex items-center gap-2 flex-wrap">
+                        <span class="text-sm font-bold text-white">${escapeHtml(r.date ? formatDateReadable(r.date) : '-')}</span>
+                        ${badge}
+                        <span class="text-xs font-mono text-slate-400">${escapeHtml(r.startTime)}&ndash;${escapeHtml(r.endTime)}</span>
+                      </div>
+                      <div class="text-xs text-slate-300">Pekerjaan: <strong class="text-white">${escapeHtml(r.jobDesc)}</strong></div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>`}
+        </div>
+      </div>
+    `;
+    bindExtraAttendanceJobInput();
+    return;
+  }
+
   container.innerHTML = `
     ${subTabsHtml}
+    ${subPageBarHtml}
 
     <!-- Summary Counters -->
     ${summaryGridHtml}
-
-    <!-- Absensi Edufair Saya (Member / Ca-BPH / BPH) -->
-    ${renderMemberEdufairAttendanceHtml(pic)}
 
     <!-- Status Filter Chips -->
     <div class="flex items-center gap-1.5 flex-wrap">
@@ -3817,7 +4179,10 @@ function renderUangKasView() {
           <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
           Keuangan Kas PIC
         </div>
-        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">Uang Kas PIC</h1>
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">Uang Kas PIC</h1>
+          <span class="camvis-dev-badge inline-flex items-center px-2.5 py-0.5 rounded-full bg-orange-500/15 border border-orange-500/35 text-[10px] font-bold uppercase tracking-wider text-orange-300">Dalam Pengembangan</span>
+        </div>
         <p class="text-sm text-slate-400 mt-1">Kelola saldo uang kas per Generasi, target nominal, approval pembayaran PIC, potongan telat hadir, dan audit log keluar-masuk.</p>
       </div>
       ${renderUangKasLedgerHtml({ readOnly: false })}
@@ -4376,12 +4741,115 @@ function handleAttendanceAction(action, actionEl) {
     case 'absensi-tab':
       state.absensiTab = actionEl.dataset.tab === 'uang-kas'
         ? 'uang-kas'
-        : (actionEl.dataset.tab === 'pic-fee' ? 'pic-fee' : 'events');
+        : (actionEl.dataset.tab === 'pic-fee'
+            ? 'pic-fee'
+            : (actionEl.dataset.tab === 'extra' ? 'extra' : 'events'));
       state.picFeeSelectedPicId = null;
       state.picFeeSelectMode = false;
       state.picFeeSelectedKeys = [];
       renderAbsensiView();
       return true;
+    case 'member-att-subpage':
+      extraAttState.memberSubTab = actionEl.dataset.subtab === 'diluar' ? 'diluar' : 'incharge';
+      scheduleRender();
+      return true;
+    case 'extra-att-toggle-form':
+      extraAttState.formOpen = !extraAttState.formOpen;
+      if (extraAttState.formOpen && !extraAttState.date) extraAttState.date = todayISO();
+      extraAttState.jobError = '';
+      if (state.view === 'absensi') renderAbsensiView();
+      else scheduleRender();
+      return true;
+    case 'extra-att-save': {
+      const picId = state.linkedPicId;
+      if (!picId) {
+        showToast('Akun Anda belum tertaut ke Data PIC.', 'error');
+        return true;
+      }
+      const date = String(document.getElementById('extra-att-date')?.value || '').trim();
+      const startTime = String(document.getElementById('extra-att-start')?.value || '').trim();
+      const endTime = String(document.getElementById('extra-att-end')?.value || '').trim();
+      const jobDesc = clampText(document.getElementById('extra-att-job')?.value || '', 160);
+      extraAttState.date = date;
+      extraAttState.startTime = startTime;
+      extraAttState.endTime = endTime;
+      extraAttState.jobDesc = jobDesc;
+
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        showToast('Tanggal wajib diisi dengan format yang benar.', 'error');
+        return true;
+      }
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(endTime) || endTime <= startTime) {
+        showToast('Jam Mulai dan Jam Selesai wajib valid (Jam Selesai > Jam Mulai).', 'error');
+        return true;
+      }
+      if (!jobDesc) {
+        showToast('Kolom Pekerjaan wajib diisi.', 'error');
+        return true;
+      }
+      if (EDU_FORBIDDEN_RE.test(jobDesc)) {
+        extraAttState.jobError = 'Lakukan Request Edufair';
+        const errEl = document.getElementById('extra-att-job-err');
+        const jobEl = document.getElementById('extra-att-job');
+        if (errEl) {
+          errEl.textContent = 'Lakukan Request Edufair';
+          errEl.classList.remove('d-none');
+        }
+        if (jobEl) {
+          jobEl.classList.add('border-red-500');
+          jobEl.focus();
+        }
+        showToast('Lakukan Request Edufair', 'error');
+        return true;
+      }
+
+      const nowTs = serverNow();
+      const actor = getActorLabel();
+      const picName = String(state.memberPic?.name || state.pics?.[picId]?.name || actor).trim();
+      const entryId = push(ref(db, `extraAttendance/${picId}`)).key;
+      update(ref(db, `extraAttendance/${picId}/${entryId}`), {
+        picId,
+        picName,
+        date,
+        startTime,
+        endTime,
+        jobDesc,
+        approvalStatus: 'pending',
+        createdAt: nowTs,
+        createdBy: actor,
+        updatedAt: nowTs,
+        updatedBy: actor
+      }).then(() => {
+        extraAttState.formOpen = false;
+        extraAttState.jobDesc = '';
+        extraAttState.jobError = '';
+        showToast('Absensi Lainnya disimpan & menunggu approval.', 'success');
+        if (state.view === 'absensi') renderAbsensiView();
+        else scheduleRender();
+      }).catch((err) => handleWriteError(err, 'Gagal menyimpan Absensi Lainnya.'));
+      return true;
+    }
+    case 'extra-att-approve':
+    case 'extra-att-decline': {
+      if (!requirePermission('picAttendanceWrite', 'Akun Anda tidak memiliki izin untuk memverifikasi Absensi Lainnya.')) return true;
+      const pid = actionEl.dataset.picId;
+      const eid = actionEl.dataset.entryId;
+      if (!pid || !eid) return true;
+      const nextStatus = action === 'extra-att-approve' ? 'approved' : 'declined';
+      const nowTs = serverNow();
+      const actor = getActorLabel();
+      update(ref(db, `extraAttendance/${pid}/${eid}`), {
+        approvalStatus: nextStatus,
+        approvedBy: actor,
+        approvedAt: nowTs,
+        updatedAt: nowTs,
+        updatedBy: actor
+      }).then(() => {
+        showToast(nextStatus === 'approved' ? 'Absensi Lainnya disetujui.' : 'Absensi Lainnya ditolak.', 'success');
+        renderAbsensiView();
+      }).catch((err) => handleWriteError(err, 'Gagal memperbarui status Absensi Lainnya.'));
+      return true;
+    }
     case 'absensi-toggle-event': {
       const evgId = actionEl.dataset.evgId || '';
       state.absensiExpandedDate = state.absensiExpandedDate === evgId ? null : evgId;
@@ -4468,7 +4936,9 @@ function handleAttendanceAction(action, actionEl) {
       if (preset === 'waiting') {
         state.picFeeSelectedKeys = summary.records.filter((r) => r.displayStatus.key === 'waiting').map((r) => r.eventGroupId);
       } else if (preset === 'approved') {
-        state.picFeeSelectedKeys = summary.records.filter((r) => r.approvalStatus === 'approved').map((r) => r.eventGroupId);
+        state.picFeeSelectedKeys = summary.records
+          .filter((r) => r.approvalStatus === 'approved' && (r.liveTransfer === 'paid' || r.paymentStatus === 'paid'))
+          .map((r) => r.eventGroupId);
       } else {
         state.picFeeSelectedKeys = [];
       }

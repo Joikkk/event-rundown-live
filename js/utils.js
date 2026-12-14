@@ -545,11 +545,17 @@ function hideGlobalAlert() {
 }
 
 function openModal(id) {
-  document.getElementById(id).classList.remove('d-none');
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.classList.remove('d-none');
+  try {
+    window.dispatchEvent(new CustomEvent('camvis:overlay-open', { detail: { id } }));
+  } catch (_) {}
 }
 
 function closeModal(id) {
-  document.getElementById(id).classList.add('d-none');
+  const el = document.getElementById(id);
+  if (el) el.classList.add('d-none');
 }
 
 function openConfirm({ title, message, okText = 'Ya, Lanjutkan', cancelText = 'Batal', danger = false, onConfirm }) {

@@ -2192,29 +2192,7 @@ html[data-theme="light"] .jtb-seg.is-busy-red {
   --busy-fg: #A61C26;
 }
 
-/* Login Overlay in Light Mode */
-html[data-theme="light"] .camvis-login-overlay {
-  background:
-    radial-gradient(ellipse 68% 58% at 28% 54%, rgba(184, 206, 200, 0.55) 0%, rgba(184, 206, 200, 0.15) 45%, rgba(237, 232, 223, 0) 74%),
-    linear-gradient(165deg, #EDE8DF 0%, #E5DFD3 56%, #EDE8DF 100%);
-}
-html[data-theme="light"] .camvis-login-back {
-  background: rgba(250, 248, 244, 0.85);
-  color: var(--cm-marea-deep);
-  border-color: var(--cm-line-strong);
-}
-html[data-theme="light"] .camvis-login-card {
-  background: rgba(250, 248, 244, 0.94);
-  border-color: var(--cm-line-strong);
-  box-shadow: 0 20px 50px rgba(42, 73, 88, 0.14);
-}
-html[data-theme="light"] .camvis-login-btn {
-  background: var(--cm-marea);
-  color: var(--cm-paper-hi);
-}
-html[data-theme="light"] .camvis-login-btn:hover:not(:disabled) {
-  background: var(--cm-marea-deep);
-}
+/* Login Overlay & Card stay strictly Dark Mode regardless of app theme */
 
 /* ==================== SMOOTH TRANSITIONS, FADE ANIMATIONS & REDUCED MOTION ==================== */
 @keyframes camvisViewFadeIn {
@@ -4593,6 +4571,11 @@ body.is-login-page main {
   width: 100%;
   background: transparent;
 }
+/* Login Page always stays Dark Mode regardless of app theme */
+body.is-login-page,
+.camvis-login-page {
+  color-scheme: dark;
+}
 .camvis-login-field input.camvis-login-input {
   background: transparent !important;
   background-color: transparent !important;
@@ -4600,14 +4583,14 @@ body.is-login-page main {
   border-radius: 0 !important;
   box-shadow: none !important;
 }
-html[data-theme="light"] .camvis-login-field {
-  background: rgba(255, 255, 255, 0.72);
-  border-color: rgba(42, 73, 88, 0.24);
+/* Crisp semantic badge & warning contrast in White Mode Glassmorphism */
+html[data-theme="light"] .camvis-dev-badge {
+  background-color: rgba(234, 88, 12, 0.12) !important;
+  border-color: rgba(234, 88, 12, 0.42) !important;
+  color: #9a3412 !important;
 }
-html[data-theme="light"] .camvis-login-field:focus-within {
-  background: rgba(255, 255, 255, 0.94);
-  border-color: var(--cm-marea);
-  box-shadow: 0 0 0 3px rgba(42, 73, 88, 0.14);
+html[data-theme="light"] .camvis-field-error {
+  color: #dc2626 !important;
 }
 @media (max-width: 767px) {
   body.is-login-page #toast-container {
