@@ -1741,6 +1741,8 @@ html[data-theme="light"] .bg-emerald-500\/30 {
   background-color: rgba(16, 185, 129, 0.16) !important;
 }
 html[data-theme="light"] .border-emerald-400,
+html[data-theme="light"] .border-emerald-400\/40,
+html[data-theme="light"] .border-emerald-400\/45,
 html[data-theme="light"] .border-emerald-400\/60,
 html[data-theme="light"] .border-emerald-500,
 html[data-theme="light"] .border-emerald-500\/25,
@@ -1762,6 +1764,7 @@ html[data-theme="light"] .text-yellow-300 {
   color: #8A4A06 !important;
 }
 html[data-theme="light"] .bg-amber-500\/10,
+html[data-theme="light"] .bg-amber-500\/12,
 html[data-theme="light"] .bg-amber-500\/15,
 html[data-theme="light"] .bg-amber-500\/20,
 html[data-theme="light"] .bg-amber-500\/25 {
@@ -1857,15 +1860,20 @@ html[data-theme="light"] .hover\:text-red-200:hover {
 
 /* Sky / Gen Badges & Info Tags */
 html[data-theme="light"] .text-sky-100,
+html[data-theme="light"] .text-sky-200,
 html[data-theme="light"] .text-sky-300,
-html[data-theme="light"] .text-sky-300\/80 {
+html[data-theme="light"] .text-sky-300\/80,
+html[data-theme="light"] .text-sky-400 {
   color: #164E6D !important;
 }
 html[data-theme="light"] .bg-sky-500\/10,
+html[data-theme="light"] .bg-sky-500\/12,
 html[data-theme="light"] .bg-sky-500\/15,
 html[data-theme="light"] .bg-sky-500\/20 {
   background-color: rgba(22, 78, 109, 0.13) !important;
 }
+html[data-theme="light"] .border-sky-400\/40,
+html[data-theme="light"] .border-sky-400\/45,
 html[data-theme="light"] .border-sky-400\/60,
 html[data-theme="light"] .border-sky-500\/35,
 html[data-theme="light"] .border-sky-500\/40,
