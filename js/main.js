@@ -1275,6 +1275,14 @@ function updateAuthUI() {
     el.classList.toggle('d-none', !masterActive);
   });
 
+  // Simplify topbar exclusively for Pendaftar (hide theme toggle, Live Sync, clock, UI style switchers)
+  ['btn-theme-toggle', 'sync-indicator', 'header-clock-box', 'btn-ui-style-desktop'].forEach((id) => {
+    document.getElementById(id)?.classList.toggle('d-none', applicantActive);
+  });
+  if (applicantActive) {
+    document.getElementById('btn-mobile-uistyle')?.classList.add('d-none');
+  }
+
   // Activate 3-section grouped desktop sidebar exclusively for Ca-BPH & BPH
   const isGroupedSidebarRole = caBphActive || bphActive;
   const desktopNavEl = document.getElementById('desktop-main-nav');

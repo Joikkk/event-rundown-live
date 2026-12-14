@@ -694,7 +694,7 @@
                 ".write": "auth != null && auth.uid === $uid && data.parent().exists() && data.parent().child('status').val() === 'draft' && !data.parent().child('submittedAt').exists() && root.child('recruitment/activePeriodId').val() === $periodId && root.child('recruitment/periods').child($periodId).child('config/isOpen').val() === true && (!root.child('recruitment/periods').child($periodId).child('config/closeAt').exists() || root.child('recruitment/periods').child($periodId).child('config/closeAt').val() === null || now < root.child('recruitment/periods').child($periodId).child('config/closeAt').val())"
               },
               "submittedAt": {
-                ".write": "auth != null && auth.uid === $uid && data.parent().exists() && !data.exists() && data.parent().child('status').val() === 'draft' && root.child('recruitment/activePeriodId').val() === $periodId && root.child('recruitment/periods').child($periodId).child('config/isOpen').val() === true && (!root.child('recruitment/periods').child($periodId).child('config/closeAt').exists() || root.child('recruitment/periods').child($periodId).child('config/closeAt').val() === null || now < root.child('recruitment/periods').child($periodId).child('config/closeAt').val())",
+                ".write": "auth != null && auth.uid === $uid && data.parent().exists() && !data.exists() && data.parent().child('status').val() === 'draft' && root.child('recruitment/activePeriodId').val() === $periodId",
                 ".validate": "newData.isNumber() && newData.val() > 0"
               },
               "status": {

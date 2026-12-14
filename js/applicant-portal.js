@@ -20,6 +20,7 @@ let applicantResults = {};
 let autosaveTimer = null;
 let countdownInterval = null;
 let lastSavedAt = 0;
+let autoSubmitInFlight = false;
 
 function unsubscribeApplicantData() {
   if (Array.isArray(state.applicantUnsubs)) {
@@ -34,6 +35,7 @@ function unsubscribeApplicantData() {
   periodMeta = null;
   liveActivePeriodId = null;
   applicantResults = {};
+  autoSubmitInFlight = false;
 }
 
 function subscribeApplicantData(periodId, uid) {
@@ -215,6 +217,40 @@ async function submitApplicantForm() {
   }
 }
 
+async function autoSubmitClosedCompleteApplicant() {
+  if (autoSubmitInFlight || isApplicantSubmitted()) return;
+  const periodId = state.applicantPeriodId;
+  const uid = state.user?.uid;
+  const app = state.applicantData;
+  if (!periodId || !uid || !app || (app.status || 'draft') !== 'draft') return;
+
+  const sections = getSortedSections(state.applicantSections, false);
+  const formVersion = Number(state.applicantConfig?.formVersion) || 1;
+  const liveProgress = computeApplicantProgress(
+    state.applicantSections,
+    state.applicantForms,
+    state.applicantPhoto,
+    formVersion
+  );
+  if (!isApplicantProgress100(sections, liveProgress)) return;
+
+  autoSubmitInFlight = true;
+  try {
+    const now = serverNow();
+    await update(ref(db), {
+      [`recruitment/periods/${periodId}/applicants/${uid}/submittedAt`]: now
+    });
+    state.applicantData = {
+      ...(state.applicantData || {}),
+      submittedAt: now
+    };
+  } catch (err) {
+    console.warn('Auto-submit saat form ditutup gagal menulis ke RTDB:', err?.code || err?.message || err);
+  } finally {
+    autoSubmitInFlight = false;
+  }
+}
+
 function formatCountdownText(closeAt) {
   if (!closeAt) return 'Tidak ada batas waktu';
   const diff = Number(closeAt) - serverNow();
@@ -340,10 +376,16 @@ function renderApplicantPortalView({ force = false } = {}) {
   const pct = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
   const isComplete100 = isApplicantProgress100(sections, liveProgress);
   const periodName = periodMeta?.name || `Open Recruitment ${periodMeta?.gen || ''}`.trim();
+  const isClosed = !isFormOpen;
+  const shouldAutoSubmit = !isSubmitted && isClosed && isComplete100 && Boolean(state.applicantData);
+  if (shouldAutoSubmit) {
+    autoSubmitClosedCompleteApplicant();
+  }
+  const showPostSubmitView = isSubmitted || shouldAutoSubmit;
 
-  const statusBanner = renderApplicantStatusBanner(app.status, editable, isFormOpen, isSubmitted);
+  const statusBanner = renderApplicantStatusBanner(app.status, editable, isFormOpen, showPostSubmitView, isComplete100);
 
-  if (isSubmitted) {
+  if (showPostSubmitView) {
     state.applicantActiveSectionId = null;
     el.dataset.activeSection = '';
     el.dataset.editable = '0';
@@ -420,6 +462,10 @@ function renderApplicantPortalView({ force = false } = {}) {
     return;
   }
 
+  const isClosedIncomplete = isClosed && !isComplete100 && totalCount > 0;
+  const progressTextCls = isClosedIncomplete ? 'text-red-400' : (isComplete100 ? 'text-emerald-400' : 'text-brand');
+  const progressBarCls = isClosedIncomplete ? 'bg-red-500' : (isComplete100 ? 'bg-emerald-400' : 'bg-brand');
+
   if (state.applicantActiveSectionId) {
     const activeSec = sections.find((s) => s.id === state.applicantActiveSectionId);
     if (activeSec) {
@@ -489,10 +535,10 @@ function renderApplicantPortalView({ force = false } = {}) {
         <div class="space-y-1.5 pt-1">
           <div class="flex items-center justify-between text-xs">
             <span class="font-bold text-slate-300">Progres Pengisian</span>
-            <span class="font-mono font-extrabold ${isComplete100 ? 'text-emerald-400' : 'text-brand'}">${completedCount}/${totalCount} sub-folder (${pct}%)</span>
+            <span class="font-mono font-extrabold ${progressTextCls}">${completedCount}/${totalCount} sub-folder (${pct}%)</span>
           </div>
           <div class="h-2.5 w-full rounded-full bg-canvas border border-line overflow-hidden">
-            <div class="h-full rounded-full ${isComplete100 ? 'bg-emerald-400' : 'bg-brand'} transition-all duration-300" style="width: ${pct}%"></div>
+            <div class="h-full rounded-full ${progressBarCls} transition-all duration-300" style="width: ${pct}%"></div>
           </div>
         </div>
       </div>
@@ -615,7 +661,7 @@ function renderApplicantScheduleCards() {
   `;
 }
 
-function renderApplicantStatusBanner(status, editable, isFormOpen, isSubmitted = false) {
+function renderApplicantStatusBanner(status, editable, isFormOpen, isSubmitted = false, isComplete100 = false) {
   const decisions = getAnnouncedStageDecisions();
   const hasAnnouncedFail = decisions.some(([, v]) => v === 'fail');
   const hasAnnouncedFinalPass = applicantResults?.final === 'pass';
@@ -662,6 +708,14 @@ function renderApplicantStatusBanner(status, editable, isFormOpen, isSubmitted =
       <div class="camvis-post-submit-banner p-4 sm:p-5 rounded-2xl bg-sky-500/12 border border-sky-400/40 text-xs sm:text-sm text-sky-200 leading-relaxed">
         <div class="font-bold text-sky-100 mb-1">Menunggu Pengumuman</div>
         Formulir pendaftaran kamu telah berhasil di-submit dan dikunci. Tim Camvis akan meninjau berkas kamu — pantau halaman ini secara berkala untuk informasi pengumuman dan jadwal seleksi berikutnya.
+      </div>
+    `;
+  }
+  if (!editable && !isFormOpen && !isComplete100) {
+    return `
+      <div id="apply-closed-incomplete-banner" class="p-4 sm:p-5 rounded-2xl bg-red-500/15 border border-red-500/45 text-xs sm:text-sm text-red-200 leading-relaxed">
+        <div class="font-bold text-red-100 mb-1">Pendaftaran Belum Selesai &amp; Form Sudah Ditutup</div>
+        Silahkan hubungi admin Campus Visit jika ingin melanjutkan pengisian. Max h+1 penutupan form.
       </div>
     `;
   }

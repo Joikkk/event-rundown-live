@@ -1626,7 +1626,7 @@ async function handleRecruitmentAction(action, actionEl) {
                 patch[`recruitment/periods/${periodId}/applicants/${a.uid}/status`] = 'passed';
               }
               patch[`recruitment/periods/${periodId}/applicants/${a.uid}/eliminatedAt`] = null;
-            } else if (dec === 'pass' && a.status === 'eliminated') {
+            } else if (dec === 'pass' && (a.status === 'eliminated' || (a.status || 'draft') === 'draft')) {
               patch[`recruitment/periods/${periodId}/applicants/${a.uid}/status`] = 'in_selection';
               patch[`recruitment/periods/${periodId}/applicants/${a.uid}/eliminatedAt`] = null;
             }
@@ -1651,7 +1651,7 @@ async function handleRecruitmentAction(action, actionEl) {
               } else if (stage === 'final' && dec === 'pass' && state.recruitmentApplicants[a.uid].status !== 'activated') {
                 state.recruitmentApplicants[a.uid].status = 'passed';
                 state.recruitmentApplicants[a.uid].eliminatedAt = null;
-              } else if (dec === 'pass' && state.recruitmentApplicants[a.uid].status === 'eliminated') {
+              } else if (dec === 'pass' && (state.recruitmentApplicants[a.uid].status === 'eliminated' || (state.recruitmentApplicants[a.uid].status || 'draft') === 'draft')) {
                 state.recruitmentApplicants[a.uid].status = 'in_selection';
                 state.recruitmentApplicants[a.uid].eliminatedAt = null;
               }
@@ -2015,12 +2015,18 @@ function getStageAspects(stage) {
 }
 
 function getStageApplicants(stage) {
-  const all = Object.entries(state.recruitmentApplicants || {})
-    .filter(([, a]) => a && typeof a === 'object' && a.status !== 'deleted' && a.status !== 'draft')
-    .map(([uid, a]) => ({ uid, ...a }));
+  const activeSections = getSortedSections(state.recruitmentSections, false);
   const stageMeta = getActiveSelectionStages().find((s) => s.key === stage);
-  if (!stageMeta || !stageMeta.prev) return all;
-  return all.filter((a) => {
+  const isFirstStage = !stageMeta || !stageMeta.prev;
+  const nonDeleted = Object.entries(state.recruitmentApplicants || {})
+    .filter(([, a]) => a && typeof a === 'object' && a.status !== 'deleted')
+    .map(([uid, a]) => ({ uid, ...a }));
+  if (isFirstStage) {
+    return nonDeleted.filter(
+      (a) => (a.status || 'draft') !== 'draft' || getApplicantProgressStats(a, activeSections).isComplete
+    );
+  }
+  return nonDeleted.filter((a) => {
     const prevDec = recruitmentSelection?.[a.uid]?.[stageMeta.prev]?.decision;
     const hasOwn = stage === 'final'
       ? Boolean(recruitmentSelection?.[a.uid]?.final)
