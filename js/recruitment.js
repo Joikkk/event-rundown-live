@@ -1840,14 +1840,35 @@ async function handleRecruitmentAction(action, actionEl) {
       slots.forEach((s) => {
         counts[s.id] = eligible.filter((a) => assigns?.[a.uid]?.[stage] === s.id).length;
       });
+      // Fisher-Yates shuffle so allocation order is randomized
+      const shuffled = [...unassigned];
+      for (let i = shuffled.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+      }
       const patch = {};
       const assignedPairs = [];
-      unassigned.forEach((a) => {
-        const avail = slots.find((s) => (counts[s.id] || 0) < (Number(s.capacity) || 1));
-        if (avail) {
+      let rrCursor = 0;
+      shuffled.forEach((a) => {
+        // Pick least-filled slot under capacity, breaking ties round-robin across slots
+        let chosen = null;
+        let minCount = Infinity;
+        for (let step = 0; step < slots.length; step += 1) {
+          const idx = (rrCursor + step) % slots.length;
+          const s = slots[idx];
+          const c = counts[s.id] || 0;
+          const cap = Number(s.capacity) || 1;
+          if (c < cap && c < minCount) {
+            minCount = c;
+            chosen = { slot: s, idx };
+          }
+        }
+        if (chosen) {
+          const avail = chosen.slot;
           patch[`recruitment/periods/${periodId}/schedules/assignments/${a.uid}/${stage}`] = avail.id;
           counts[avail.id] = (counts[avail.id] || 0) + 1;
           assignedPairs.push({ uid: a.uid, slotId: avail.id });
+          rrCursor = (chosen.idx + 1) % slots.length;
         }
       });
       if (assignedPairs.length === 0) {
