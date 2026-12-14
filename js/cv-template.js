@@ -102,7 +102,7 @@ function closeCvPreviewModal() {
   document.body.classList.remove('cv-print-active');
 }
 
-function openCvPreviewModal(payload) {
+function openCvPreviewModal(payload, { autoPrint = false } = {}) {
   closeCvPreviewModal();
   const overlay = document.createElement('div');
   overlay.id = 'cv-preview-modal-root';
@@ -133,6 +133,14 @@ function openCvPreviewModal(payload) {
   overlay.addEventListener('click', (e) => {
     if (e.target === overlay) closeCvPreviewModal();
   });
+
+  if (autoPrint) {
+    setTimeout(() => {
+      if (document.getElementById('cv-preview-modal-root')) {
+        window.print();
+      }
+    }, 180);
+  }
 }
 
 export {
