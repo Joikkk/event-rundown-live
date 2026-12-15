@@ -31,6 +31,25 @@ h1, h2, h3, .jtb-title {
   letter-spacing: -0.015em;
 }
 
+/* Stable fixed-width clock so seconds ticking never shifts header controls */
+#header-clock-box {
+  flex-shrink: 0;
+  justify-content: center;
+}
+#header-clock {
+  display: inline-block;
+  width: 60px;
+  text-align: center;
+  white-space: nowrap;
+  flex-shrink: 0;
+  line-height: 1.2;
+}
+@media (min-width: 640px) {
+  #header-clock {
+    width: 82px;
+  }
+}
+
 @media (max-width: 767px) {
   input, select, textarea {
     font-size: 16px;
@@ -53,6 +72,7 @@ h1, h2, h3, .jtb-title {
 ::-webkit-scrollbar-thumb {
   background: #252E3D;
   border-radius: 9999px;
+  corner-shape: squircle;
 }
 ::-webkit-scrollbar-thumb:hover {
   background: #3B4960;
@@ -213,6 +233,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   position: absolute;
   inset: 0;
   border-radius: 9999px;
+  corner-shape: squircle;
   filter: blur(56px);
   opacity: 0.6;
   background: radial-gradient(circle, rgba(2, 195, 249, 0.32) 0%, rgba(2, 195, 249, 0.08) 50%, rgba(2, 195, 249, 0) 76%);
@@ -234,6 +255,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   background: transparent;
   border: 0;
   border-radius: 1.25rem;
+  corner-shape: squircle;
   padding: 0.5rem 0.25rem 1.25rem;
   box-shadow: none;
 }
@@ -402,6 +424,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     width: 100%;
     padding: 0.6rem 0.25rem;
     border-radius: 0.75rem;
+    corner-shape: squircle;
     border: 1px solid transparent;
     display: flex;
     flex-direction: column;
@@ -433,6 +456,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     bottom: 22%;
     width: 3px;
     border-radius: 0 9999px 9999px 0;
+    corner-shape: squircle;
     background: #02C3F9;
   }
 
@@ -451,6 +475,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     height: 17px;
     padding: 0 4px;
     border-radius: 9999px;
+    corner-shape: squircle;
     font-size: 10px;
     font-weight: 700;
     line-height: 17px;
@@ -506,6 +531,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     width: 100%;
     padding: 0.3rem 0.22rem;
     border-radius: 0.9rem;
+    corner-shape: squircle;
     border: 1px solid rgba(51, 65, 85, 0.78);
     background: rgba(16, 22, 33, 0.58);
   }
@@ -538,6 +564,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   .camvis-side-rail.is-grouped-rail .camvis-rail-item {
     padding: 0.56rem 0.2rem;
     border-radius: 0.68rem;
+    corner-shape: squircle;
   }
 
   .camvis-side-rail.is-grouped-rail .camvis-rail-item.is-active::before {
@@ -666,6 +693,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   width: 28px;
   height: 2.5px;
   border-radius: 9999px;
+  corner-shape: squircle;
   background: #02c3f9;
 }
 
@@ -704,6 +732,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   border-right: 1px solid rgba(71, 85, 105, 0.4);
   border-top-left-radius: 20px;
   border-top-right-radius: 20px;
+  corner-shape: squircle;
   box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.7);
   overflow: hidden;
   transform: translateY(100%);
@@ -729,6 +758,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   width: 38px;
   height: 4px;
   border-radius: 9999px;
+  corner-shape: squircle;
   background: rgba(148, 163, 184, 0.48);
   margin: 0 auto 12px;
 }
@@ -753,6 +783,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   width: 32px;
   height: 32px;
   border-radius: 8px;
+  corner-shape: squircle;
   border: none;
   background: transparent;
   color: #94a3b8;
@@ -818,6 +849,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   width: 40px;
   height: 40px;
   border-radius: 11px;
+  corner-shape: squircle;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -887,6 +919,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   background: #101622;
   border: 1px solid rgba(51, 65, 85, 0.55);
   border-radius: 14px;
+  corner-shape: squircle;
   padding: 12px 14px;
 }
 
@@ -907,6 +940,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   height: 42px;
   padding: 0 14px;
   border-radius: 10px;
+  corner-shape: squircle;
   background: #0a0f17;
   border: 1px solid rgba(51, 65, 85, 0.65);
   display: flex;
@@ -946,6 +980,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   height: 42px;
   padding: 0 14px;
   border-radius: 10px;
+  corner-shape: squircle;
   background: #0a0f17;
   border: 1px solid rgba(51, 65, 85, 0.65);
   flex-shrink: 0;
@@ -989,6 +1024,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   height: 42px;
   padding: 0 22px;
   border-radius: 10px;
+  corner-shape: squircle;
   border: none;
   background: #22b8f0;
   color: #04131f;
@@ -1017,6 +1053,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   background: #101622;
   border: 1px solid rgba(51, 65, 85, 0.55);
   border-radius: 14px;
+  corner-shape: squircle;
   padding: 12px 16px;
   display: flex;
   align-items: center;
@@ -1038,6 +1075,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   justify-content: center;
   padding: 6px 14px;
   border-radius: 9999px;
+  corner-shape: squircle;
   font-size: 12.5px;
   font-weight: 600;
   line-height: 1.2;
@@ -1122,6 +1160,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   width: 7px;
   height: 7px;
   border-radius: 9999px;
+  corner-shape: squircle;
   flex-shrink: 0;
 }
 .jtb-legend-dot.is-green { background: #10b981; }
@@ -1133,6 +1172,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 .jtb-sunday-banner {
   padding: 9px 14px;
   border-radius: 10px;
+  corner-shape: squircle;
   background: rgba(249, 115, 22, 0.1);
   border: 1px solid rgba(249, 115, 22, 0.3);
   font-size: 12px;
@@ -1143,6 +1183,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   background: #0e141f;
   border: 1px solid rgba(51, 65, 85, 0.52);
   border-radius: 16px;
+  corner-shape: squircle;
   overflow: hidden;
 }
 
@@ -1237,6 +1278,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   align-items: center;
   padding: 2px 10px;
   border-radius: 9999px;
+  corner-shape: squircle;
   font-size: 11px;
   font-weight: 600;
   line-height: 1.35;
@@ -1270,6 +1312,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 .jtb-seg {
   height: 36px;
   border-radius: 7px;
+  corner-shape: squircle;
   display: flex;
   align-items: center;
   padding: 0 10px;
@@ -1318,6 +1361,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 .jtb-detail-btn {
   padding: 7px 15px;
   border-radius: 8px;
+  corner-shape: squircle;
   background: rgba(30, 41, 59, 0.55);
   border: 1px solid rgba(71, 85, 105, 0.5);
   color: #cbd5e1;
@@ -1399,6 +1443,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     height: 42px;
     padding: 0 10px;
     border-radius: 10px;
+    corner-shape: squircle;
     background: #0a0f17;
     border: 1px solid rgba(51, 65, 85, 0.65);
     font-size: 15px;
@@ -1466,6 +1511,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     background: #0f1623;
     border: 1px solid rgba(51, 65, 85, 0.55);
     border-radius: 14px;
+    corner-shape: squircle;
   }
 
   .jtb-row:first-child {
@@ -2430,6 +2476,7 @@ html:not([data-theme="light"]) .jtb-table-card {
   background: var(--deck-surface);
   border-color: var(--deck-line);
   border-radius: 22px;
+  corner-shape: squircle;
   backdrop-filter: blur(24px) saturate(128%);
   -webkit-backdrop-filter: blur(24px) saturate(128%);
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.12);
@@ -2439,6 +2486,7 @@ html[data-theme="light"] .jtb-filter-bar,
 html[data-theme="light"] .jtb-table-card {
   background: rgba(250, 248, 244, 0.68);
   border-radius: 22px;
+  corner-shape: squircle;
   backdrop-filter: blur(24px) saturate(125%);
   -webkit-backdrop-filter: blur(24px) saturate(125%);
   box-shadow: 0 10px 28px rgba(42, 73, 88, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.84);
@@ -2447,12 +2495,14 @@ html:not([data-theme="light"]) .jtb-search-btn {
   background-color: #38BDF8;
   color: #04131E;
   border-radius: 9999px;
+  corner-shape: squircle;
 }
 html:not([data-theme="light"]) .jtb-search-btn:hover {
   background-color: #7DD3FC;
 }
 html[data-theme="light"] .jtb-search-btn {
   border-radius: 9999px;
+  corner-shape: squircle;
 }
 
 /* Harmonized Role Badges in Dark Mode */
@@ -2487,12 +2537,18 @@ body {
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.22);
 }
 
+.camvis-utility-capsule {
+  padding: 3px 4px;
+  border-radius: 9999px;
+  corner-shape: squircle;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
 @media (min-width: 768px) {
   .camvis-utility-capsule {
     padding: 4px 6px;
-    border-radius: 9999px;
     background: rgba(255, 255, 255, 0.055);
-    border: 1px solid rgba(255, 255, 255, 0.12);
   }
 }
 
@@ -2502,8 +2558,18 @@ html[data-theme="light"] .camvis-top-bar {
   box-shadow: 0 4px 18px rgba(42, 73, 88, 0.06);
 }
 html[data-theme="light"] .camvis-utility-capsule {
-  background: rgba(237, 232, 223, 0.72);
+  background: rgba(255, 255, 255, 0.56);
   border-color: rgba(42, 73, 88, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 4px 14px rgba(42, 73, 88, 0.06);
+}
+html[data-theme="light"] .camvis-utility-capsule #btn-mobile-uistyle,
+html[data-theme="light"] .camvis-utility-capsule #btn-theme-toggle,
+html[data-theme="light"] .camvis-utility-capsule #header-clock-box,
+html[data-theme="light"] .camvis-utility-capsule #btn-logout,
+html[data-theme="light"] .camvis-utility-capsule #btn-open-login {
+  background: rgba(255, 255, 255, 0.66) !important;
+  border-color: rgba(42, 73, 88, 0.13) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.90);
 }
 
 /* 3. Centered Horizontal Floating Glass Pill Navigation Bar (Desktop >= 768px — matches reference photo) */
@@ -2520,6 +2586,7 @@ html[data-theme="light"] .camvis-utility-capsule {
     height: auto;
     z-index: 40;
     border-radius: 9999px;
+    corner-shape: squircle;
     background: rgba(255, 255, 255, 0.06);
     border: 1px solid rgba(255, 255, 255, 0.15);
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.16);
@@ -2573,6 +2640,7 @@ html[data-theme="light"] .camvis-utility-capsule {
     gap: 7px;
     padding: 8px 15px;
     border-radius: 9999px;
+    corner-shape: squircle;
     border: 1px solid transparent;
     color: rgba(226, 232, 240, 0.78);
     background: transparent;
@@ -2682,6 +2750,7 @@ main section[id^="view-"] h1 {
 
 main section[id^="view-"] .bg-surface.rounded-2xl {
   border-radius: 22px;
+  corner-shape: squircle;
 }
 
 html:not([data-theme="light"]) main section[id^="view-"] .bg-surface.rounded-2xl:hover {
@@ -2696,6 +2765,7 @@ main section[id^="view-"] .grid.md\:grid-cols-4 > .bg-surface,
 main section[id^="view-"] .grid.md\:grid-cols-3 > .bg-surface,
 main section[id^="view-"] .grid.sm\:grid-cols-3 > .rounded-xl {
   border-radius: 20px;
+  corner-shape: squircle;
 }
 
 /* Floating Pill Tabs, Filters, & Primary CTAs across ALL Sub-Pages */
@@ -2712,6 +2782,7 @@ main section[id^="view-"] button[data-action="rec-tab"],
 main section[id^="view-"] button[data-action="rec-sel-stage"],
 main section[id^="view-"] button[data-action="rec-sched-stage"] {
   border-radius: 9999px !important;
+  corner-shape: squircle;
   padding-left: 0.9rem;
   padding-right: 0.9rem;
 }
@@ -2719,10 +2790,12 @@ main section[id^="view-"] button[data-action="rec-sched-stage"] {
 main section[id^="view-"] button.rounded-lg,
 .modal-backdrop button.rounded-lg {
   border-radius: 12px !important;
+  corner-shape: squircle;
 }
 main section[id^="view-"] button.bg-brand,
 .modal-backdrop button.bg-brand {
   border-radius: 9999px !important;
+  corner-shape: squircle;
   padding-left: 1.15rem;
   padding-right: 1.15rem;
 }
@@ -2739,6 +2812,7 @@ main textarea,
 .modal-backdrop select,
 .modal-backdrop textarea {
   border-radius: 12px;
+  corner-shape: squircle;
 }
 html:not([data-theme="light"]) main input:not([type="checkbox"]):not([type="radio"]):not(.camvis-login-input),
 html:not([data-theme="light"]) main select,
@@ -2776,6 +2850,7 @@ html[data-theme="light"] main table thead {
   bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important;
   padding-bottom: 0 !important;
   border-radius: 9999px;
+  corner-shape: squircle;
   border: 1px solid rgba(255, 255, 255, 0.16) !important;
   background: rgba(14, 26, 32, 0.78) !important;
   backdrop-filter: blur(24px) saturate(135%);
@@ -2790,6 +2865,7 @@ html[data-theme="light"] main table thead {
 
 .camvis-compact-bnav-btn {
   border-radius: 9999px;
+  corner-shape: squircle;
   margin: 5px 3px;
   padding: 4px 6px 6px;
 }
@@ -2819,6 +2895,7 @@ html[data-theme="light"] .camvis-compact-bnav-btn.is-active {
 .camvis-sheet-panel {
   border-top-left-radius: 26px;
   border-top-right-radius: 26px;
+  corner-shape: squircle;
   background: rgba(12, 24, 30, 0.86);
   border-color: rgba(255, 255, 255, 0.16);
   backdrop-filter: blur(20px) saturate(135%);
@@ -2854,15 +2931,21 @@ body {
     gap: 6px;
   }
   #header-clock-box {
-    padding: 4px 8px;
+    min-height: 34px;
+    padding: 4px 7px;
+    border-radius: 9999px;
+    corner-shape: squircle;
   }
   #btn-theme-toggle,
   #btn-master-accounts,
   #btn-open-login,
-  #btn-logout {
-    min-height: 36px;
-    padding-left: 9px;
-    padding-right: 9px;
+  #btn-logout,
+  #btn-mobile-uistyle {
+    min-height: 34px;
+    padding-left: 8px;
+    padding-right: 8px;
+    border-radius: 9999px;
+    corner-shape: squircle;
   }
 
   /* 3. Safe-area clearance above floating capsule mobile bottom nav & toast */
@@ -2921,6 +3004,7 @@ body {
   }
   main section[id^="view-"] .bg-surface.rounded-2xl {
     border-radius: 18px;
+    corner-shape: squircle;
   }
 
   /* 6. Comfortable touch targets & wrap-safe action pills on mobile sub-pages */
@@ -2940,6 +3024,7 @@ body {
     background: rgba(14, 28, 35, 0.74) !important;
     border-color: rgba(255, 255, 255, 0.13) !important;
     border-radius: 18px;
+    corner-shape: squircle;
     backdrop-filter: blur(18px) saturate(122%);
     -webkit-backdrop-filter: blur(18px) saturate(122%);
   }
@@ -2947,6 +3032,7 @@ body {
     background: rgba(250, 248, 244, 0.84) !important;
     border-color: rgba(42, 73, 88, 0.18) !important;
     border-radius: 18px;
+    corner-shape: squircle;
     box-shadow: 0 6px 18px rgba(42, 73, 88, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.85);
     backdrop-filter: blur(18px) saturate(120%);
     -webkit-backdrop-filter: blur(18px) saturate(120%);
@@ -3000,6 +3086,7 @@ html[data-theme="light"] .camvis-login-input::placeholder {
   height: 38px;
   padding: 0;
   border-radius: 9999px;
+  corner-shape: squircle;
   border: 1px solid rgba(255, 255, 255, 0.16);
   background: rgba(255, 255, 255, 0.06);
   color: #CBD5E1;
@@ -3069,6 +3156,7 @@ html[data-theme="light"] .camvis-sheet-row-sub {
   gap: 10px;
   padding: 10px;
   border-radius: 16px;
+  corner-shape: squircle;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(255, 255, 255, 0.04);
   cursor: pointer;
@@ -3128,6 +3216,7 @@ html[data-theme="light"] .camvis-uistyle-desc {
   letter-spacing: 0.05em;
   padding: 2px 8px;
   border-radius: 9999px;
+  corner-shape: squircle;
   background: #38BDF8;
   color: #04131E;
 }
@@ -3146,6 +3235,7 @@ html[data-theme="light"] .camvis-uistyle-badge {
   height: 76px;
   width: 100%;
   border-radius: 11px;
+  corner-shape: squircle;
   overflow: hidden;
   padding: 8px 10px;
   display: flex;
@@ -3161,12 +3251,14 @@ html[data-theme="light"] .ui-preview-thumb {
   width: 58%;
   height: 9px;
   border-radius: 9999px;
+  corner-shape: squircle;
   display: block;
 }
 .ui-preview-thumb .uip-card {
   width: 86%;
   height: 44px;
   border-radius: 10px;
+  corner-shape: squircle;
   padding: 7px 9px;
   display: flex;
   flex-direction: column;
@@ -3177,6 +3269,7 @@ html[data-theme="light"] .ui-preview-thumb {
   display: block;
   height: 5px;
   border-radius: 9999px;
+  corner-shape: squircle;
 }
 .ui-preview-thumb .uip-line-lg { width: 64%; }
 .ui-preview-thumb .uip-line-sm { width: 42%; opacity: 0.65; }
@@ -3187,6 +3280,7 @@ html[data-theme="light"] .ui-preview-thumb {
   width: 24px;
   height: 10px;
   border-radius: 9999px;
+  corner-shape: squircle;
 }
 
 /* Thumb 1: Glassmorphism (Shared background with Liquid Glass, flat frosted card surface) */
@@ -3266,6 +3360,7 @@ html[data-theme="light"] .ui-preview-thumb.is-neomorphism .uip-btn { background:
 }
 .ui-preview-thumb.is-claymorphism .uip-card {
   border-radius: 15px;
+  corner-shape: squircle;
   background: #223346;
   box-shadow: 0 9px 16px -4px rgba(4, 10, 18, 0.68), inset 0 3px 6px rgba(125, 211, 252, 0.20), inset 0 -4px 7px rgba(6, 12, 20, 0.60);
 }
@@ -3283,6 +3378,7 @@ html[data-theme="light"] .ui-preview-thumb.is-claymorphism .uip-pill {
 }
 html[data-theme="light"] .ui-preview-thumb.is-claymorphism .uip-card {
   border-radius: 15px;
+  corner-shape: squircle;
   background: #FAF7F2;
   box-shadow: 0 9px 16px -4px rgba(42, 73, 88, 0.20), inset 0 3px 6px rgba(255, 255, 255, 0.98), inset 0 -4px 7px rgba(174, 180, 171, 0.42);
 }
@@ -3322,12 +3418,14 @@ html[data-theme="light"] .ui-preview-thumb.is-claymorphism .uip-btn {
   height: 46px;
   margin: 0 6px 8px 0;
   border-radius: 7px;
+  corner-shape: squircle;
   background: #11151C;
   border: 1px solid #252E3D;
 }
 .ui-preview-thumb.is-v1 .uip-line { background: rgba(226, 232, 240, 0.65); }
 .ui-preview-thumb.is-v1 .uip-btn {
   border-radius: 4px;
+  corner-shape: squircle;
   background: #02C3F9;
 }
 html[data-theme="light"] .ui-preview-thumb.is-v1 {
@@ -3506,10 +3604,12 @@ html[data-ui-style="claymorphism"] .jtb-toolbar-card,
 html[data-ui-style="claymorphism"] .jtb-filter-bar,
 html[data-ui-style="claymorphism"] .jtb-table-card {
   border-radius: 28px;
+  corner-shape: squircle;
 }
 html[data-ui-style="claymorphism"] main section[id^="view-"] button.rounded-lg,
 html[data-ui-style="claymorphism"] .modal-backdrop button.rounded-lg {
   border-radius: 18px !important;
+  corner-shape: squircle;
 }
 
 /* Claymorphism Dark Mode */
@@ -3594,11 +3694,13 @@ html[data-ui-style="claymorphism"][data-theme="light"] .camvis-sheet-panel {
 @media (max-width: 767px) {
   html[data-ui-style="claymorphism"] main section[id^="view-"] .bg-surface.rounded-2xl {
     border-radius: 24px;
+    corner-shape: squircle;
   }
   html[data-ui-style="claymorphism"]:not([data-theme="light"]) .jtb-row {
     background: #1E2C3B !important;
     border-color: rgba(125, 211, 252, 0.14) !important;
     border-radius: 22px;
+    corner-shape: squircle;
     box-shadow: 0 12px 24px -6px rgba(4, 10, 18, 0.62), inset 0 4px 8px rgba(125, 211, 252, 0.13), inset 0 -5px 9px rgba(6, 12, 20, 0.54) !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
@@ -3607,6 +3709,7 @@ html[data-ui-style="claymorphism"][data-theme="light"] .camvis-sheet-panel {
     background: #FAF7F2 !important;
     border-color: rgba(42, 73, 88, 0.10) !important;
     border-radius: 22px;
+    corner-shape: squircle;
     box-shadow: 0 12px 24px -8px rgba(42, 73, 88, 0.18), inset 0 5px 9px rgba(255, 255, 255, 0.96), inset 0 -5px 9px rgba(174, 180, 171, 0.36) !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
@@ -3678,12 +3781,14 @@ html[data-ui-style="v1"] .jtb-toolbar-card,
 html[data-ui-style="v1"] .jtb-filter-bar,
 html[data-ui-style="v1"] .jtb-table-card {
   border-radius: 14px;
+  corner-shape: squircle;
 }
 html[data-ui-style="v1"] main section[id^="view-"] button.rounded-lg,
 html[data-ui-style="v1"] .modal-backdrop button.rounded-lg,
 html[data-ui-style="v1"] main section[id^="view-"] button.bg-brand,
 html[data-ui-style="v1"] .modal-backdrop button.bg-brand {
   border-radius: 8px !important;
+  corner-shape: squircle;
 }
 html[data-ui-style="v1"]:not([data-theme="light"]) .camvis-top-bar {
   background: #11151C;
@@ -3704,12 +3809,14 @@ html[data-ui-style="v1"]:not([data-theme="light"]) .camvis-uistyle-footer-btn {
   background: #11151C !important;
   border-color: #252E3D !important;
   border-radius: 8px;
+  corner-shape: squircle;
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45) !important;
 }
 html[data-ui-style="v1"][data-theme="light"] .camvis-uistyle-footer-btn {
   background: #F7F4EE !important;
   border-color: rgba(42, 73, 88, 0.24) !important;
   border-radius: 8px;
+  corner-shape: squircle;
   box-shadow: 0 4px 12px rgba(42, 73, 88, 0.12) !important;
 }
 
@@ -3765,6 +3872,7 @@ html[data-ui-style="v1"][data-theme="light"] .camvis-uistyle-footer-btn {
     gap: 4px;
     padding: 8px 4px;
     border-radius: 10px;
+    corner-shape: squircle;
     text-align: center;
   }
   html[data-ui-style="v1"] .camvis-rail-item svg {
@@ -3810,11 +3918,13 @@ html[data-ui-style="v1"][data-theme="light"] .camvis-uistyle-footer-btn {
   }
   html[data-ui-style="v1"] .camvis-compact-bnav-btn {
     border-radius: 8px;
+    corner-shape: squircle;
   }
   html[data-ui-style="v1"]:not([data-theme="light"]) .jtb-row {
     background: #11151C !important;
     border-color: #252E3D !important;
     border-radius: 12px;
+    corner-shape: squircle;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
@@ -3822,6 +3932,7 @@ html[data-ui-style="v1"][data-theme="light"] .camvis-uistyle-footer-btn {
     background: #F7F4EE !important;
     border-color: rgba(42, 73, 88, 0.20) !important;
     border-radius: 12px;
+    corner-shape: squircle;
     box-shadow: 0 1px 3px rgba(42, 73, 88, 0.08) !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
@@ -3862,6 +3973,7 @@ html:not([data-theme="light"]):not([data-ui-style="neomorphism"]):not([data-ui-s
   -webkit-backdrop-filter: blur(26px) saturate(160%) !important;
   border: 1px solid rgba(255, 255, 255, 0.22) !important;
   border-radius: 22px;
+  corner-shape: squircle;
   box-shadow: 0 22px 48px rgba(0, 0, 0, 0.54), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
 }
 html[data-theme="light"]:not([data-ui-style="neomorphism"]):not([data-ui-style="claymorphism"]):not([data-ui-style="v1"]) #jadwal-mini-calendar,
@@ -3871,6 +3983,7 @@ html[data-theme="light"]:not([data-ui-style="neomorphism"]):not([data-ui-style="
   -webkit-backdrop-filter: blur(26px) saturate(145%) !important;
   border: 1px solid rgba(42, 73, 88, 0.22) !important;
   border-radius: 22px;
+  corner-shape: squircle;
   box-shadow: 0 18px 42px rgba(42, 73, 88, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.94) !important;
 }
 
@@ -3923,6 +4036,7 @@ html .modal-backdrop textarea.bg-surface {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   border-radius: 12px !important;
+  corner-shape: squircle;
 }
 html[data-ui-style="neomorphism"]:not([data-theme="light"]) input.bg-surface,
 html[data-ui-style="neomorphism"]:not([data-theme="light"]) select.bg-surface,
@@ -3960,6 +4074,7 @@ html[data-ui-style="v1"]:not([data-theme="light"]) main select,
 html[data-ui-style="v1"]:not([data-theme="light"]) main textarea {
   background-color: #0F141D !important;
   border-radius: 8px !important;
+  corner-shape: squircle;
 }
 html[data-ui-style="v1"] main section[id^="view-"] button[data-action="absensi-tab"],
 html[data-ui-style="v1"] main section[id^="view-"] button[data-action="kas-select-gen"],
@@ -3969,6 +4084,7 @@ html[data-ui-style="v1"] main section[id^="view-"] button[data-action="rec-tab"]
 html[data-ui-style="v1"] main section[id^="view-"] button[data-action="rec-sel-stage"],
 html[data-ui-style="v1"] main section[id^="view-"] button[data-action="rec-sched-stage"] {
   border-radius: 8px !important;
+  corner-shape: squircle;
 }
 html[data-ui-style="claymorphism"]:not([data-theme="light"]) .camvis-rail-item.is-active,
 html[data-ui-style="claymorphism"]:not([data-theme="light"]) .camvis-compact-bnav-btn.is-active {
@@ -4047,6 +4163,7 @@ html:not([data-theme="light"]) .jtb-time-group {
   background: rgba(255, 255, 255, 0.065) !important;
   border: 1px solid rgba(255, 255, 255, 0.14) !important;
   border-radius: 14px !important;
+  corner-shape: squircle;
   color: #F1F5F9 !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10) !important;
   transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
@@ -4062,6 +4179,7 @@ html[data-theme="light"] .jtb-time-group {
   background: rgba(255, 255, 255, 0.54) !important;
   border: 1px solid rgba(42, 73, 88, 0.16) !important;
   border-radius: 14px !important;
+  corner-shape: squircle;
   color: var(--cm-marea-deep) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
 }
@@ -4078,6 +4196,7 @@ html[data-ui-style="neomorphism"]:not([data-theme="light"]) .jtb-time-group {
   background: #151C28 !important;
   border: 1px solid rgba(255, 255, 255, 0.04) !important;
   border-radius: 14px !important;
+  corner-shape: squircle;
   box-shadow: inset 4px 4px 8px #0D121B, inset -3px -3px 7px #232E40 !important;
 }
 html[data-ui-style="neomorphism"][data-theme="light"] .jtb-date-btn,
@@ -4085,6 +4204,7 @@ html[data-ui-style="neomorphism"][data-theme="light"] .jtb-time-group {
   background: #E6E1D7 !important;
   border: 1px solid rgba(42, 73, 88, 0.06) !important;
   border-radius: 14px !important;
+  corner-shape: squircle;
   box-shadow: inset 4px 4px 8px #CBC6BC, inset -3px -3px 7px #FFFFFF !important;
 }
 
@@ -4094,6 +4214,7 @@ html[data-ui-style="claymorphism"]:not([data-theme="light"]) .jtb-time-group {
   background: #1D2838 !important;
   border: 1px solid rgba(255, 255, 255, 0.10) !important;
   border-radius: 18px !important;
+  corner-shape: squircle;
   box-shadow: 0 6px 14px rgba(4, 10, 18, 0.34), inset 0 2px 3px rgba(255, 255, 255, 0.12), inset 0 -2px 4px rgba(0, 0, 0, 0.26) !important;
 }
 html[data-ui-style="claymorphism"][data-theme="light"] .jtb-date-btn,
@@ -4101,6 +4222,7 @@ html[data-ui-style="claymorphism"][data-theme="light"] .jtb-time-group {
   background: #F6F2EA !important;
   border: 1px solid rgba(255, 255, 255, 0.85) !important;
   border-radius: 18px !important;
+  corner-shape: squircle;
   box-shadow: 0 6px 14px rgba(42, 73, 88, 0.10), inset 0 2px 3px #FFFFFF, inset 0 -2px 4px rgba(42, 73, 88, 0.08) !important;
 }
 
@@ -4110,6 +4232,7 @@ html[data-ui-style="v1"]:not([data-theme="light"]) .jtb-time-group {
   background: #0A0F17 !important;
   border: 1px solid rgba(51, 65, 85, 0.65) !important;
   border-radius: 10px !important;
+  corner-shape: squircle;
   box-shadow: none !important;
 }
 html[data-ui-style="v1"][data-theme="light"] .jtb-date-btn,
@@ -4117,6 +4240,7 @@ html[data-ui-style="v1"][data-theme="light"] .jtb-time-group {
   background: var(--cm-paper-hi) !important;
   border: 1px solid var(--cm-line-strong) !important;
   border-radius: 10px !important;
+  corner-shape: squircle;
   box-shadow: none !important;
 }
 
@@ -4132,6 +4256,7 @@ html[data-ui-style="v1"][data-theme="light"] .jtb-time-group {
     background: rgba(255, 255, 255, 0.065) !important;
     border: 1px solid rgba(255, 255, 255, 0.14) !important;
     border-radius: 14px !important;
+    corner-shape: squircle;
     color: #F1F5F9 !important;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10) !important;
   }
@@ -4139,6 +4264,7 @@ html[data-ui-style="v1"][data-theme="light"] .jtb-time-group {
     background: rgba(255, 255, 255, 0.54) !important;
     border: 1px solid rgba(42, 73, 88, 0.16) !important;
     border-radius: 14px !important;
+    corner-shape: squircle;
     color: var(--cm-marea-deep) !important;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
   }
@@ -4146,36 +4272,42 @@ html[data-ui-style="v1"][data-theme="light"] .jtb-time-group {
     background: #151C28 !important;
     border: 1px solid rgba(255, 255, 255, 0.04) !important;
     border-radius: 14px !important;
+    corner-shape: squircle;
     box-shadow: inset 4px 4px 8px #0D121B, inset -3px -3px 7px #232E40 !important;
   }
   html[data-ui-style="neomorphism"][data-theme="light"] .jtb-time-input {
     background: #E6E1D7 !important;
     border: 1px solid rgba(42, 73, 88, 0.06) !important;
     border-radius: 14px !important;
+    corner-shape: squircle;
     box-shadow: inset 4px 4px 8px #CBC6BC, inset -3px -3px 7px #FFFFFF !important;
   }
   html[data-ui-style="claymorphism"]:not([data-theme="light"]) .jtb-time-input {
     background: #1D2838 !important;
     border: 1px solid rgba(255, 255, 255, 0.10) !important;
     border-radius: 16px !important;
+    corner-shape: squircle;
     box-shadow: 0 6px 14px rgba(4, 10, 18, 0.34), inset 0 2px 3px rgba(255, 255, 255, 0.12), inset 0 -2px 4px rgba(0, 0, 0, 0.26) !important;
   }
   html[data-ui-style="claymorphism"][data-theme="light"] .jtb-time-input {
     background: #F6F2EA !important;
     border: 1px solid rgba(255, 255, 255, 0.85) !important;
     border-radius: 16px !important;
+    corner-shape: squircle;
     box-shadow: 0 6px 14px rgba(42, 73, 88, 0.10), inset 0 2px 3px #FFFFFF, inset 0 -2px 4px rgba(42, 73, 88, 0.08) !important;
   }
   html[data-ui-style="v1"]:not([data-theme="light"]) .jtb-time-input {
     background: #0A0F17 !important;
     border: 1px solid rgba(51, 65, 85, 0.65) !important;
     border-radius: 10px !important;
+    corner-shape: squircle;
     box-shadow: none !important;
   }
   html[data-ui-style="v1"][data-theme="light"] .jtb-time-input {
     background: var(--cm-paper-hi) !important;
     border: 1px solid var(--cm-line-strong) !important;
     border-radius: 10px !important;
+    corner-shape: squircle;
     box-shadow: none !important;
   }
 }
@@ -4256,9 +4388,9 @@ html[data-theme="light"] input[type="date"].camvis-date-open {
     padding-right: 26px;
   }
   #btn-mobile-uistyle {
-    min-height: 36px;
-    padding-left: 9px;
-    padding-right: 9px;
+    min-height: 34px;
+    padding-left: 8px;
+    padding-right: 8px;
   }
   /* Prevent modal or calendar horizontal clipping on 360px phones */
   .modal-backdrop > * {

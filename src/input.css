@@ -1,3 +1,19 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Progressive-enhancement squircle corners for rounded Tailwind utilities */
+.rounded,
+.rounded-sm,
+.rounded-md,
+.rounded-lg,
+.rounded-xl,
+.rounded-2xl,
+.rounded-3xl,
+.rounded-full,
+.rounded-t-xl,
+.rounded-t-2xl,
+.rounded-b-xl,
+.rounded-b-2xl {
+  corner-shape: squircle;
+}
