@@ -2349,9 +2349,6 @@ async function saveActiveScoreNow({ uid, stage, silent = true } = {}) {
     return false;
   }
 
-  const statusEl = document.getElementById('rec-score-save-status');
-  if (statusEl) statusEl.textContent = 'Menyimpan...';
-
   const scoreEntry = {
     evaluatorLabel: getActorLabel(),
     aspects,
@@ -2368,13 +2365,11 @@ async function saveActiveScoreNow({ uid, stage, silent = true } = {}) {
     if (!recruitmentSelection[uid][stage]) recruitmentSelection[uid][stage] = {};
     if (!recruitmentSelection[uid][stage].scores) recruitmentSelection[uid][stage].scores = {};
     recruitmentSelection[uid][stage].scores[evalUid] = scoreEntry;
-    if (statusEl) statusEl.textContent = 'Tersimpan otomatis';
     const ownerBadge = document.getElementById('rec-score-owner-label');
     if (ownerBadge) ownerBadge.textContent = `Dinilai oleh: ${scoreEntry.evaluatorLabel} (Anda)`;
     if (!silent) showToast('Nilai rubrik berhasil disimpan.', 'success');
     return true;
   } catch (err) {
-    if (statusEl) statusEl.textContent = 'Gagal menyimpan';
     handleWriteError(err, 'Gagal menyimpan nilai rubrik (mungkin sudah dinilai BPH lain)');
     return false;
   }
@@ -2407,9 +2402,7 @@ function renderScoringPage(periodId, isArchived, canWrite) {
             class="px-3 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line text-xs font-bold text-slate-200">
             Lihat Detail / CV
           </button>
-          <span id="rec-score-save-status" class="text-xs font-semibold ${editable ? 'text-emerald-300' : 'text-slate-400'}">
-            ${editable ? (owner ? 'Tersimpan otomatis' : 'Auto-save aktif') : 'Mode Baca'}
-          </span>
+          ${!editable ? `<span class="text-xs font-semibold text-slate-400">Mode Baca</span>` : ''}
         </div>
       </div>
 
@@ -2433,7 +2426,7 @@ function renderScoringPage(periodId, isArchived, canWrite) {
           </div>
         ` : (editable && !owner ? `
           <div class="p-3 rounded-xl bg-sky-500/12 border border-sky-400/35 text-xs text-sky-200 leading-relaxed">
-            Setiap perubahan skor atau catatan akan <strong>tersimpan otomatis secara real-time</strong> dan menandai kamu (<strong>${escapeHtml(getActorLabel())}</strong>) sebagai penilai rubrik untuk pendaftar ini.
+            Pilih skor rubrik (1–5) dan/atau isi catatan — penilaian akan menandai kamu (<strong>${escapeHtml(getActorLabel())}</strong>) sebagai penilai rubrik pendaftar ini.
           </div>
         ` : '')}
 
@@ -2464,7 +2457,7 @@ function renderScoringPage(periodId, isArchived, canWrite) {
 
         <div class="pt-3 border-t border-line/70 flex flex-wrap items-center justify-between gap-2.5">
           <div class="text-[11px] text-slate-400">
-            ${editable ? 'Perubahan tersimpan otomatis — aman keluar kapan saja.' : 'Tampilan hanya baca (read-only).'}
+            ${editable ? 'Pastikan skor dan catatan sudah sesuai sebelum kembali.' : 'Tampilan hanya baca (read-only).'}
           </div>
           <div class="flex items-center gap-2">
             ${editable ? `
@@ -2501,8 +2494,6 @@ function bindScoringPageEvents() {
   const notesEl = document.getElementById('rec-score-notes');
   if (notesEl) {
     notesEl.addEventListener('input', () => {
-      const statusEl = document.getElementById('rec-score-save-status');
-      if (statusEl) statusEl.textContent = 'Menunggu simpan...';
       clearTimeout(scoreAutosaveTimer);
       scoreAutosaveTimer = setTimeout(() => {
         scoreAutosaveTimer = null;

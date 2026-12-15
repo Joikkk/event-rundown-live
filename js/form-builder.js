@@ -493,6 +493,14 @@ function renderFormBuilderTab({ periodId, config, sections, isArchived, hasAppli
           </div>
         </div>
 
+        <div>
+          <label for="fb-cfg-final-pass-msg" class="block text-xs font-bold text-slate-300 mb-1.5">Pesan Pengumuman Lolos Tahap Akhir (opsional)</label>
+          <textarea id="fb-cfg-final-pass-msg" rows="2" maxlength="500" ${editable ? '' : 'disabled'}
+            placeholder="Tim Camvis akan segera mengaktifkan akun kamu menjadi akun Member. Pada login berikutnya setelah aktivasi, kamu akan otomatis masuk ke Portal Member."
+            class="w-full px-3 py-2.5 rounded-xl bg-canvas border border-line text-xs text-white focus:border-brand focus:outline-none leading-relaxed">${escapeHtml(cfg.finalPassMessage || '')}</textarea>
+          <p class="text-[11px] text-slate-400 mt-1">Tampil di bawah ucapan selamat bergabung saat peserta dinyatakan Lolos Final. Kosongkan untuk memakai teks bawaan.</p>
+        </div>
+
         ${editable ? `
           <div class="flex justify-end">
             <button type="button" data-action="fb-save-config" data-period-id="${escapeHtml(periodId)}"
@@ -898,11 +906,13 @@ async function handleFormBuilderAction(action, actionEl) {
       const rawClose = document.getElementById('fb-cfg-closeat')?.value || '';
       const closeAt = rawClose ? new Date(rawClose).getTime() : null;
       const registrationLink = (document.getElementById('fb-cfg-link')?.value || '').trim().slice(0, 300);
+      const finalPassMessage = (document.getElementById('fb-cfg-final-pass-msg')?.value || '').trim().slice(0, 500);
       const now = serverNow();
       await update(ref(db, `recruitment/periods/${ctx.periodId}/config`), {
         isOpen,
         closeAt: Number.isFinite(closeAt) ? closeAt : null,
         registrationLink,
+        finalPassMessage,
         updatedAt: now,
         updatedBy: getActorLabel()
       });

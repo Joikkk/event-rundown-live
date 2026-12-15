@@ -669,10 +669,20 @@ function renderApplicantStatusBanner(status, editable, isFormOpen, isSubmitted =
   const hasAnnouncedFinalPass = applicantResults?.final === 'pass';
 
   if (hasAnnouncedFinalPass) {
+    const rawGen = periodMeta?.genNumber || periodMeta?.gen || '';
+    const genStr = String(rawGen).trim();
+    const genLabel = genStr
+      ? (/^gen\s+/i.test(genStr) ? genStr : `Gen ${genStr}`)
+      : '';
+    const welcomeTitle = genLabel
+      ? `Selamat, Anda sudah menjadi anggota Camvis ${genLabel}!`
+      : 'Selamat, Anda sudah menjadi anggota Camvis!';
+    const customDesc = String(state.applicantConfig?.finalPassMessage || '').trim();
+    const descText = customDesc || 'Tim Camvis akan segera mengaktifkan akun kamu menjadi akun Member. Pada login berikutnya setelah aktivasi, kamu akan otomatis masuk ke Portal Member.';
     return `
       <div class="p-4 rounded-2xl bg-emerald-500/12 border border-emerald-400/45 text-xs sm:text-sm text-emerald-200 leading-relaxed">
-        <div class="font-bold text-emerald-100 mb-1">Selamat! Kamu dinyatakan Lolos Final!</div>
-        Tim Camvis akan segera mengaktifkan akun kamu menjadi akun Member. Pada login berikutnya setelah aktivasi, kamu akan otomatis masuk ke Portal Member.
+        <div class="font-bold text-emerald-100 mb-1">${escapeHtml(welcomeTitle)}</div>
+        <div>${escapeHtml(descText).replace(/\n/g, '<br/>')}</div>
       </div>
     `;
   }
