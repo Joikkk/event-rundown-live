@@ -28,6 +28,8 @@ import { computeStageAverages } from './recruitment-export.js';
 import { state } from './state.js';
 import {
   escapeHtml,
+  formatScheduleDateId,
+  formatScheduleTimeRange,
   handleWriteError,
   openConfirm,
   serverNow,
@@ -54,6 +56,33 @@ let recruitmentSelection = {};
 let recruitmentResults = {};
 let recruitmentSchedules = {};
 let lastContactChannelByUid = {};
+let activeScoreTarget = null; // { uid, stage, returnTab }
+let scoreAutosaveTimer = null;
+let recMobileFilterOpen = false;
+
+function hasScoreContribution(ev) {
+  if (!ev || typeof ev !== 'object') return false;
+  const aspects = ev.aspects && typeof ev.aspects === 'object' ? ev.aspects : {};
+  const hasAspectScore = Object.values(aspects).some((v) => {
+    const n = Number(v);
+    return Number.isFinite(n) && n >= 1 && n <= 5;
+  });
+  return hasAspectScore || Boolean(String(ev.notes || '').trim());
+}
+
+function getStageScoreEntries(stData) {
+  const scores = stData?.scores;
+  if (!scores || typeof scores !== 'object') return [];
+  return Object.entries(scores)
+    .filter(([, ev]) => hasScoreContribution(ev))
+    .map(([uid, entry]) => ({ uid, entry }))
+    .sort((a, b) => (Number(a.entry.at) || 0) - (Number(b.entry.at) || 0));
+}
+
+function formatScoreEvaluatorsLabel(entries, myUid) {
+  if (!entries || entries.length === 0) return 'Belum ada penilai';
+  return `Dinilai oleh: ${entries.map((e) => `${e.entry.evaluatorLabel || 'BPH'}${e.uid === myUid ? ' (Anda)' : ''}`).join(', ')}`;
+}
 
 function openWhatsAppTab(rawPhone, message) {
   const phone = normalizePhone62(rawPhone);
@@ -110,6 +139,9 @@ function unsubscribePeriodData() {
   recruitmentResults = {};
   recruitmentSchedules = {};
   lastContactChannelByUid = {};
+  activeScoreTarget = null;
+  clearTimeout(scoreAutosaveTimer);
+  scoreAutosaveTimer = null;
 }
 
 function unsubscribeRecruitmentData() {
@@ -404,26 +436,29 @@ function renderRecruitmentView() {
           </button>
         </div>
 
-        ${state.recruitmentTab === 'settings'
-          ? renderFormBuilderTab({
-              periodId: selectedId,
-              config: state.recruitmentConfig,
-              sections: state.recruitmentSections,
-              isArchived,
-              hasApplicants: Object.values(state.recruitmentApplicants || {}).some((a) => a && a.status !== 'deleted'),
-              canWrite
-            })
-          : (state.recruitmentTab === 'selection'
-              ? renderSelectionTab(selectedId, isArchived, canWrite)
-              : (state.recruitmentTab === 'schedule'
-                  ? renderScheduleTab(selectedId, isArchived, canWrite)
-                  : renderApplicantsTab(selectedId, isArchived, canWrite)))
+        ${activeScoreTarget
+          ? renderScoringPage(selectedId, isArchived, canWrite)
+          : (state.recruitmentTab === 'settings'
+              ? renderFormBuilderTab({
+                  periodId: selectedId,
+                  config: state.recruitmentConfig,
+                  sections: state.recruitmentSections,
+                  isArchived,
+                  hasApplicants: Object.values(state.recruitmentApplicants || {}).some((a) => a && a.status !== 'deleted'),
+                  canWrite
+                })
+              : (state.recruitmentTab === 'selection'
+                  ? renderSelectionTab(selectedId, isArchived, canWrite)
+                  : (state.recruitmentTab === 'schedule'
+                      ? renderScheduleTab(selectedId, isArchived, canWrite)
+                      : renderApplicantsTab(selectedId, isArchived, canWrite))))
         }
       `}
     </div>
   `;
 
   bindRecruitmentControls();
+  if (activeScoreTarget) bindScoringPageEvents();
   if (detailCache) renderApplicantDetailModal();
 }
 
@@ -500,11 +535,28 @@ function renderApplicantsTab(periodId, isArchived, canWrite) {
       ` : ''}
 
       <!-- Search & Filter Bar -->
+      ${(() => {
+        const activeFilterCount = [
+          state.recruitmentFilterProgress !== 'all',
+          state.recruitmentFilterFollowUp !== 'all',
+          state.recruitmentFilterMajor !== 'all',
+          state.recruitmentFilterStatus !== 'all'
+        ].filter(Boolean).length;
+        return `
       <div class="bg-surface border border-line rounded-2xl p-4 space-y-3">
-        <div class="grid grid-cols-1 md:grid-cols-5 gap-2.5">
+        <div class="flex items-center gap-2 md:hidden">
+          <input id="rec-search-mobile" type="search" value="${escapeHtml(state.recruitmentSearch || '')}"
+            placeholder="Cari nama, NIM, email..."
+            class="flex-1 min-w-0 px-3.5 py-2 rounded-lg bg-canvas border border-line text-xs text-white focus:border-brand focus:outline-none" />
+          <button type="button" data-action="rec-toggle-mobile-filter"
+            class="shrink-0 px-3 py-2 rounded-lg border text-xs font-bold transition-colors ${recMobileFilterOpen || activeFilterCount > 0 ? 'bg-brand/15 border-brand/45 text-brand-soft' : 'bg-canvas border-line text-slate-300'}">
+            Filter${activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+          </button>
+        </div>
+        <div class="${recMobileFilterOpen ? 'grid' : 'hidden'} md:grid grid-cols-1 md:grid-cols-5 gap-2.5">
           <input id="rec-search" type="search" value="${escapeHtml(state.recruitmentSearch || '')}"
             placeholder="Cari nama, NIM, email..."
-            class="md:col-span-2 px-3.5 py-2 rounded-lg bg-canvas border border-line text-xs sm:text-sm text-white focus:border-brand focus:outline-none" />
+            class="hidden md:block md:col-span-2 px-3.5 py-2 rounded-lg bg-canvas border border-line text-xs sm:text-sm text-white focus:border-brand focus:outline-none" />
 
           <select id="rec-filter-progress" class="px-3 py-2 rounded-lg bg-canvas border border-line text-xs text-white focus:border-brand focus:outline-none">
             <option value="all" ${state.recruitmentFilterProgress === 'all' ? 'selected' : ''}>Progres: Semua</option>
@@ -561,6 +613,8 @@ function renderApplicantsTab(periodId, isArchived, canWrite) {
           </div>
         </div>
       </div>
+        `;
+      })()}
 
       <!-- Table -->
       <div class="bg-surface border border-line rounded-2xl overflow-hidden">
@@ -581,7 +635,13 @@ function renderApplicantsTab(periodId, isArchived, canWrite) {
             <tbody class="divide-y divide-line/60">
               ${pageItems.length === 0 ? `
                 <tr>
-                  <td colspan="8" class="p-8 text-center text-slate-400">Tidak ada pendaftar yang sesuai filter.</td>
+                  <td colspan="8" class="p-8 text-center space-y-3">
+                    <div class="text-slate-400">${allNonDeleted.length === 0 ? 'Belum ada pendaftar di periode ini.' : 'Tidak ada pendaftar yang sesuai filter.'}</div>
+                    ${allNonDeleted.length === 0
+                      ? `<button type="button" data-action="rec-copy-link" class="px-3.5 py-2 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">Salin Link Pendaftaran</button>`
+                      : `<button type="button" data-action="rec-reset-filters" class="px-3.5 py-2 rounded-lg bg-elevated hover:bg-slate-700 border border-line text-xs font-bold text-slate-200 transition-colors">Reset Filter</button>`
+                    }
+                  </td>
                 </tr>
               ` : pageItems.map((a) => {
                 const prog = getApplicantProgressStats(a, activeSections);
@@ -590,6 +650,7 @@ function renderApplicantsTab(periodId, isArchived, canWrite) {
                 const fuDone = fu.status === 'done';
                 const hasNewProg = fuDone && typeof fu.progressAtFollowUp === 'number' && prog.done > fu.progressAtFollowUp;
                 const isDupNim = Boolean(a.nim && duplicateNims.includes(String(a.nim).trim()));
+                const hasSecondary = (canWrite && a.phone) || (canWrite && a.email) || (canWrite && !isArchived && (a.status || 'draft') === 'draft');
                 return `
                   <tr class="hover:bg-elevated/40 transition-colors">
                     <td class="p-3">
@@ -647,18 +708,30 @@ function renderApplicantsTab(periodId, isArchived, canWrite) {
                     <td class="p-3 text-right whitespace-nowrap">
                       <div class="inline-flex items-center gap-1">
                         <button type="button" data-action="rec-open-detail" data-uid="${escapeHtml(a.uid)}"
-                          class="px-2.5 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line text-[11px] font-bold text-white">Detail</button>
-                        ${canWrite && a.phone ? `
-                          <button type="button" data-action="rec-followup-wa" data-uid="${escapeHtml(a.uid)}"
-                            class="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/45 text-[11px] font-bold text-emerald-300">WA</button>
-                        ` : ''}
-                        ${canWrite && a.email ? `
-                          <button type="button" data-action="rec-followup-email" data-uid="${escapeHtml(a.uid)}"
-                            class="px-2.5 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/45 text-[11px] font-bold text-sky-300">Email</button>
-                        ` : ''}
-                        ${canWrite && !isArchived && (a.status || 'draft') === 'draft' ? `
-                          <button type="button" data-action="rec-delete-applicant" data-uid="${escapeHtml(a.uid)}"
-                            class="px-2 py-1.5 rounded-lg bg-red-950/60 hover:bg-red-900 border border-red-800 text-[11px] font-bold text-red-300" title="Hapus pendaftar draft">Hapus</button>
+                          class="px-2.5 py-1.5 rounded-lg bg-brand/15 hover:bg-brand/25 border border-brand/45 text-[11px] font-extrabold text-brand-soft transition-colors">Detail</button>
+                        <div class="hidden sm:inline-flex items-center gap-1">
+                          ${canWrite && a.phone ? `
+                            <button type="button" data-action="rec-followup-wa" data-uid="${escapeHtml(a.uid)}"
+                              class="px-2 py-1.5 rounded-lg bg-transparent hover:bg-emerald-500/15 border border-emerald-500/35 text-[11px] font-semibold text-emerald-300 transition-colors">WA</button>
+                          ` : ''}
+                          ${canWrite && a.email ? `
+                            <button type="button" data-action="rec-followup-email" data-uid="${escapeHtml(a.uid)}"
+                              class="px-2 py-1.5 rounded-lg bg-transparent hover:bg-sky-500/15 border border-sky-500/35 text-[11px] font-semibold text-sky-300 transition-colors">Email</button>
+                          ` : ''}
+                          ${canWrite && !isArchived && (a.status || 'draft') === 'draft' ? `
+                            <button type="button" data-action="rec-delete-applicant" data-uid="${escapeHtml(a.uid)}"
+                              class="px-2 py-1.5 rounded-lg bg-transparent hover:bg-red-500/15 border border-red-500/35 text-[11px] font-semibold text-red-300 transition-colors" title="Hapus pendaftar draft">Hapus</button>
+                          ` : ''}
+                        </div>
+                        ${hasSecondary ? `
+                          <details class="relative sm:hidden inline-block text-left">
+                            <summary class="list-none cursor-pointer px-2 py-1.5 rounded-lg bg-elevated border border-line text-[11px] font-bold text-slate-300" aria-label="Aksi lainnya">&#8943;</summary>
+                            <div class="absolute right-0 mt-1 w-32 rounded-xl bg-surface border border-line-strong shadow-xl p-1 z-30 flex flex-col gap-1">
+                              ${canWrite && a.phone ? `<button type="button" data-action="rec-followup-wa" data-uid="${escapeHtml(a.uid)}" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-elevated text-[11px] font-semibold text-emerald-300">WhatsApp</button>` : ''}
+                              ${canWrite && a.email ? `<button type="button" data-action="rec-followup-email" data-uid="${escapeHtml(a.uid)}" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-elevated text-[11px] font-semibold text-sky-300">Email</button>` : ''}
+                              ${canWrite && !isArchived && (a.status || 'draft') === 'draft' ? `<button type="button" data-action="rec-delete-applicant" data-uid="${escapeHtml(a.uid)}" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-red-500/15 text-[11px] font-semibold text-red-300">Hapus Draft</button>` : ''}
+                            </div>
+                          </details>
                         ` : ''}
                       </div>
                     </td>
@@ -702,15 +775,17 @@ function bindRecruitmentControls() {
     subscribeSelectedPeriod(state.recruitmentSelectedPeriodId);
   });
 
-  document.getElementById('rec-search')?.addEventListener('input', (e) => {
-    state.recruitmentSearch = e.target.value;
-    state.recruitmentPage = 1;
-    renderRecruitmentView();
-    const inp = document.getElementById('rec-search');
-    if (inp) {
-      inp.focus();
-      inp.setSelectionRange(inp.value.length, inp.value.length);
-    }
+  ['rec-search', 'rec-search-mobile'].forEach((sid) => {
+    document.getElementById(sid)?.addEventListener('input', (e) => {
+      state.recruitmentSearch = e.target.value;
+      state.recruitmentPage = 1;
+      renderRecruitmentView();
+      const inp = document.getElementById(sid);
+      if (inp) {
+        inp.focus();
+        inp.setSelectionRange(inp.value.length, inp.value.length);
+      }
+    });
   });
 
   ['rec-filter-progress', 'rec-filter-followup', 'rec-filter-major', 'rec-filter-status'].forEach((id) => {
@@ -1147,7 +1222,30 @@ async function handleRecruitmentAction(action, actionEl) {
 
   try {
     if (action === 'rec-tab') {
+      if (activeScoreTarget && scoreAutosaveTimer) {
+        clearTimeout(scoreAutosaveTimer);
+        scoreAutosaveTimer = null;
+        await saveActiveScoreNow({ uid: activeScoreTarget.uid, stage: activeScoreTarget.stage, silent: true });
+      }
+      activeScoreTarget = null;
       state.recruitmentTab = actionEl.dataset.tab || 'applicants';
+      renderRecruitmentView();
+      return;
+    }
+
+    if (action === 'rec-toggle-mobile-filter') {
+      recMobileFilterOpen = !recMobileFilterOpen;
+      renderRecruitmentView();
+      return;
+    }
+
+    if (action === 'rec-reset-filters') {
+      state.recruitmentSearch = '';
+      state.recruitmentFilterProgress = 'all';
+      state.recruitmentFilterFollowUp = 'all';
+      state.recruitmentFilterMajor = 'all';
+      state.recruitmentFilterStatus = 'all';
+      state.recruitmentPage = 1;
       renderRecruitmentView();
       return;
     }
@@ -1547,40 +1645,49 @@ async function handleRecruitmentAction(action, actionEl) {
     }
 
     if (action === 'rec-open-score') {
-      if (!canManageRecruitment()) return;
-      openScoreModal(actionEl.dataset.uid, actionEl.dataset.stage);
+      if (!canAccessRecruitment()) return;
+      const uid = actionEl.dataset.uid;
+      const stage = actionEl.dataset.stage;
+      if (!uid || !stage) return;
+      activeScoreTarget = {
+        uid,
+        stage,
+        returnTab: state.recruitmentTab === 'schedule' ? 'schedule' : 'selection'
+      };
+      renderRecruitmentView();
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      return;
+    }
+
+    if (action === 'rec-close-score-page') {
+      if (activeScoreTarget && scoreAutosaveTimer) {
+        clearTimeout(scoreAutosaveTimer);
+        scoreAutosaveTimer = null;
+        await saveActiveScoreNow({ uid: activeScoreTarget.uid, stage: activeScoreTarget.stage, silent: true });
+      }
+      const backTab = activeScoreTarget?.returnTab || state.recruitmentTab || 'selection';
+      activeScoreTarget = null;
+      state.recruitmentTab = backTab;
+      renderRecruitmentView();
+      window.scrollTo({ top: 0, behavior: 'instant' });
       return;
     }
 
     if (action === 'rec-submit-score') {
       if (!canManageRecruitment()) return;
-      const periodId = state.recruitmentSelectedPeriodId;
-      const uid = actionEl.dataset.uid;
-      const stage = actionEl.dataset.stage;
-      const evalUid = state.user?.uid;
-      if (!periodId || !uid || !stage || !evalUid) return;
-      const aspects = {};
-      document.querySelectorAll('[data-score-aspect]').forEach((inp) => {
-        const val = Number(inp.value);
-        if (val >= 1 && val <= 5) aspects[inp.dataset.scoreAspect] = val;
-      });
-      const notes = (document.getElementById('rec-score-notes')?.value || '').trim().slice(0, 600);
-      const scoreEntry = {
-        evaluatorLabel: getActorLabel(),
-        aspects,
-        notes,
-        at: serverNow()
-      };
-      await update(ref(db), {
-        [`recruitment/periods/${periodId}/selection/${uid}/${stage}/scores/${evalUid}`]: scoreEntry
-      });
-      if (!recruitmentSelection[uid]) recruitmentSelection[uid] = {};
-      if (!recruitmentSelection[uid][stage]) recruitmentSelection[uid][stage] = {};
-      if (!recruitmentSelection[uid][stage].scores) recruitmentSelection[uid][stage].scores = {};
-      recruitmentSelection[uid][stage].scores[evalUid] = scoreEntry;
-      closeRecruitmentModal();
-      renderRecruitmentView();
-      showToast('Nilai rubrik berhasil disimpan.', 'success');
+      const uid = actionEl.dataset.uid || activeScoreTarget?.uid;
+      const stage = actionEl.dataset.stage || activeScoreTarget?.stage;
+      if (!uid || !stage) return;
+      clearTimeout(scoreAutosaveTimer);
+      scoreAutosaveTimer = null;
+      const ok = await saveActiveScoreNow({ uid, stage, silent: false });
+      if (ok && activeScoreTarget) {
+        const backTab = activeScoreTarget.returnTab || 'selection';
+        activeScoreTarget = null;
+        state.recruitmentTab = backTab;
+        renderRecruitmentView();
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      }
       return;
     }
 
@@ -1626,7 +1733,7 @@ async function handleRecruitmentAction(action, actionEl) {
                 patch[`recruitment/periods/${periodId}/applicants/${a.uid}/status`] = 'passed';
               }
               patch[`recruitment/periods/${periodId}/applicants/${a.uid}/eliminatedAt`] = null;
-            } else if (dec === 'pass' && a.status === 'eliminated') {
+            } else if (dec === 'pass' && (a.status === 'eliminated' || (a.status || 'draft') === 'draft')) {
               patch[`recruitment/periods/${periodId}/applicants/${a.uid}/status`] = 'in_selection';
               patch[`recruitment/periods/${periodId}/applicants/${a.uid}/eliminatedAt`] = null;
             }
@@ -1651,7 +1758,7 @@ async function handleRecruitmentAction(action, actionEl) {
               } else if (stage === 'final' && dec === 'pass' && state.recruitmentApplicants[a.uid].status !== 'activated') {
                 state.recruitmentApplicants[a.uid].status = 'passed';
                 state.recruitmentApplicants[a.uid].eliminatedAt = null;
-              } else if (dec === 'pass' && state.recruitmentApplicants[a.uid].status === 'eliminated') {
+              } else if (dec === 'pass' && (state.recruitmentApplicants[a.uid].status === 'eliminated' || (state.recruitmentApplicants[a.uid].status || 'draft') === 'draft')) {
                 state.recruitmentApplicants[a.uid].status = 'in_selection';
                 state.recruitmentApplicants[a.uid].eliminatedAt = null;
               }
@@ -1840,14 +1947,35 @@ async function handleRecruitmentAction(action, actionEl) {
       slots.forEach((s) => {
         counts[s.id] = eligible.filter((a) => assigns?.[a.uid]?.[stage] === s.id).length;
       });
+      // Fisher-Yates shuffle so allocation order is randomized
+      const shuffled = [...unassigned];
+      for (let i = shuffled.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+      }
       const patch = {};
       const assignedPairs = [];
-      unassigned.forEach((a) => {
-        const avail = slots.find((s) => (counts[s.id] || 0) < (Number(s.capacity) || 1));
-        if (avail) {
+      let rrCursor = 0;
+      shuffled.forEach((a) => {
+        // Pick least-filled slot under capacity, breaking ties round-robin across slots
+        let chosen = null;
+        let minCount = Infinity;
+        for (let step = 0; step < slots.length; step += 1) {
+          const idx = (rrCursor + step) % slots.length;
+          const s = slots[idx];
+          const c = counts[s.id] || 0;
+          const cap = Number(s.capacity) || 1;
+          if (c < cap && c < minCount) {
+            minCount = c;
+            chosen = { slot: s, idx };
+          }
+        }
+        if (chosen) {
+          const avail = chosen.slot;
           patch[`recruitment/periods/${periodId}/schedules/assignments/${a.uid}/${stage}`] = avail.id;
           counts[avail.id] = (counts[avail.id] || 0) + 1;
           assignedPairs.push({ uid: a.uid, slotId: avail.id });
+          rrCursor = (chosen.idx + 1) % slots.length;
         }
       });
       if (assignedPairs.length === 0) {
@@ -2015,12 +2143,18 @@ function getStageAspects(stage) {
 }
 
 function getStageApplicants(stage) {
-  const all = Object.entries(state.recruitmentApplicants || {})
-    .filter(([, a]) => a && typeof a === 'object' && a.status !== 'deleted' && a.status !== 'draft')
-    .map(([uid, a]) => ({ uid, ...a }));
+  const activeSections = getSortedSections(state.recruitmentSections, false);
   const stageMeta = getActiveSelectionStages().find((s) => s.key === stage);
-  if (!stageMeta || !stageMeta.prev) return all;
-  return all.filter((a) => {
+  const isFirstStage = !stageMeta || !stageMeta.prev;
+  const nonDeleted = Object.entries(state.recruitmentApplicants || {})
+    .filter(([, a]) => a && typeof a === 'object' && a.status !== 'deleted')
+    .map(([uid, a]) => ({ uid, ...a }));
+  if (isFirstStage) {
+    return nonDeleted.filter(
+      (a) => (a.status || 'draft') !== 'draft' || getApplicantProgressStats(a, activeSections).isComplete
+    );
+  }
+  return nonDeleted.filter((a) => {
     const prevDec = recruitmentSelection?.[a.uid]?.[stageMeta.prev]?.decision;
     const hasOwn = stage === 'final'
       ? Boolean(recruitmentSelection?.[a.uid]?.final)
@@ -2097,14 +2231,22 @@ function renderSelectionTab(periodId, isArchived, canWrite) {
               <tr class="border-b border-line bg-canvas/70 text-[11px] uppercase tracking-wider text-slate-400">
                 <th class="p-3">Pendaftar</th>
                 ${stageMeta.hasAttendance ? '<th class="p-3">Kehadiran</th>' : ''}
-                <th class="p-3">${selectionStage === 'final' ? 'Ringkasan Nilai' : 'Penilaian Rubrik (1-5)'}</th>
+                <th class="p-3">${selectionStage === 'final' ? 'Ringkasan Nilai' : 'Penilaian Rubrik'}</th>
                 <th class="p-3">Keputusan</th>
                 <th class="p-3 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-line/60">
               ${list.length === 0 ? `
-                <tr><td colspan="${stageMeta.hasAttendance ? 5 : 4}" class="p-8 text-center text-slate-400">Belum ada pendaftar pada tahap ${escapeHtml(stageMeta.label)}.</td></tr>
+                <tr>
+                  <td colspan="${stageMeta.hasAttendance ? 5 : 4}" class="p-8 text-center space-y-3">
+                    <div class="text-slate-400">Belum ada pendaftar pada tahap ${escapeHtml(stageMeta.label)}.</div>
+                    <button type="button" data-action="rec-tab" data-tab="applicants"
+                      class="px-3.5 py-2 rounded-lg bg-brand/15 hover:bg-brand/25 border border-brand/45 text-xs font-extrabold text-brand-soft transition-colors">
+                      Lihat Pendaftar &amp; Progres
+                    </button>
+                  </td>
+                </tr>
               ` : list.map((a) => {
                 const stData = selectionStage === 'final'
                   ? recruitmentSelection?.[a.uid]?.final
@@ -2113,7 +2255,8 @@ function renderSelectionTab(periodId, isArchived, canWrite) {
                 const announced = recruitmentResults?.[a.uid]?.[selectionStage];
                 const isSyncAnnounced = Boolean(announced && announced === decision);
                 const avg = selectionStage === 'final' ? null : computeStageAverages(stData, aspects);
-                const myScore = stData?.scores?.[state.user?.uid];
+                const scoreEntries = selectionStage === 'final' ? [] : getStageScoreEntries(stData);
+                const myScoreEntry = scoreEntries.find((e) => e.uid === state.user?.uid) || null;
                 const isActivated = a.status === 'activated';
 
                 return `
@@ -2135,23 +2278,28 @@ function renderSelectionTab(periodId, isArchived, canWrite) {
                     ` : ''}
                     <td class="p-3">
                       ${selectionStage === 'final' ? renderFinalScoreSummary(a.uid) : `
-                        <div class="space-y-1">
-                          <div class="flex items-center gap-2 flex-wrap">
-                            <span class="font-mono font-extrabold ${avg.totalAvg ? 'text-brand' : 'text-slate-500'}">${avg.totalAvg ? `${avg.totalAvg} / 5` : 'Belum dinilai'}</span>
-                            <span class="text-[11px] ${avg.evalCount >= evalTarget ? 'text-emerald-300' : 'text-slate-400'}">(${avg.evalCount}/${evalTarget} penilai)</span>
+                        <div class="space-y-1.5">
+                          <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="font-mono font-extrabold ${avg.totalAvg ? 'text-brand' : 'text-slate-500'}">${avg.totalAvg ? `Skor ${avg.totalAvg}` : 'Belum dinilai'}</span>
+                            ${scoreEntries.length > 0 ? scoreEntries.map((ev) => {
+                              const aspText = aspects
+                                .filter((asp) => ev.entry.aspects?.[asp.id] !== undefined)
+                                .map((asp) => `${asp.label}: ${ev.entry.aspects[asp.id]}`)
+                                .join(', ');
+                              const tip = [aspText, ev.entry.notes].filter(Boolean).join(' • ');
+                              const isMe = ev.uid === state.user?.uid;
+                              return `
+                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full ${isMe ? 'bg-brand/15 border-brand/40 text-brand-soft' : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'} border text-[10px] font-bold" title="${escapeHtml(tip)}">
+                                  Dinilai: ${escapeHtml(ev.entry.evaluatorLabel || 'BPH')}${isMe ? ' (Anda)' : ''}
+                                </span>
+                              `;
+                            }).join('') : ''}
                           </div>
-                          ${avg.evalEntries.length > 0 ? `
+                          ${scoreEntries.length > 0 ? `
                             <div class="flex flex-wrap gap-1">
-                              ${aspects.filter((asp) => avg.aspectAvgs[asp.id] !== undefined).map((asp) =>
-                                `<span class="px-1.5 py-0.5 rounded bg-brand/10 border border-brand/30 text-[10px] text-brand-soft">${escapeHtml(asp.label)}: <strong>${avg.aspectAvgs[asp.id]}</strong></span>`
+                              ${aspects.filter((asp) => avg.aspectAvgs?.[asp.id] !== undefined).map((asp) =>
+                                `<span class="px-1.5 py-0.5 rounded bg-brand/10 border border-brand/30 text-[10px] text-brand-soft">${escapeHtml(asp.label)}: <strong>${escapeHtml(String(avg.aspectAvgs[asp.id]))}</strong></span>`
                               ).join('')}
-                            </div>
-                            <div class="flex flex-wrap gap-1">
-                              ${avg.evalEntries.map(([, ev]) => {
-                                const vals = Object.values(ev.aspects || {}).map(Number).filter((n) => n >= 1 && n <= 5);
-                                const evAvg = vals.length ? (vals.reduce((x, y) => x + y, 0) / vals.length).toFixed(1) : '-';
-                                return `<span class="px-1.5 py-0.5 rounded bg-canvas border border-line text-[10px] text-slate-300" title="${escapeHtml(ev.notes || '')}">${escapeHtml(ev.evaluatorLabel || 'BPH')}: <strong>${evAvg}</strong></span>`;
-                              }).join('')}
                             </div>
                           ` : ''}
                         </div>
@@ -2175,20 +2323,31 @@ function renderSelectionTab(periodId, isArchived, canWrite) {
                     </td>
                     <td class="p-3 text-right whitespace-nowrap">
                       <div class="inline-flex items-center gap-1">
-                        <button type="button" data-action="rec-open-detail" data-uid="${escapeHtml(a.uid)}"
-                          class="px-2 py-1.5 rounded-lg bg-elevated border border-line text-[11px] font-bold text-slate-200">Detail</button>
-                        ${editable && selectionStage !== 'final' ? `
+                        ${selectionStage !== 'final' && (editable || scoreEntries.length > 0) ? `
                           <button type="button" data-action="rec-open-score" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}"
-                            class="px-2.5 py-1.5 rounded-lg bg-brand/15 hover:bg-brand/25 border border-brand/45 text-[11px] font-bold text-brand-soft">${myScore ? 'Edit Nilai' : 'Nilai'}</button>
+                            class="px-2.5 py-1.5 rounded-lg ${!editable ? 'bg-elevated border-line text-slate-300 hover:text-white' : 'bg-brand/20 hover:bg-brand/30 border-brand/55 text-brand-soft'} border text-[11px] font-extrabold transition-colors"
+                            title="${!editable ? 'Mode baca nilai rubrik' : 'Buka halaman penilaian rubrik'}">${!editable ? 'Lihat Nilai' : (myScoreEntry ? 'Edit Nilai' : 'Nilai')}</button>
                         ` : ''}
-                        ${announced && a.phone ? `
-                          <button type="button" data-action="rec-wa-announce" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}"
-                            class="px-2 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-[11px] font-bold text-emerald-300">WA</button>
-                        ` : ''}
-                        ${announced && a.email ? `
-                          <button type="button" data-action="rec-email-announce" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}"
-                            class="px-2 py-1.5 rounded-lg bg-sky-500/15 border border-sky-500/40 text-[11px] font-bold text-sky-300">Email</button>
-                        ` : ''}
+                        <div class="hidden sm:inline-flex items-center gap-1">
+                          <button type="button" data-action="rec-open-detail" data-uid="${escapeHtml(a.uid)}"
+                            class="px-2 py-1.5 rounded-lg bg-transparent hover:bg-elevated border border-line/70 text-[11px] font-semibold text-slate-300 transition-colors">Detail</button>
+                          ${announced && a.phone ? `
+                            <button type="button" data-action="rec-wa-announce" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}"
+                              class="px-2 py-1.5 rounded-lg bg-transparent hover:bg-emerald-500/15 border border-emerald-500/35 text-[11px] font-semibold text-emerald-300 transition-colors">WA</button>
+                          ` : ''}
+                          ${announced && a.email ? `
+                            <button type="button" data-action="rec-email-announce" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}"
+                              class="px-2 py-1.5 rounded-lg bg-transparent hover:bg-sky-500/15 border border-sky-500/35 text-[11px] font-semibold text-sky-300 transition-colors">Email</button>
+                          ` : ''}
+                        </div>
+                        <details class="relative sm:hidden inline-block text-left">
+                          <summary class="list-none cursor-pointer px-2 py-1.5 rounded-lg bg-elevated border border-line text-[11px] font-bold text-slate-300" aria-label="Aksi lainnya">&#8943;</summary>
+                          <div class="absolute right-0 mt-1 w-32 rounded-xl bg-surface border border-line-strong shadow-xl p-1 z-30 flex flex-col gap-1">
+                            <button type="button" data-action="rec-open-detail" data-uid="${escapeHtml(a.uid)}" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-elevated text-[11px] font-semibold text-slate-200">Detail / CV</button>
+                            ${announced && a.phone ? `<button type="button" data-action="rec-wa-announce" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-elevated text-[11px] font-semibold text-emerald-300">WhatsApp</button>` : ''}
+                            ${announced && a.email ? `<button type="button" data-action="rec-email-announce" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-elevated text-[11px] font-semibold text-sky-300">Email</button>` : ''}
+                          </div>
+                        </details>
                         ${editable && selectionStage === 'final' && decision === 'pass' && !isActivated ? (
                           a.status === 'passed'
                             ? `<button type="button" data-action="rec-activate-member" data-uid="${escapeHtml(a.uid)}"
@@ -2223,20 +2382,20 @@ function renderDetailSelectionCard(uid) {
           if (!d) return '';
           const aspects = st.key === 'final' ? [] : getStageAspects(st.key);
           const avg = st.key === 'final' ? null : computeStageAverages(d, aspects);
+          const entries = st.key === 'final' ? [] : getStageScoreEntries(d);
           const dec = d.decision || 'pending';
           const decCls = dec === 'pass' ? 'text-emerald-300' : (dec === 'fail' ? 'text-red-300' : 'text-slate-400');
           return `
             <div class="border-t border-line/50 pt-2 space-y-1">
               <div class="flex items-center justify-between gap-2">
                 <span class="font-bold text-white">${escapeHtml(st.label)}${d.attendance ? ` (${escapeHtml(d.attendance)})` : ''}</span>
-                <span class="font-bold uppercase text-[10px] ${decCls}">${dec === 'pass' ? 'Lolos' : (dec === 'fail' ? 'Tidak Lolos' : 'Pending')}${avg?.totalAvg ? ` &bull; Avg ${avg.totalAvg}/5` : ''}</span>
+                <span class="font-bold uppercase text-[10px] ${decCls}">${dec === 'pass' ? 'Lolos' : (dec === 'fail' ? 'Tidak Lolos' : 'Pending')}${avg?.totalAvg ? ` &bull; Skor ${avg.totalAvg}` : ''}</span>
               </div>
-              ${avg && avg.evalEntries.length > 0 ? `
+              ${entries.length > 0 ? `
                 <div class="space-y-1 pl-2 border-l border-line">
-                  ${avg.evalEntries.map(([, ev]) => {
-                    const scoresStr = aspects.map((a) => `${a.label}: ${ev.aspects?.[a.id] ?? '-'}`).join(', ');
-                    return `<div class="text-[11px] text-slate-300"><strong class="text-brand-soft">${escapeHtml(ev.evaluatorLabel || 'BPH')}</strong> — ${escapeHtml(scoresStr)}${ev.notes ? ` <span class="text-slate-400 italic">("${escapeHtml(ev.notes)}")</span>` : ''}</div>`;
-                  }).join('')}
+                  ${entries.map((ev) => `
+                    <div class="text-[11px] text-slate-300"><strong class="${ev.uid === state.user?.uid ? 'text-brand-soft' : 'text-emerald-300'}">Dinilai oleh: ${escapeHtml(ev.entry.evaluatorLabel || 'BPH')}${ev.uid === state.user?.uid ? ' (Anda)' : ''}</strong> — ${escapeHtml(aspects.filter((a) => ev.entry.aspects?.[a.id] !== undefined).map((a) => `${a.label}: ${ev.entry.aspects[a.id]}`).join(', ') || 'Hanya catatan')}${ev.entry.notes ? ` <span class="text-slate-400 italic">("${escapeHtml(ev.entry.notes)}")</span>` : ''}</div>
+                  `).join('')}
                 </div>
               ` : ''}
             </div>
@@ -2258,44 +2417,148 @@ function renderFinalScoreSummary(uid) {
   const total = (parts.reduce((s, p) => s + p.avg, 0) / parts.length).toFixed(2);
   return `
     <div class="space-y-1">
-      <div class="font-mono font-extrabold text-brand">Rata-rata: ${total} / 5</div>
+      <div class="font-mono font-extrabold text-brand">Rata-rata: ${total}</div>
       <div class="flex flex-wrap gap-1">${parts.map((p) => `<span class="px-1.5 py-0.5 rounded bg-canvas border border-line text-[10px] text-slate-300">${escapeHtml(p.label)}: ${p.avg}</span>`).join('')}</div>
     </div>
   `;
 }
 
-function openScoreModal(uid, stage) {
-  const root = document.getElementById('rec-modal-root');
-  if (!root || !uid || !stage) return;
+function refreshScoringOwnerBadgeDom(uid, stage, myUid) {
+  const ownerBadge = document.getElementById('rec-score-owner-label');
+  if (!ownerBadge) return;
+  const entries = getStageScoreEntries(recruitmentSelection?.[uid]?.[stage]);
+  ownerBadge.textContent = formatScoreEvaluatorsLabel(entries, myUid);
+  ownerBadge.className = `inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
+    entries.length > 0
+      ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300'
+      : 'bg-sky-500/12 border border-sky-400/40 text-sky-300'
+  }`;
+}
+
+async function saveActiveScoreNow({ uid, stage, silent = true } = {}) {
+  if (!canManageRecruitment()) return false;
+  const periodId = state.recruitmentSelectedPeriodId;
+  const evalUid = state.user?.uid;
+  if (!periodId || periodId !== state.recruitmentActivePeriodId || !uid || !stage || !evalUid) return false;
+
+  const existingMyEntry = recruitmentSelection?.[uid]?.[stage]?.scores?.[evalUid];
+  const hadExistingMyScore = hasScoreContribution(existingMyEntry);
+
+  const aspects = {};
+  document.querySelectorAll('#rec-score-page [data-score-aspect]').forEach((inp) => {
+    const val = Number(inp.value);
+    if (val >= 1 && val <= 5) aspects[inp.dataset.scoreAspect] = val;
+  });
+  const notes = (document.getElementById('rec-score-notes')?.value || '').trim().slice(0, 600);
+  if (Object.keys(aspects).length === 0 && !notes) {
+    if (hadExistingMyScore || existingMyEntry) {
+      try {
+        await update(ref(db), {
+          [`recruitment/periods/${periodId}/selection/${uid}/${stage}/scores/${evalUid}`]: null
+        });
+        if (recruitmentSelection?.[uid]?.[stage]?.scores) {
+          delete recruitmentSelection[uid][stage].scores[evalUid];
+        }
+        refreshScoringOwnerBadgeDom(uid, stage, evalUid);
+        if (!silent) showToast('Kontribusi penilaian dikosongkan sehingga pencatatan penilai dihapus.', 'info');
+        return true;
+      } catch (err) {
+        handleWriteError(err, 'Gagal menghapus nilai rubrik');
+        return false;
+      }
+    }
+    if (!silent) showToast('Pilih minimal 1 nilai rubrik atau isi catatan terlebih dahulu.', 'warning');
+    return false;
+  }
+
+  const scoreEntry = {
+    evaluatorLabel: getActorLabel(),
+    aspects,
+    notes,
+    at: existingMyEntry?.at || serverNow(),
+    updatedAt: serverNow()
+  };
+
+  try {
+    await update(ref(db), {
+      [`recruitment/periods/${periodId}/selection/${uid}/${stage}/scores/${evalUid}`]: scoreEntry
+    });
+    if (!recruitmentSelection[uid]) recruitmentSelection[uid] = {};
+    if (!recruitmentSelection[uid][stage]) recruitmentSelection[uid][stage] = {};
+    if (!recruitmentSelection[uid][stage].scores) recruitmentSelection[uid][stage].scores = {};
+    recruitmentSelection[uid][stage].scores[evalUid] = scoreEntry;
+    refreshScoringOwnerBadgeDom(uid, stage, evalUid);
+    if (!silent) showToast('Nilai rubrik berhasil disimpan.', 'success');
+    return true;
+  } catch (err) {
+    handleWriteError(err, 'Gagal menyimpan nilai rubrik');
+    return false;
+  }
+}
+
+function renderScoringPage(periodId, isArchived, canWrite) {
+  const target = activeScoreTarget;
+  if (!target?.uid || !target?.stage) return '';
+  const { uid, stage, returnTab } = target;
   const app = state.recruitmentApplicants?.[uid] || {};
   const aspects = getStageAspects(stage);
   const stData = recruitmentSelection?.[uid]?.[stage] || {};
-  const myScore = stData.scores?.[state.user?.uid] || {};
+  const entries = getStageScoreEntries(stData);
+  const myUid = state.user?.uid;
+  const rawMyEntry = stData?.scores?.[myUid] && typeof stData.scores[myUid] === 'object' ? stData.scores[myUid] : null;
+  const myHasScore = hasScoreContribution(rawMyEntry);
+  const myEntry = myHasScore ? rawMyEntry : {};
+  const otherEntries = entries.filter((e) => e.uid !== myUid);
+  const editable = Boolean(canWrite && !isArchived);
   const stLabel = getActiveSelectionStages().find((s) => s.key === stage)?.label || stage;
+  const backLabel = returnTab === 'schedule' ? 'Kembali ke Jadwal' : 'Kembali ke Seleksi';
 
-  root.innerHTML = `
-    <div class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-4" data-rec-backdrop="1">
-      <div class="bg-surface border border-line-strong rounded-2xl max-w-lg w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
-        <div class="px-6 py-4 border-b border-line flex items-center justify-between gap-3 shrink-0">
-          <div class="flex items-center gap-2.5 min-w-0">
-            <div class="w-8 h-8 rounded-lg bg-brand/15 border border-brand/40 text-brand flex items-center justify-center shrink-0 font-extrabold text-xs">1-5</div>
-            <div class="min-w-0">
-              <div class="text-[11px] font-bold uppercase tracking-wider text-brand">Penilaian ${escapeHtml(stLabel)}</div>
-              <h3 class="text-base font-bold text-white truncate">${escapeHtml(app.fullName || app.email || '')}</h3>
-            </div>
+  return `
+    <div id="rec-score-page" data-uid="${escapeHtml(uid)}" data-stage="${escapeHtml(stage)}" class="max-w-3xl mx-auto space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <button type="button" data-action="rec-close-score-page"
+          class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface hover:bg-elevated border border-line text-xs font-bold text-slate-200 transition-colors">
+          &larr; ${escapeHtml(backLabel)}
+        </button>
+        <div class="flex items-center gap-2">
+          <button type="button" data-action="rec-open-detail" data-uid="${escapeHtml(uid)}"
+            class="px-3 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line text-xs font-bold text-slate-200">
+            Lihat Detail / CV
+          </button>
+          ${!editable ? `<span class="text-xs font-semibold text-slate-400">Mode Baca</span>` : ''}
+        </div>
+      </div>
+
+      <div class="bg-surface border border-line rounded-2xl p-5 sm:p-6 space-y-5">
+        <div class="flex flex-wrap items-start justify-between gap-3 border-b border-line/70 pb-4">
+          <div class="min-w-0">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-brand">Penilaian Rubrik &bull; ${escapeHtml(stLabel)}</div>
+            <h2 class="text-xl sm:text-2xl font-extrabold text-white mt-0.5 truncate">${escapeHtml(app.fullName || app.email || '')}</h2>
+            <div class="text-xs text-slate-400 mt-0.5">${escapeHtml(app.nim || '-')} &bull; ${escapeHtml(app.major || '-')}</div>
           </div>
-          <button type="button" data-action="rec-close-modal" class="text-slate-400 hover:text-white text-xl leading-none px-1">&times;</button>
+          <span id="rec-score-owner-label" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${entries.length > 0 ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300' : 'bg-sky-500/12 border border-sky-400/40 text-sky-300'}">
+            ${escapeHtml(formatScoreEvaluatorsLabel(entries, myUid))}
+          </span>
         </div>
 
-        <div class="p-6 space-y-4 overflow-y-auto">
+        ${editable && !myHasScore ? `
+          <div class="p-3 rounded-xl bg-sky-500/12 border border-sky-400/35 text-xs text-sky-200 leading-relaxed">
+            Pilih skor rubrik (1–5) dan/atau isi catatan — namamu (<strong>${escapeHtml(getActorLabel())}</strong>) akan tercatat sebagai penilai pendaftar ini${otherEntries.length > 0 ? ` bersama ${otherEntries.length} penilai lain` : ''}.
+          </div>
+        ` : ''}
+
+        ${(editable || myHasScore) ? `
           <div class="space-y-2.5">
-            ${aspects.map((asp) => {
-              const cur = Number(myScore.aspects?.[asp.id]) || 3;
+            ${aspects.length === 0 ? `
+              <div class="p-4 rounded-xl bg-canvas border border-line text-xs text-slate-400">Belum ada aspek rubrik aktif untuk tahap ini.</div>
+            ` : aspects.map((asp) => {
+              const cur = Number(myEntry.aspects?.[asp.id]) || 0;
               return `
-                <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-canvas border border-line">
-                  <label for="score-asp-${escapeHtml(asp.id)}" class="text-xs font-bold text-slate-200">${escapeHtml(asp.label)}</label>
-                  <select id="score-asp-${escapeHtml(asp.id)}" data-score-aspect="${escapeHtml(asp.id)}"
-                    class="px-3 py-1.5 rounded-lg bg-surface border border-line text-xs font-mono font-bold text-brand focus:border-brand focus:outline-none">
+                <div class="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-canvas border border-line">
+                  <label for="score-asp-${escapeHtml(asp.id)}" class="text-xs sm:text-sm font-bold text-slate-200">${escapeHtml(asp.label)}</label>
+                  <select id="score-asp-${escapeHtml(asp.id)}" data-score-aspect="${escapeHtml(asp.id)}" ${editable ? '' : 'disabled'}
+                    class="px-3 py-2 rounded-lg bg-surface border border-line text-xs font-mono font-bold text-brand focus:border-brand focus:outline-none">
+                    <option value="" ${cur === 0 ? 'selected' : ''}>- Pilih -</option>
                     ${[1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${cur === n ? 'selected' : ''}>${n}</option>`).join('')}
                   </select>
                 </div>
@@ -2305,19 +2568,86 @@ function openScoreModal(uid, stage) {
 
           <div>
             <label for="rec-score-notes" class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Catatan Penilai (hanya terlihat BPH)</label>
-            <textarea id="rec-score-notes" rows="3" maxlength="600" placeholder="Kesan, catatan wawancara, kelebihan/kekurangan..."
-              class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line text-xs text-white focus:border-brand focus:outline-none">${escapeHtml(myScore.notes || '')}</textarea>
+            <textarea id="rec-score-notes" rows="4" maxlength="600" ${editable ? '' : 'disabled'}
+              placeholder="Kesan, catatan wawancara, kelebihan/kekurangan..."
+              class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-line text-xs sm:text-sm text-white focus:border-brand focus:outline-none leading-relaxed">${escapeHtml(myEntry.notes || '')}</textarea>
           </div>
-        </div>
+        ` : (entries.length === 0 ? '<div class="p-4 rounded-xl bg-canvas border border-line text-xs text-slate-400">Belum ada penilaian rubrik untuk pendaftar ini.</div>' : '')}
 
-        <div class="px-6 py-4 border-t border-line bg-canvas/40 flex items-center justify-end gap-2.5 shrink-0">
-          <button type="button" data-action="rec-close-modal" class="px-4 py-2 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-xs font-bold text-slate-200 transition-colors">Batal</button>
-          <button type="button" data-action="rec-submit-score" data-uid="${escapeHtml(uid)}" data-stage="${escapeHtml(stage)}"
-            class="px-4 py-2 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">Simpan Nilai Saya</button>
+        ${otherEntries.length > 0 ? `
+          <div class="space-y-2 pt-2 border-t border-line/70">
+            <div class="text-xs font-bold uppercase tracking-wider text-slate-300">Penilaian BPH Lainnya</div>
+            <div class="space-y-2">
+              ${otherEntries.map((ev) => `
+                <div class="p-3 rounded-xl bg-canvas/80 border border-line space-y-1.5 text-xs">
+                  <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <span class="font-bold text-emerald-300">${escapeHtml(ev.entry.evaluatorLabel || 'BPH')}</span>
+                    <div class="flex flex-wrap gap-1">
+                      ${aspects.filter((asp) => ev.entry.aspects?.[asp.id] !== undefined).map((asp) =>
+                        `<span class="px-1.5 py-0.5 rounded bg-brand/10 border border-brand/30 text-[10px] text-brand-soft">${escapeHtml(asp.label)}: <strong>${escapeHtml(String(ev.entry.aspects[asp.id]))}</strong></span>`
+                      ).join('')}
+                    </div>
+                  </div>
+                  ${ev.entry.notes ? `<div class="text-[11px] text-slate-300 italic">"${escapeHtml(ev.entry.notes)}"</div>` : ''}
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
+
+        <div class="pt-3 border-t border-line/70 flex flex-wrap items-center justify-between gap-2.5">
+          <div class="text-[11px] text-slate-400">
+            ${editable ? 'Pastikan skor dan catatan sudah sesuai sebelum kembali.' : 'Tampilan hanya baca (read-only).'}
+          </div>
+          <div class="flex items-center gap-2">
+            ${editable ? `
+              <button type="button" data-action="rec-submit-score" data-uid="${escapeHtml(uid)}" data-stage="${escapeHtml(stage)}"
+                class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">
+                Simpan &amp; Kembali
+              </button>
+            ` : `
+              <button type="button" data-action="rec-close-score-page"
+                class="px-4 py-2 rounded-xl bg-elevated hover:bg-slate-700 border border-line-strong text-xs font-bold text-slate-200 transition-colors">
+                Kembali
+              </button>
+            `}
+          </div>
         </div>
       </div>
     </div>
   `;
+}
+
+function bindScoringPageEvents() {
+  const page = document.getElementById('rec-score-page');
+  if (!page || !activeScoreTarget) return;
+  const { uid, stage } = activeScoreTarget;
+
+  page.querySelectorAll('[data-score-aspect]').forEach((sel) => {
+    sel.addEventListener('change', () => {
+      clearTimeout(scoreAutosaveTimer);
+      scoreAutosaveTimer = null;
+      saveActiveScoreNow({ uid, stage, silent: true });
+    });
+  });
+
+  const notesEl = document.getElementById('rec-score-notes');
+  if (notesEl) {
+    notesEl.addEventListener('input', () => {
+      clearTimeout(scoreAutosaveTimer);
+      scoreAutosaveTimer = setTimeout(() => {
+        scoreAutosaveTimer = null;
+        saveActiveScoreNow({ uid, stage, silent: true });
+      }, 500);
+    });
+    notesEl.addEventListener('blur', () => {
+      if (scoreAutosaveTimer) {
+        clearTimeout(scoreAutosaveTimer);
+        scoreAutosaveTimer = null;
+        saveActiveScoreNow({ uid, stage, silent: true });
+      }
+    });
+  }
 }
 
 // ==================== PHASE 3: SCHEDULE TAB ====================
@@ -2404,46 +2734,72 @@ function renderScheduleTab(periodId, isArchived, canWrite) {
                <span class="text-slate-400">Penempatan ruangan masih tersembunyi dari peserta sampai BPH klik <strong>Umumkan Jadwal</strong>.</span>`
           }
         </div>
-        <span class="text-[11px] text-slate-400">Target penilai: <strong class="text-slate-200">${Number(activeStageMeta.evaluatorCount) || 1} orang</strong></span>
       </div>
 
       <!-- Slots Grid -->
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         ${slots.length === 0 ? `
-          <div class="lg:col-span-2 bg-surface border border-line rounded-2xl p-8 text-center text-xs text-slate-400">
-            Belum ada slot jadwal untuk tahap ini.
+          <div class="lg:col-span-2 bg-surface border border-line rounded-2xl p-8 text-center space-y-3">
+            <div class="text-xs sm:text-sm text-slate-400">Belum ada slot jadwal untuk tahap ini.</div>
+            ${editable ? `
+              <button type="button" data-action="rec-open-slot-modal"
+                class="px-4 py-2 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">
+                + Buat Slot Pertama
+              </button>
+            ` : ''}
           </div>
         ` : slots.map((slot) => {
           const assignedList = eligible.filter((a) => assigns?.[a.uid]?.[scheduleStage] === slot.id);
+          const stageAspects = getStageAspects(scheduleStage);
           return `
             <div class="bg-surface border border-line rounded-2xl p-4 space-y-3">
               <div class="flex items-start justify-between gap-2">
                 <div>
-                  <div class="text-sm font-extrabold text-white">${escapeHtml(slot.date)} &bull; ${escapeHtml(slot.start)}&ndash;${escapeHtml(slot.end)}</div>
+                  <div class="text-sm font-extrabold text-white">${escapeHtml(formatScheduleDateId(slot.date))} &bull; ${escapeHtml(formatScheduleTimeRange(slot.start, slot.end))}</div>
                   <div class="text-xs text-slate-400 mt-0.5">Lokasi: <strong class="text-slate-200">${escapeHtml(slot.location)}</strong>${slot.evaluatorNames ? ` &bull; Penilai: ${escapeHtml(slot.evaluatorNames)}` : ''}</div>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
                   <span class="px-2 py-0.5 rounded-full bg-canvas border border-line font-mono text-[11px] font-bold ${assignedList.length >= Number(slot.capacity) ? 'text-amber-300' : 'text-emerald-300'}">${assignedList.length}/${slot.capacity}</span>
                   ${editable ? `
-                    <button type="button" data-action="rec-open-slot-modal" data-slot-id="${escapeHtml(slot.id)}" class="px-2 py-1 rounded-lg bg-elevated border border-line text-[10px] text-slate-200">Edit</button>
-                    <button type="button" data-action="rec-delete-slot" data-slot-id="${escapeHtml(slot.id)}" class="px-2 py-1 rounded-lg bg-red-950/70 border border-red-800 text-[10px] text-red-300">Hapus</button>
+                    <button type="button" data-action="rec-open-slot-modal" data-slot-id="${escapeHtml(slot.id)}" class="px-2 py-1 rounded-lg bg-transparent hover:bg-elevated border border-line/70 text-[10px] font-semibold text-slate-300">Edit</button>
+                    <button type="button" data-action="rec-delete-slot" data-slot-id="${escapeHtml(slot.id)}" class="px-2 py-1 rounded-lg bg-transparent hover:bg-red-500/15 border border-red-500/35 text-[10px] font-semibold text-red-300">Hapus</button>
                   ` : ''}
                 </div>
               </div>
               <div class="divide-y divide-line/50 border-t border-line/60 text-xs">
-                ${assignedList.length === 0 ? `<div class="py-2 text-slate-500">Belum ada pendaftar di-assign.</div>` : assignedList.map((a) => `
-                  <div class="py-2 flex items-center justify-between gap-2">
-                    <div class="min-w-0 truncate">
-                      <span class="font-bold text-white">${escapeHtml(a.fullName || a.email || '')}</span>
-                      <span class="text-slate-400 text-[11px]"> (${escapeHtml(a.major || '-')})</span>
+                ${assignedList.length === 0 ? `<div class="py-2 text-slate-500">Belum ada pendaftar di-assign.</div>` : assignedList.map((a) => {
+                  const stData = recruitmentSelection?.[a.uid]?.[scheduleStage];
+                  const scoreEntries = getStageScoreEntries(stData);
+                  const myScoreEntry = scoreEntries.find((e) => e.uid === state.user?.uid) || null;
+                  const avg = scoreEntries.length > 0 ? computeStageAverages(stData, stageAspects) : null;
+                  return `
+                    <div class="py-2 flex items-center justify-between gap-2">
+                      <div class="min-w-0 space-y-0.5">
+                        <div class="truncate">
+                          <span class="font-bold text-white">${escapeHtml(a.fullName || a.email || '')}</span>
+                          <span class="text-slate-400 text-[11px]"> (${escapeHtml(a.major || '-')})</span>
+                        </div>
+                        ${scoreEntries.length > 0 ? `
+                          <div class="flex items-center gap-1.5 flex-wrap">
+                            ${avg?.totalAvg ? `<span class="font-mono text-[10px] font-extrabold text-brand">Skor ${avg.totalAvg}</span>` : ''}
+                            ${scoreEntries.map((ev) => {
+                              const isMe = ev.uid === state.user?.uid;
+                              return `<span class="px-1.5 py-0.5 rounded-full ${isMe ? 'bg-brand/15 border-brand/40 text-brand-soft' : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'} border text-[10px] font-bold">Dinilai: ${escapeHtml(ev.entry.evaluatorLabel || 'BPH')}${isMe ? ' (Anda)' : ''}</span>`;
+                            }).join('')}
+                          </div>
+                        ` : ''}
+                      </div>
+                      <div class="flex items-center gap-1 shrink-0">
+                        ${editable || scoreEntries.length > 0 ? `
+                          <button type="button" data-action="rec-open-score" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(scheduleStage)}"
+                            class="px-2.5 py-1 rounded-lg ${!editable ? 'bg-elevated border-line text-slate-300 hover:text-white' : 'bg-brand/20 hover:bg-brand/30 border-brand/55 text-brand-soft'} border text-[11px] font-extrabold"
+                            title="${!editable ? 'Mode baca nilai rubrik' : 'Buka halaman penilaian rubrik'}">${!editable ? 'Lihat Nilai' : (myScoreEntry ? 'Edit Nilai' : 'Nilai')}</button>
+                        ` : ''}
+                        ${editable ? `<button type="button" data-action="rec-unassign-slot" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(scheduleStage)}" class="px-2 py-1 rounded bg-transparent hover:bg-elevated border border-line/60 text-[10px] font-semibold text-slate-400">Lepas</button>` : ''}
+                      </div>
                     </div>
-                    <div class="flex items-center gap-1 shrink-0">
-                      ${a.phone ? `<button type="button" data-action="rec-wa-schedule" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(scheduleStage)}" class="px-2 py-1 rounded bg-emerald-500/15 border border-emerald-500/40 text-[10px] font-bold text-emerald-300">WA</button>` : ''}
-                      ${a.email ? `<button type="button" data-action="rec-email-schedule" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(scheduleStage)}" class="px-2 py-1 rounded bg-sky-500/15 border border-sky-500/40 text-[10px] font-bold text-sky-300">Email</button>` : ''}
-                      ${editable ? `<button type="button" data-action="rec-unassign-slot" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(scheduleStage)}" class="px-2 py-1 rounded bg-elevated border border-line text-[10px] text-slate-300">Lepas</button>` : ''}
-                    </div>
-                  </div>
-                `).join('')}
+                  `;
+                }).join('')}
               </div>
             </div>
           `;
@@ -2469,7 +2825,7 @@ function renderScheduleTab(periodId, isArchived, canWrite) {
                       const filled = eligible.filter((elA) => assigns?.[elA.uid]?.[scheduleStage] === s.id).length;
                       const cap = Number(s.capacity) || 1;
                       const isFull = filled >= cap;
-                      return `<option value="${escapeHtml(s.id)}" ${isFull ? 'disabled' : ''}>${escapeHtml(s.date)} ${escapeHtml(s.start)}-${escapeHtml(s.end)} (${escapeHtml(s.location)}) [${filled}/${cap}${isFull ? ' Penuh' : ''}]</option>`;
+                      return `<option value="${escapeHtml(s.id)}" ${isFull ? 'disabled' : ''}>${escapeHtml(formatScheduleDateId(s.date))} &bull; ${escapeHtml(formatScheduleTimeRange(s.start, s.end))} (${escapeHtml(s.location)}) [${filled}/${cap}${isFull ? ' Penuh' : ''}]</option>`;
                     }).join('')}
                   </select>
                 ` : ''}

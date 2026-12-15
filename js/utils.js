@@ -825,6 +825,41 @@ function filterRoomsForCurrentUser(rooms = []) {
   return rooms;
 }
 
+const SHORT_MONTHS_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+function formatScheduleDateId(rawDate) {
+  const s = String(rawDate || '').trim();
+  if (!s) return '-';
+  const m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (m) {
+    const y = Number(m[1]);
+    const mo = Number(m[2]);
+    const d = Number(m[3]);
+    const dt = new Date(y, mo - 1, d);
+    if (dt.getFullYear() === y && dt.getMonth() === mo - 1 && dt.getDate() === d) {
+      return `${d} ${SHORT_MONTHS_ID[mo - 1]} ${y}`;
+    }
+  }
+  return s;
+}
+
+function formatScheduleTimePart(rawTime) {
+  const s = String(rawTime || '').trim();
+  if (!s) return '';
+  const m = s.match(/^(\d{1,2})[:.](\d{2})/);
+  if (!m) return s;
+  return `${String(Number(m[1])).padStart(2, '0')}:${m[2]}`;
+}
+
+function formatScheduleTimeRange(start, end) {
+  const st = formatScheduleTimePart(start);
+  const en = formatScheduleTimePart(end);
+  if (st && en) return `${st}–${en} WIB`;
+  if (st) return `${st} WIB`;
+  if (en) return `${en} WIB`;
+  return '-';
+}
+
 export {
   addMinutesToHHMM,
   buildActualEndTimestamp,
@@ -848,6 +883,8 @@ export {
   formatHHMM,
   formatHHMMSS,
   formatRupiah,
+  formatScheduleDateId,
+  formatScheduleTimeRange,
   getActiveRoomList,
   getEffectiveRoomSnapshot,
   getHistoryRoomList,

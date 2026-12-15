@@ -119,8 +119,7 @@ const STATIC_MODAL_IDS = [
   'modal-change-password',
   'modal-pic-schedule-override',
   'modal-edit-fee-late',
-  'modal-confirm',
-  'modal-ui-style'
+  'modal-confirm'
 ];
 
 const MOD_LOADERS = {
@@ -1275,6 +1274,11 @@ function updateAuthUI() {
     el.classList.toggle('d-none', !masterActive);
   });
 
+  // Simplify topbar exclusively for Pendaftar (hide theme toggle, Live Sync, clock)
+  ['btn-theme-toggle', 'sync-indicator', 'header-clock-box'].forEach((id) => {
+    document.getElementById(id)?.classList.toggle('d-none', applicantActive);
+  });
+
   // Activate 3-section grouped desktop sidebar exclusively for Ca-BPH & BPH
   const isGroupedSidebarRole = caBphActive || bphActive;
   const desktopNavEl = document.getElementById('desktop-main-nav');
@@ -1419,8 +1423,25 @@ function replaceUrlToHash(hash) {
   const target = `${window.location.pathname}${hash}`;
   if (`${window.location.pathname}${window.location.search}${window.location.hash}` !== target) {
     try {
-      window.history.replaceState(null, '', target);
+      window.history.replaceState(history.state, '', target);
     } catch (_) {
+      window.location.hash = hash;
+    }
+  }
+}
+
+function pushUrlHash(hash) {
+  const target = `${window.location.pathname}${hash}`;
+  if (`${window.location.pathname}${window.location.search}${window.location.hash}` !== target) {
+    try {
+      window.history.pushState(
+        isMobileOrStandalone() ? { camvisBackGuard: true, kind: 'nav', ts: Date.now() } : null,
+        '',
+        target
+      );
+      if (isMobileOrStandalone()) mobileBackGuardArmed = true;
+    } catch (_) {
+      suppressNextPopstate = true;
       window.location.hash = hash;
     }
   }
@@ -1828,7 +1849,7 @@ function guardAndResolveRoute({ isPostLogin = false, silentRedirect = false } = 
 function navigateTo(view, idParam = null) {
   if (isApplicantUser()) {
     state.view = 'apply';
-    window.location.hash = '#apply';
+    pushUrlHash('#apply');
     renderAll();
     return;
   }
@@ -1851,7 +1872,7 @@ function navigateTo(view, idParam = null) {
     loadMod('recruitment').then((m) => {
       if (canAccessRecruitment() && state.view === 'recruitment') m.ensureRecruitmentSubscribed();
     });
-    window.location.hash = '#recruitment';
+    pushUrlHash('#recruitment');
     renderAll();
     window.scrollTo({ top: 0, behavior: 'instant' });
     return;
@@ -1873,7 +1894,7 @@ function navigateTo(view, idParam = null) {
     state.selectedRoomId = null;
     state.selectedPicId = null;
     state.selectedAccountUid = null;
-    window.location.hash = `#${view}`;
+    pushUrlHash(`#${view}`);
     renderAll();
     window.scrollTo({ top: 0, behavior: 'instant' });
     return;
@@ -1939,9 +1960,9 @@ function navigateTo(view, idParam = null) {
   state.selectedAccountUid = view === 'account-detail' ? idParam : null;
 
   if (view === 'room' && idParam) {
-    window.location.hash = `#room/${encodeURIComponent(idParam)}`;
+    pushUrlHash(`#room/${encodeURIComponent(idParam)}`);
   } else if (view === 'pic-detail' && idParam) {
-    window.location.hash = `#pic-detail/${encodeURIComponent(idParam)}`;
+    pushUrlHash(`#pic-detail/${encodeURIComponent(idParam)}`);
     const isSelfPicTarget = Boolean(state.linkedPicId && idParam === state.linkedPicId);
     if (hasPermission('picProfilesRead') || isSelfPicTarget) {
       loadMod('pic').then((m) => m.loadPicProfileOnDemand(idParam).then(() => {
@@ -1957,29 +1978,29 @@ function navigateTo(view, idParam = null) {
       }));
     }
   } else if (view === 'account-detail' && idParam) {
-    window.location.hash = `#account-detail/${encodeURIComponent(idParam)}`;
+    pushUrlHash(`#account-detail/${encodeURIComponent(idParam)}`);
   } else if (view === 'accounts') {
-    window.location.hash = '#accounts';
+    pushUrlHash('#accounts');
   } else if (view === 'account-logs') {
-    window.location.hash = '#account-logs';
+    pushUrlHash('#account-logs');
   } else if (view === 'workspace') {
-    window.location.hash = '#workspace';
+    pushUrlHash('#workspace');
   } else if (view === 'history') {
-    window.location.hash = '#history';
+    pushUrlHash('#history');
   } else if (view === 'jadwal') {
-    window.location.hash = '#jadwal';
+    pushUrlHash('#jadwal');
   } else if (view === 'pic-data') {
-    window.location.hash = '#pic-data';
+    pushUrlHash('#pic-data');
   } else if (view === 'absensi') {
     loadMod('attendance').then((m) => {
       if (state.isAdmin && state.view === 'absensi') m.ensureAttendanceSubscribed();
     });
-    window.location.hash = '#absensi';
+    pushUrlHash('#absensi');
   } else if (view === 'uang-kas') {
     loadMod('attendance').then((m) => {
       if (state.isAdmin && state.view === 'uang-kas') m.ensureAttendanceSubscribed();
     });
-    window.location.hash = '#uang-kas';
+    pushUrlHash('#uang-kas');
   } else if (view === 'bs-edufair') {
     loadMod('edufair').then((m) => {
       if (canAccessEdufair() && state.view === 'bs-edufair') {
@@ -1987,11 +2008,11 @@ function navigateTo(view, idParam = null) {
         m.renderEdufairView();
       }
     });
-    window.location.hash = '#bs-edufair';
+    pushUrlHash('#bs-edufair');
   } else if (view === 'reguler') {
-    window.location.hash = '#reguler';
+    pushUrlHash('#reguler');
   } else {
-    window.location.hash = '#monitor';
+    pushUrlHash('#monitor');
   }
   renderAll();
   window.scrollTo({ top: 0, behavior: 'instant' });
@@ -2326,10 +2347,6 @@ function renderAll() {
   if (appFooter) {
     appFooter.classList.toggle('d-none', mobileMode || isLoginView);
   }
-  const mobileUiStyleBtn = document.getElementById('btn-mobile-uistyle');
-  if (mobileUiStyleBtn) {
-    mobileUiStyleBtn.classList.toggle('d-none', !(mobileMode && !state.isAdmin && !applicantActive && !isLoginView));
-  }
   const statsGrid = document.getElementById('monitor-stats');
   if (statsGrid) {
     statsGrid.className = mobileMode
@@ -2504,24 +2521,16 @@ function setNavBtnStyle(id, active) {
 
 // ==================== 11. EVENT LISTENERS ====================
 
-// Theme manager (Dark Mode / White Mode, persisted in localStorage)
+// Theme manager (Dark Mode / White Mode, persisted in localStorage; UI style locked to Glassmorphism)
 const THEME_STORAGE_KEY = 'camvis_theme';
 const UI_STYLE_STORAGE_KEY = 'camvis_ui_style';
-const UI_STYLE_META = {
-  glassmorphism: { label: 'Glassmorphism', darkMeta: '#040A14', lightMeta: '#EDE8DF' },
-  neomorphism: { label: 'Neomorphism', darkMeta: '#16202A', lightMeta: '#EDE8DF' },
-  claymorphism: { label: 'Claymorphism', darkMeta: '#151E2B', lightMeta: '#E7ECE9' },
-  v1: { label: 'V1 (Klasik)', darkMeta: '#090B0E', lightMeta: '#EDE8DF' }
-};
 let themeTransitionTimer = null;
 
 function syncMetaThemeColor() {
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (!metaTheme) return;
   const isLight = document.documentElement.dataset.theme === 'light';
-  const styleKey = document.documentElement.dataset.uiStyle || 'glassmorphism';
-  const meta = UI_STYLE_META[styleKey] || UI_STYLE_META.glassmorphism;
-  metaTheme.setAttribute('content', isLight ? meta.lightMeta : meta.darkMeta);
+  metaTheme.setAttribute('content', isLight ? '#EDE8DF' : '#040A14');
 }
 
 function triggerThemeTransition() {
@@ -2540,6 +2549,7 @@ function applyTheme(mode, { persist = true, animate = false } = {}) {
   const root = document.documentElement;
   if (animate) triggerThemeTransition();
   root.dataset.theme = isLight ? 'light' : 'dark';
+  root.dataset.uiStyle = 'glassmorphism';
   root.classList.toggle('dark', !isLight);
 
   syncMetaThemeColor();
@@ -2563,38 +2573,6 @@ function applyTheme(mode, { persist = true, animate = false } = {}) {
   }
 }
 
-function syncUiStyleModalSelection(activeKey) {
-  const cards = document.querySelectorAll('[data-ui-style-card]');
-  cards.forEach((card) => {
-    const isSelected = card.dataset.uiStyleCard === activeKey;
-    card.classList.toggle('is-active', isSelected);
-    card.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
-  });
-  const desktopBtn = document.getElementById('btn-ui-style-desktop');
-  const meta = UI_STYLE_META[activeKey] || UI_STYLE_META.glassmorphism;
-  if (desktopBtn) {
-    desktopBtn.setAttribute('title', `Ganti Tampilan UI (${meta.label})`);
-  }
-}
-
-function applyUiStyle(styleKey, { persist = true, animate = false } = {}) {
-  const nextStyle = Object.prototype.hasOwnProperty.call(UI_STYLE_META, styleKey)
-    ? styleKey
-    : 'glassmorphism';
-  const root = document.documentElement;
-  if (animate) triggerThemeTransition();
-  root.dataset.uiStyle = nextStyle;
-
-  syncUiStyleModalSelection(nextStyle);
-  syncMetaThemeColor();
-
-  if (persist) {
-    try {
-      localStorage.setItem(UI_STYLE_STORAGE_KEY, nextStyle);
-    } catch (_) {}
-  }
-}
-
 let userPreferredTheme = 'light';
 
 (function initTheme() {
@@ -2602,25 +2580,13 @@ let userPreferredTheme = 'light';
   try {
     const raw = localStorage.getItem(THEME_STORAGE_KEY);
     if (raw === 'light' || raw === 'dark') saved = raw;
+    localStorage.setItem(UI_STYLE_STORAGE_KEY, 'glassmorphism');
   } catch (_) {}
   userPreferredTheme = saved;
+  document.documentElement.dataset.uiStyle = 'glassmorphism';
   const h = (window.location.hash || '').toLowerCase();
   const isInitialLoginHash = !h || h === '#' || h === '#login' || h === '#daftar';
   applyTheme(isInitialLoginHash ? 'dark' : saved, { persist: false, animate: false });
-})();
-
-(function initUiStyle() {
-  let saved = 'glassmorphism';
-  let needsMigration = false;
-  try {
-    const raw = localStorage.getItem(UI_STYLE_STORAGE_KEY);
-    if (raw && Object.prototype.hasOwnProperty.call(UI_STYLE_META, raw)) {
-      saved = raw;
-    } else if (raw) {
-      needsMigration = true;
-    }
-  } catch (_) {}
-  applyUiStyle(saved, { persist: needsMigration, animate: false });
 })();
 
 document.getElementById('btn-theme-toggle')?.addEventListener('click', () => {
@@ -3631,16 +3597,6 @@ document.addEventListener('click', (e) => {
     case 'mobile-menu-sheet-nav':
       closeMobileMenuSheet();
       if (actionEl.dataset.route) navigateTo(actionEl.dataset.route);
-      break;
-    case 'open-ui-style-modal':
-      closeMobileMenuSheet();
-      syncUiStyleModalSelection(document.documentElement.dataset.uiStyle || 'glassmorphism');
-      openModal('modal-ui-style');
-      break;
-    case 'select-ui-style':
-      if (actionEl.dataset.style) {
-        applyUiStyle(actionEl.dataset.style, { persist: true, animate: true });
-      }
       break;
     // ---- Modul PIC & Jadwal PIC ----
     case 'cal-toggle': {

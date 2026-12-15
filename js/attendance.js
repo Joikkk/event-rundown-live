@@ -7,6 +7,7 @@ import {
   update
 } from './firebase.js';
 import {
+  renderAbsenEdufairSectionHtml,
   renderMemberEdufairAttendanceHtml
 } from './edufair.js';
 import {
@@ -2214,72 +2215,125 @@ function bindExtraAttendanceJobInput() {
   });
 }
 
+const absensiDateRange = {
+  start: '',
+  end: ''
+};
+
+function isDateInAbsensiRange(dateStr) {
+  const s = absensiDateRange.start || '';
+  const e = absensiDateRange.end || '';
+  if (!s && !e) return true;
+  const d = String(dateStr || '').trim();
+  if (!d) return false;
+  if (s && d < s) return false;
+  if (e && d > e) return false;
+  return true;
+}
+
+function renderAbsensiDateRangeBarHtml() {
+  const s = absensiDateRange.start || '';
+  const e = absensiDateRange.end || '';
+  const hasRange = Boolean(s || e);
+  return `
+    <div class="bg-surface border border-line rounded-2xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-end justify-between gap-2.5 text-xs">
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 items-end flex-1 max-w-2xl">
+        <div>
+          <label for="absensi-date-start" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Dari Tanggal</label>
+          <input id="absensi-date-start" type="date" value="${escapeHtml(s)}"
+            class="w-full h-9 px-2.5 rounded-lg bg-canvas border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
+        </div>
+        <div>
+          <label for="absensi-date-end" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Sampai Tanggal</label>
+          <input id="absensi-date-end" type="date" value="${escapeHtml(e)}"
+            class="w-full h-9 px-2.5 rounded-lg bg-canvas border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
+        </div>
+        <div class="col-span-2 sm:col-span-1 flex items-center gap-1.5">
+          <button type="button" data-action="absensi-date-apply"
+            class="flex-1 h-9 px-3 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 font-extrabold inline-flex items-center justify-center transition-colors">
+            Terapkan
+          </button>
+          ${hasRange ? `
+            <button type="button" data-action="absensi-date-reset"
+              class="h-9 px-3 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong font-bold text-slate-300 inline-flex items-center justify-center transition-colors">
+              Reset
+            </button>
+          ` : ''}
+        </div>
+      </div>
+      ${hasRange ? `
+        <div class="text-[11px] font-semibold text-sky-300">
+          Filter aktif: <span class="font-mono">${escapeHtml(s || '...')}</span> s/d <span class="font-mono">${escapeHtml(e || '...')}</span>
+        </div>
+      ` : '<div class="text-[11px] text-slate-400">Filter range tanggal berlaku untuk seluruh sub-page Absensi.</div>'}
+    </div>
+  `;
+}
+
 function renderDiluarInchargeBphTabHtml(canWrite) {
   ensureExtraAttendanceSubscribed({ all: true });
-  const list = getNormalizedExtraAttendanceList();
-  const pendingCount = list.filter((r) => r.approvalStatus === 'pending').length;
+  const list = getNormalizedExtraAttendanceList().filter((r) => isDateInAbsensiRange(r.date));
+  const pendingExtraList = list.filter((r) => r.approvalStatus === 'pending');
+  const pendingCount = pendingExtraList.length;
+  const approvedExtraList = list.filter((r) => r.approvalStatus === 'approved');
   const selfPicId = state.linkedPicId;
+  const edufairAbsenHtml = renderAbsenEdufairSectionHtml({
+    startDate: absensiDateRange.start,
+    endDate: absensiDateRange.end,
+    extraApprovedEntries: approvedExtraList
+  });
 
   return `
     <div class="space-y-4">
       <div class="bg-surface border border-line rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 class="text-base font-extrabold text-white">Absensi Diluar Incharge (Edufair &amp; Absensi Lainnya)</h2>
-          <p class="text-xs text-slate-400 mt-0.5">Approval Absensi Lainnya dari Member/BPH (${pendingCount} menunggu approval). Absensi Edufair tetap dikelola di modul Edufair.</p>
+          <p class="text-xs text-slate-400 mt-0.5">Approval Absensi Lainnya (${pendingCount} menunggu approval) &amp; rekap absensi per akun terpadu.</p>
         </div>
-        <div class="flex flex-wrap items-center gap-2">
-          ${selfPicId ? `
+        ${selfPicId ? `
+          <div class="flex flex-wrap items-center gap-2">
             <button type="button" data-action="extra-att-toggle-form"
               class="px-3.5 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">
               ${extraAttState.formOpen ? 'Tutup Form' : '+ Absensi Lainnya'}
             </button>
-          ` : ''}
-          <button type="button" data-action="workspace-open-edufair"
-            class="px-3.5 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 text-xs font-bold transition-colors">
-            Buka Modul Edufair
-          </button>
-        </div>
+          </div>
+        ` : ''}
       </div>
 
       ${extraAttState.formOpen ? renderExtraAttendanceFormHtml() : ''}
 
-      <div class="bg-surface border border-line rounded-2xl overflow-hidden">
-        <div class="px-5 py-3.5 border-b border-line flex items-center justify-between gap-2">
-          <h3 class="text-sm font-extrabold text-white">Daftar Absensi Lainnya (${list.length})</h3>
-          <span class="text-[11px] text-slate-400">Urutan: Menunggu Approval di atas, Selesai di bawah</span>
-        </div>
-        ${list.length === 0
-          ? '<div class="p-8 text-center text-sm text-slate-400">Belum ada catatan Absensi Lainnya.</div>'
-          : `<div class="divide-y divide-line/70">
-              ${list.map((r) => {
-                const badge = r.approvalStatus === 'approved'
-                  ? '<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold">Approved</span>'
-                  : (r.approvalStatus === 'declined'
-                      ? '<span class="px-2 py-0.5 rounded-full bg-red-500/15 border border-red-500/40 text-red-300 text-[10px] font-bold">Declined</span>'
-                      : '<span class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/45 text-amber-300 text-[10px] font-bold">Waiting Approval</span>');
-                return `
-                  <div class="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div class="min-w-0 space-y-1">
-                      <div class="flex items-center gap-2 flex-wrap">
-                        <span class="text-sm font-extrabold text-white">${escapeHtml(r.picName)}</span>
-                        ${badge}
-                        <span class="text-xs font-mono text-slate-400">${escapeHtml(r.date ? formatDateReadable(r.date) : '-')} &bull; ${escapeHtml(r.startTime)}&ndash;${escapeHtml(r.endTime)}</span>
-                      </div>
-                      <div class="text-xs text-slate-300">Pekerjaan: <strong class="text-white">${escapeHtml(r.jobDesc)}</strong></div>
-                    </div>
-                    ${canWrite && r.approvalStatus === 'pending' ? `
-                      <div class="flex items-center gap-1.5 shrink-0">
-                        <button type="button" data-action="extra-att-approve" data-pic-id="${escapeHtml(r.picId)}" data-entry-id="${escapeHtml(r.id)}"
-                          class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-extrabold">Approve</button>
-                        <button type="button" data-action="extra-att-decline" data-pic-id="${escapeHtml(r.picId)}" data-entry-id="${escapeHtml(r.id)}"
-                          class="px-3 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-red-300 text-[11px] font-bold">Decline</button>
-                      </div>
-                    ` : ''}
+      ${pendingExtraList.length > 0 ? `
+        <div class="bg-surface border border-line rounded-2xl overflow-hidden">
+          <div class="px-5 py-3.5 border-b border-line flex items-center justify-between gap-2">
+            <h3 class="text-sm font-extrabold text-white">Daftar Absensi Lainnya (${pendingExtraList.length})</h3>
+            <span class="text-[11px] text-slate-400">Menunggu Approval</span>
+          </div>
+          <div class="divide-y divide-line/70">
+            ${pendingExtraList.map((r) => `
+              <div class="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="min-w-0 space-y-1">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="text-sm font-extrabold text-white">${escapeHtml(r.picName)}</span>
+                    <span class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/45 text-amber-300 text-[10px] font-bold">Waiting Approval</span>
+                    <span class="text-xs font-mono text-slate-400">${escapeHtml(r.date ? formatDateReadable(r.date) : '-')} &bull; ${escapeHtml(r.startTime)}&ndash;${escapeHtml(r.endTime)}</span>
                   </div>
-                `;
-              }).join('')}
-            </div>`}
-      </div>
+                  <div class="text-xs text-slate-300">Pekerjaan: <strong class="text-white">${escapeHtml(r.jobDesc)}</strong></div>
+                </div>
+                ${canWrite ? `
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" data-action="extra-att-approve" data-pic-id="${escapeHtml(r.picId)}" data-entry-id="${escapeHtml(r.id)}"
+                      class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-extrabold">Approve</button>
+                    <button type="button" data-action="extra-att-decline" data-pic-id="${escapeHtml(r.picId)}" data-entry-id="${escapeHtml(r.id)}"
+                      class="px-3 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-red-300 text-[11px] font-bold">Decline</button>
+                  </div>
+                ` : ''}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
+
+      ${edufairAbsenHtml}
     </div>
   `;
 }
@@ -2355,24 +2409,26 @@ function renderAbsensiView() {
     </div>
   `;
 
+  const dateRangeBarHtml = renderAbsensiDateRangeBarHtml();
+
   if (isDiluarMode) {
-    container.innerHTML = `<div class="space-y-6">${headerHtml}${renderDiluarInchargeBphTabHtml(canWrite)}</div>`;
+    container.innerHTML = `<div class="space-y-6">${headerHtml}${dateRangeBarHtml}${renderDiluarInchargeBphTabHtml(canWrite)}</div>`;
     bindExtraAttendanceJobInput();
     return;
   }
 
   if (activeTab === 'pic-fee') {
-    container.innerHTML = `<div class="space-y-6">${headerHtml}${renderPicFeeTabHtml(canWrite)}</div>`;
+    container.innerHTML = `<div class="space-y-6">${headerHtml}${dateRangeBarHtml}${renderPicFeeTabHtml(canWrite)}</div>`;
     bindAbsensiSearchInputs();
     return;
   }
 
-  container.innerHTML = `<div class="space-y-6">${headerHtml}${renderAllEventsBudgetTabHtml(canWrite)}</div>`;
+  container.innerHTML = `<div class="space-y-6">${headerHtml}${dateRangeBarHtml}${renderAllEventsBudgetTabHtml(canWrite)}</div>`;
   bindAbsensiSearchInputs();
 }
 
 function renderAllEventsBudgetTabHtml(canWrite) {
-  const allEvents = buildEventGroupsIndex();
+  const allEvents = buildEventGroupsIndex().filter((ev) => isDateInAbsensiRange(ev.date));
   const q = (state.absensiSearch || '').trim().toLowerCase();
   const filter = state.absensiFilter || 'all';
 
@@ -2617,27 +2673,42 @@ function renderAllEventsBudgetTabHtml(canWrite) {
     )}
 
     <!-- Search & Filter -->
+    ${(() => {
+      const eventFilters = [
+        { key: 'all', label: `Semua (${allEvents.length})` },
+        { key: 'pending', label: `Transfer Pending (${allEvents.filter((e) => e.transferStatus !== 'paid').length})` },
+        { key: 'paid', label: `Transfer Paid (${allEvents.filter((e) => e.transferStatus === 'paid').length})` }
+      ];
+      const filterBtnsHtml = eventFilters.map((f) => `
+        <button type="button" data-action="absensi-events-filter" data-filter="${f.key}"
+          class="px-3 py-2 rounded-lg border text-xs font-bold transition-colors ${
+            filter === f.key
+              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+              : 'bg-surface border-line text-slate-400 hover:text-white'
+          }">
+          ${escapeHtml(f.label)}
+        </button>
+      `).join('');
+      return `
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <input id="absensi-events-search" type="text" value="${escapeHtml(state.absensiSearch || '')}"
         placeholder="Cari nama Event Group, tanggal, atau nama PIC..."
         class="w-full sm:max-w-sm px-3.5 py-2.5 rounded-xl bg-surface border border-line focus:border-emerald-400 focus:outline-none text-sm text-white placeholder-slate-500" />
-      <div class="flex items-center gap-1.5 flex-wrap">
-        ${[
-          { key: 'all', label: `Semua (${allEvents.length})` },
-          { key: 'pending', label: `Transfer Pending (${allEvents.filter((e) => e.transferStatus !== 'paid').length})` },
-          { key: 'paid', label: `Transfer Paid (${allEvents.filter((e) => e.transferStatus === 'paid').length})` }
-        ].map((f) => `
-          <button type="button" data-action="absensi-events-filter" data-filter="${f.key}"
-            class="px-3 py-2 rounded-lg border text-xs font-bold transition-colors ${
-              filter === f.key
-                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                : 'bg-surface border-line text-slate-400 hover:text-white'
-            }">
-            ${escapeHtml(f.label)}
-          </button>
-        `).join('')}
+      <details class="sm:hidden bg-surface border border-line rounded-xl p-2.5">
+        <summary class="list-none cursor-pointer flex items-center justify-between text-xs font-bold text-slate-200 px-1">
+          <span>Filter${filter !== 'all' ? ' (1)' : ''}</span>
+          <span class="text-slate-400 text-[11px]">&#9662;</span>
+        </summary>
+        <div class="flex items-center gap-1.5 flex-wrap pt-2.5 mt-2 border-t border-line/60">
+          ${filterBtnsHtml}
+        </div>
+      </details>
+      <div class="hidden sm:flex items-center gap-1.5 flex-wrap">
+        ${filterBtnsHtml}
       </div>
     </div>
+      `;
+    })()}
 
     <!-- Event Group Accordion List -->
     <div class="space-y-3">
@@ -2667,14 +2738,22 @@ function buildPicFeeList() {
     list.push(computePicFeeSummary(picId, p || { name: picId }));
   });
 
-  const hasAnyWaiting = list.some((x) => x.waitingFee > 0);
+  const hasAnyWaiting = list.some((x) => x.waitingCount > 0 || x.waitingFee > 0);
   const genMode = hasAnyWaiting ? 'asc' : 'desc';
   const getPicGens = (picId) => {
     const p = state.pics?.[picId];
     return normalizeGensList(p?.gens || (p?.linkedUid ? state.managedAccounts?.[p.linkedUid]?.gens : null) || []);
   };
+  const getPicFeePriority = (item) => {
+    if (item.waitingCount > 0 || item.waitingFee > 0) return 0; // Waiting (takes priority even if Pending also exists)
+    if (item.pendingCount > 0 || item.pendingFee > 0) return 1; // Pending
+    return 2; // Kosong (no Waiting & no Pending)
+  };
 
   return list.sort((a, b) => {
+    const pa = getPicFeePriority(a);
+    const pb = getPicFeePriority(b);
+    if (pa !== pb) return pa - pb;
     const ga = getPrimaryGenSortValue(getPicGens(a.picId), genMode);
     const gb = getPrimaryGenSortValue(getPicGens(b.picId), genMode);
     if (ga !== gb) return genMode === 'asc' ? (ga - gb) : (gb - ga);
@@ -2685,7 +2764,7 @@ function buildPicFeeList() {
 function computePicFeeSummary(picId, picObj) {
   const rawRecords = state.allPicAttendance?.[picId] || {};
   const records = Object.entries(rawRecords)
-    .filter(([, rec]) => rec && typeof rec === 'object')
+    .filter(([, rec]) => rec && typeof rec === 'object' && isDateInAbsensiRange(rec.date))
     .map(([evgId, rec]) => {
       const liveTransfer = state.eventGroups?.[evgId]?.transferStatus || rec.eventTransferStatus || 'pending';
       const st = resolveAttendanceDisplayStatus(rec, liveTransfer);
@@ -2987,34 +3066,55 @@ function renderPicFeeTabHtml(canWrite) {
     )}
 
     <!-- Search & Filter -->
+    ${(() => {
+      const feeFilters = [
+        { key: 'all', label: `Semua (${allList.length})` },
+        { key: 'waiting', label: `Waiting (${allList.filter((x) => x.waitingFee > 0).length})` },
+        { key: 'bph', label: `BPH (${allList.filter((x) => isBphOrKoorRole(x.role)).length})` },
+        { key: 'cabph', label: `Ca-BPH (${allList.filter((x) => x.role === 'Ca-BPH').length})` },
+        { key: 'pic', label: `Member (${allList.filter((x) => !isBphOrKoorRole(x.role) && x.role !== 'Ca-BPH').length})` }
+      ];
+      const feeFilterBtnsHtml = feeFilters.map((f) => `
+        <button type="button" data-action="picfee-filter" data-filter="${f.key}"
+          class="px-3 py-2 rounded-lg border text-xs font-bold transition-colors ${
+            filter === f.key || (filter === 'koor' && f.key === 'bph')
+              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+              : 'bg-surface border-line text-slate-400 hover:text-white'
+          }">
+          ${escapeHtml(f.label)}
+        </button>
+      `).join('');
+      return `
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <input id="picfee-search-input" type="text" value="${escapeHtml(state.picFeeSearch || '')}"
         placeholder="Cari nama PIC / BPH atau jurusan..."
         class="w-full sm:max-w-sm px-3.5 py-2.5 rounded-xl bg-surface border border-line focus:border-emerald-400 focus:outline-none text-sm text-white placeholder-slate-500" />
-      <div class="flex items-center gap-1.5 flex-wrap">
-        ${[
-          { key: 'all', label: `Semua (${allList.length})` },
-          { key: 'waiting', label: `Waiting (${allList.filter((x) => x.waitingFee > 0).length})` },
-          { key: 'bph', label: `BPH (${allList.filter((x) => isBphOrKoorRole(x.role)).length})` },
-          { key: 'cabph', label: `Ca-BPH (${allList.filter((x) => x.role === 'Ca-BPH').length})` },
-          { key: 'pic', label: `Member (${allList.filter((x) => !isBphOrKoorRole(x.role) && x.role !== 'Ca-BPH').length})` }
-        ].map((f) => `
-          <button type="button" data-action="picfee-filter" data-filter="${f.key}"
-            class="px-3 py-2 rounded-lg border text-xs font-bold transition-colors ${
-              filter === f.key || (filter === 'koor' && f.key === 'bph')
-                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                : 'bg-surface border-line text-slate-400 hover:text-white'
-            }">
-            ${escapeHtml(f.label)}
-          </button>
-        `).join('')}
+      <details class="sm:hidden bg-surface border border-line rounded-xl p-2.5">
+        <summary class="list-none cursor-pointer flex items-center justify-between text-xs font-bold text-slate-200 px-1">
+          <span>Filter${filter !== 'all' ? ' (1)' : ''}</span>
+          <span class="text-slate-400 text-[11px]">&#9662;</span>
+        </summary>
+        <div class="flex items-center gap-1.5 flex-wrap pt-2.5 mt-2 border-t border-line/60">
+          ${feeFilterBtnsHtml}
+        </div>
+      </details>
+      <div class="hidden sm:flex items-center gap-1.5 flex-wrap">
+        ${feeFilterBtnsHtml}
       </div>
     </div>
+      `;
+    })()}
 
     <!-- PIC & BPH Fee List -->
     <div class="bg-surface border border-line rounded-2xl overflow-hidden">
       ${filtered.length === 0 ? `
-        <div class="p-10 text-center text-sm text-slate-400">Tidak ada PIC/BPH yang sesuai filter.</div>
+        <div class="p-10 text-center space-y-3">
+          <div class="text-sm text-slate-400">Tidak ada PIC/BPH yang sesuai filter.</div>
+          <button type="button" data-action="picfee-filter" data-filter="all"
+            class="px-3.5 py-2 rounded-lg bg-elevated hover:bg-slate-700 border border-line text-xs font-bold text-slate-200 transition-colors">
+            Tampilkan Semua
+          </button>
+        </div>
       ` : `
         <div class="divide-y divide-line/70">
           ${filtered.map((item) => `
@@ -3319,51 +3419,50 @@ function renderMemberAttendanceSection(container, pic, subTabsHtml) {
       ${subTabsHtml}
       ${subPageBarHtml}
 
-      <!-- Absensi Edufair Saya (Member / Ca-BPH / BPH) -->
+      <!-- Tombol & Form Absensi Lainnya di bagian atas -->
+      <div class="bg-surface border border-line rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm sm:text-base font-extrabold text-white">Absensi Lainnya</h2>
+          <p class="text-xs text-slate-400 mt-0.5">Catat pekerjaan di luar event Incharge &amp; di luar Edufair (tanpa wajib assignment Edufair).</p>
+        </div>
+        <button type="button" data-action="extra-att-toggle-form"
+          class="px-3.5 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">
+          ${extraAttState.formOpen ? 'Tutup Form' : '+ Absensi Lainnya'}
+        </button>
+      </div>
+
+      ${extraAttState.formOpen ? renderExtraAttendanceFormHtml() : ''}
+
+      <!-- Absensi Edufair Saya (Belum Absen diprioritaskan di atas) -->
       ${renderMemberEdufairAttendanceHtml(pic)}
 
-      <!-- Absensi Lainnya (di luar Edufair) -->
-      <div class="space-y-4">
-        <div class="bg-surface border border-line rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 class="text-sm sm:text-base font-extrabold text-white">Absensi Lainnya</h2>
-            <p class="text-xs text-slate-400 mt-0.5">Catat pekerjaan di luar event Incharge &amp; di luar Edufair (tanpa wajib assignment Edufair).</p>
-          </div>
-          <button type="button" data-action="extra-att-toggle-form"
-            class="px-3.5 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">
-            ${extraAttState.formOpen ? 'Tutup Form' : '+ Absensi Lainnya'}
-          </button>
+      <!-- Riwayat Absensi Lainnya -->
+      <div class="bg-surface border border-line rounded-2xl overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-line flex items-center justify-between gap-2">
+          <h3 class="text-sm font-extrabold text-white">Riwayat Absensi Lainnya (${myExtraList.length})</h3>
+          <span class="text-[11px] text-slate-400">Menunggu Approval di atas</span>
         </div>
-
-        ${extraAttState.formOpen ? renderExtraAttendanceFormHtml() : ''}
-
-        <div class="bg-surface border border-line rounded-2xl overflow-hidden">
-          <div class="px-5 py-3.5 border-b border-line flex items-center justify-between gap-2">
-            <h3 class="text-sm font-extrabold text-white">Riwayat Absensi Lainnya (${myExtraList.length})</h3>
-            <span class="text-[11px] text-slate-400">Menunggu Approval di atas</span>
-          </div>
-          ${myExtraList.length === 0
-            ? '<div class="p-8 text-center text-sm text-slate-400">Belum ada catatan Absensi Lainnya.</div>'
-            : `<div class="divide-y divide-line/70">
-                ${myExtraList.map((r) => {
-                  const badge = r.approvalStatus === 'approved'
-                    ? '<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold">Approved</span>'
-                    : (r.approvalStatus === 'declined'
-                        ? '<span class="px-2 py-0.5 rounded-full bg-red-500/15 border border-red-500/40 text-red-300 text-[10px] font-bold">Declined</span>'
-                        : '<span class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/45 text-amber-300 text-[10px] font-bold">Waiting Approval</span>');
-                  return `
-                    <div class="px-5 py-3.5 space-y-1">
-                      <div class="flex items-center gap-2 flex-wrap">
-                        <span class="text-sm font-bold text-white">${escapeHtml(r.date ? formatDateReadable(r.date) : '-')}</span>
-                        ${badge}
-                        <span class="text-xs font-mono text-slate-400">${escapeHtml(r.startTime)}&ndash;${escapeHtml(r.endTime)}</span>
-                      </div>
-                      <div class="text-xs text-slate-300">Pekerjaan: <strong class="text-white">${escapeHtml(r.jobDesc)}</strong></div>
+        ${myExtraList.length === 0
+          ? '<div class="p-8 text-center text-sm text-slate-400">Belum ada catatan Absensi Lainnya.</div>'
+          : `<div class="divide-y divide-line/70">
+              ${myExtraList.map((r) => {
+                const badge = r.approvalStatus === 'approved'
+                  ? '<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold">Approved</span>'
+                  : (r.approvalStatus === 'declined'
+                      ? '<span class="px-2 py-0.5 rounded-full bg-red-500/15 border border-red-500/40 text-red-300 text-[10px] font-bold">Declined</span>'
+                      : '<span class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/45 text-amber-300 text-[10px] font-bold">Waiting Approval</span>');
+                return `
+                  <div class="px-5 py-3.5 space-y-1">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="text-sm font-bold text-white">${escapeHtml(r.date ? formatDateReadable(r.date) : '-')}</span>
+                      ${badge}
+                      <span class="text-xs font-mono text-slate-400">${escapeHtml(r.startTime)}&ndash;${escapeHtml(r.endTime)}</span>
                     </div>
-                  `;
-                }).join('')}
-              </div>`}
-        </div>
+                    <div class="text-xs text-slate-300">Pekerjaan: <strong class="text-white">${escapeHtml(r.jobDesc)}</strong></div>
+                  </div>
+                `;
+              }).join('')}
+            </div>`}
       </div>
     `;
     bindExtraAttendanceJobInput();
@@ -4451,8 +4550,22 @@ async function handleKasAction(action, actionEl) {
     if (action === 'kas-save-target') {
       if (!canManageUangKas()) return;
       const amt = sanitizeFeeAmount(document.getElementById('kas-target-input')?.value ?? 0);
-      await update(ref(db, `uangKas/ledgers/${gen}`), { targetAmount: amt, updatedAt: nowTs, updatedBy: actor });
-      showToast(`Target Uang Kas ${gen} disimpan: ${formatRupiah(amt)}.`, 'success');
+      const prevAmt = sanitizeFeeAmount(kasState.ledgers?.[gen]?.targetAmount ?? 0);
+      const persistTarget = async () => {
+        await update(ref(db, `uangKas/ledgers/${gen}`), { targetAmount: amt, updatedAt: serverNow(), updatedBy: actor });
+        showToast(`Target Uang Kas ${gen} disimpan: ${formatRupiah(amt)}.`, 'success');
+      };
+      if (prevAmt > 0 && amt !== prevAmt) {
+        openConfirm({
+          title: 'Konfirmasi Ubah Nominal Uang Kas Awal',
+          message: `Nominal Uang Kas awal untuk ${gen} sudah pernah diatur sebesar ${formatRupiah(prevAmt)}. Yakin ingin mengubahnya menjadi ${formatRupiah(amt)}?`,
+          okText: 'Ya, Ubah Nominal',
+          danger: true,
+          onConfirm: persistTarget
+        });
+        return;
+      }
+      await persistTarget();
       return;
     }
 
@@ -4867,6 +4980,23 @@ function handleAttendanceAction(action, actionEl) {
       return true;
     case 'absensi-events-filter':
       state.absensiFilter = actionEl.dataset.filter || 'all';
+      renderAbsensiView();
+      return true;
+    case 'absensi-date-apply': {
+      const s = String(document.getElementById('absensi-date-start')?.value || '').trim();
+      const e = String(document.getElementById('absensi-date-end')?.value || '').trim();
+      if (s && e && s > e) {
+        showToast('Tanggal mulai tidak boleh lebih besar dari tanggal akhir.', 'error');
+        return true;
+      }
+      absensiDateRange.start = s;
+      absensiDateRange.end = e;
+      renderAbsensiView();
+      return true;
+    }
+    case 'absensi-date-reset':
+      absensiDateRange.start = '';
+      absensiDateRange.end = '';
       renderAbsensiView();
       return true;
     case 'absensi-mark-present':

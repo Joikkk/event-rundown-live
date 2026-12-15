@@ -53,7 +53,15 @@ function formatAnswerCell(field, val) {
 
 function computeStageAverages(stageData, aspects) {
   const scoresMap = stageData?.scores || {};
-  const evalEntries = Object.entries(scoresMap).filter(([, v]) => v && typeof v === 'object');
+  const evalEntries = Object.entries(scoresMap).filter(([, v]) => {
+    if (!v || typeof v !== 'object') return false;
+    const asp = v.aspects && typeof v.aspects === 'object' ? v.aspects : {};
+    const hasAspect = Object.values(asp).some((val) => {
+      const n = Number(val);
+      return Number.isFinite(n) && n >= 1 && n <= 5;
+    });
+    return hasAspect || Boolean(String(v.notes || '').trim());
+  });
   if (evalEntries.length === 0) return { evalCount: 0, aspectAvgs: {}, totalAvg: null, evalEntries: [] };
   const aspectAvgs = {};
   let sumAll = 0;

@@ -75,6 +75,18 @@ function sanitizeAmount(val) {
   return Math.min(100000000, n);
 }
 
+function sanitizeSignedAmount(val) {
+  const n = Math.round(Number(val));
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(-100000000, Math.min(100000000, n));
+}
+
+function formatSignedRupiah(amount) {
+  const n = Math.round(Number(amount || 0));
+  if (!Number.isFinite(n) || n === 0) return 'Rp 0';
+  return n < 0 ? `-${formatRupiah(Math.abs(n))}` : formatRupiah(n);
+}
+
 function parseTimeToMinutes(hhmm) {
   const m = String(hhmm || '').trim().match(/^([01]\d|2[0-3]):([0-5]\d)$/);
   if (!m) return null;
@@ -97,7 +109,7 @@ function normalizeAssignedPicIds(raw) {
 }
 
 // Priority + Date sorting:
-// 1) Pending approval / pending transport / pending realisasi first (sorted by date)
+// 1) Pending approval / pending transport / pending realisasi / unpaid deficit first (sorted by date)
 // 2) Active / non-clear items next (sorted by date)
 // 3) Clear / completed / declined / cancelled items at bottom (sorted by date)
 function getEdufairPriorityBucket(item) {
@@ -105,7 +117,8 @@ function getEdufairPriorityBucket(item) {
   if (
     item.approvalStatus === 'pending' ||
     (item.transportRequested && !item.uangTransport) ||
-    item.realisasiStatus === 'pending'
+    item.realisasiStatus === 'pending' ||
+    (item.bsReturnAmount < 0 && !item.bsDeficitPaid && item.bsStatus !== 'clear')
   ) {
     return 0;
   }
@@ -180,7 +193,11 @@ function getNormalizedEdufairs() {
       transportRequested: item.transportRequested === true,
       transportRequestedAmount: sanitizeAmount(item.transportRequestedAmount ?? 0),
       bsTfAmount: sanitizeAmount(item.bsTfAmount ?? 0),
-      bsReturnAmount: sanitizeAmount(item.bsReturnAmount ?? 0),
+      bsReturnAmount: sanitizeSignedAmount(item.bsReturnAmount ?? 0),
+      bsDeficitPaid: item.bsDeficitPaid === true,
+      bsDeficitPaidBy: String(item.bsDeficitPaidBy || '').trim(),
+      bsDeficitPaidByUid: String(item.bsDeficitPaidByUid || '').trim(),
+      bsDeficitPaidAt: Number(item.bsDeficitPaidAt || 0),
       bsStatus: item.bsStatus === 'clear' ? 'clear' : (item.bsStatus === 'pending' ? 'pending' : 'in_use'),
       bsClearedBy: String(item.bsClearedBy || '').trim(),
       bsClearedAt: Number(item.bsClearedAt || 0),
@@ -218,6 +235,14 @@ function rerenderActiveEdufairSurfaces() {
     if (el && state.linkedPicId && !isEditingInside(el)) {
       const pic = state.memberPic || state.pics?.[state.linkedPicId] || { id: state.linkedPicId };
       el.innerHTML = renderMemberEdufairAttendanceInnerHtml(pic);
+    }
+  } else if (state.view === 'absensi' && state.absensiTab === 'extra') {
+    const el = document.getElementById('bph-edufair-att-root');
+    if (el && !isEditingInside(el)) {
+      el.innerHTML = renderAbsenEdufairSectionInnerHtml({
+        startDate: el.dataset.startDate || '',
+        endDate: el.dataset.endDate || ''
+      });
     }
   }
 }
@@ -503,13 +528,16 @@ function renderListEdufairTabHtml(sortedItems, todayStr) {
             const isCancelled = item.status === 'cancelled';
             const isReqPending = item.approvalStatus === 'pending';
             const isReqDeclined = item.approvalStatus === 'declined';
-            const isClearLocked = item.bsStatus === 'clear' && !isAdminOrMaster();
+            const isAdm = isAdminOrMaster();
+            const isClearLocked = item.bsStatus === 'clear' && !isAdm;
+            const isRealisasiApproved = item.realisasiStatus === 'approved';
             const canEditItem = canManage && !isCancelled && !isReqDeclined && !isClearLocked;
+            const canEditRealisasiInList = canEditItem && (!isRealisasiApproved || isAdm);
             const isSelfAssigned = selfPicId && item.assignedPicIds.includes(selfPicId);
             const hasSelfSubmittedAbsen = Boolean(selfPicId && item.attendance?.[selfPicId]?.checkIn);
             const isEditingDetail = canEditItem && edufairState.editingDetailId === item.id;
             const isEditingPics = canEditItem && edufairState.editingPicsId === item.id;
-            const isEditingReturn = canEditItem && edufairState.editingBsId === item.id;
+            const isEditingReturn = canEditRealisasiInList && edufairState.editingBsId === item.id;
             const isEditingTransportTf = canEditItem && edufairState.editingTransportId === item.id;
             const isEditingRealisasi = canEditItem && edufairState.editingRealisasiId === item.id;
             const picChips = item.assignedPicIds.map((pid) => {
@@ -522,8 +550,11 @@ function renderListEdufairTabHtml(sortedItems, todayStr) {
               }">${escapeHtml(name)}</span>`;
             }).join('');
 
+            const hasDeficit = item.uangTransport && item.bsReturnAmount < 0;
+            const deficitAmt = hasDeficit ? Math.abs(item.bsReturnAmount) : 0;
+
             return `
-              <div class="bg-surface border ${isCancelled || isReqDeclined ? 'border-red-500/35 opacity-75' : (isReqPending ? 'border-amber-400/55' : (isToday ? 'border-brand/50' : 'border-line'))} rounded-2xl p-4 sm:p-5 space-y-3">
+              <div class="bg-surface border ${isCancelled || isReqDeclined ? 'border-red-500/35 opacity-75' : (isReqPending ? 'border-amber-400/55' : (hasDeficit && !item.bsDeficitPaid ? 'border-red-500/50' : (isToday ? 'border-brand/50' : 'border-line')))} rounded-2xl p-4 sm:p-5 space-y-3">
                 <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-3">
                   <div class="min-w-0 space-y-1.5">
                     <div class="flex items-center gap-2 flex-wrap">
@@ -534,6 +565,11 @@ function renderListEdufairTabHtml(sortedItems, todayStr) {
                       ${isCancelled ? '<span class="px-2 py-0.5 rounded-full bg-red-500/15 border border-red-500/40 text-red-300 text-[10px] font-extrabold uppercase">Cancel</span>' : ''}
                       ${item.transportRequested && !item.uangTransport && !isCancelled && !isReqDeclined ? `<span class="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/45 text-sky-300 text-[10px] font-extrabold uppercase">Request Transport${item.transportRequestedAmount > 0 ? `: ${escapeHtml(formatRupiah(item.transportRequestedAmount))}` : ''}</span>` : ''}
                       ${item.realisasiStatus === 'pending' && !isCancelled ? `<span class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/45 text-amber-300 text-[10px] font-extrabold uppercase">Realisasi Menunggu Approval (${escapeHtml(formatRupiah(item.realisasiAmount))})</span>` : ''}
+                      ${hasDeficit && !isCancelled ? (
+                        item.bsDeficitPaid
+                          ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-extrabold uppercase">Kekurangan Ditransfer (${escapeHtml(formatRupiah(deficitAmt))})${item.bsDeficitPaidBy ? ` • ${escapeHtml(item.bsDeficitPaidBy)}` : ''}</span>`
+                          : `<span class="px-2 py-0.5 rounded-full bg-red-500/15 border border-red-500/45 text-red-300 text-[10px] font-extrabold uppercase">Kurang ke PIC: ${escapeHtml(formatRupiah(deficitAmt))} (Belum Ditransfer)</span>`
+                      ) : ''}
                       ${item.bsStatus === 'clear' ? '<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-extrabold uppercase">Clear • Terkunci</span>' : ''}
                     </div>
                     <div class="text-xs text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono tabular-nums">
@@ -541,8 +577,8 @@ function renderListEdufairTabHtml(sortedItems, todayStr) {
                       <span>Jam Berangkat: <strong class="text-slate-200">${escapeHtml(item.departureTime || '-')}</strong></span>
                       ${item.requestedBy ? `<span class="font-sans">Request oleh: <strong class="text-slate-200">${escapeHtml(item.requestedBy)}</strong></span>` : ''}
                       ${item.uangTransport ? `<span>TF Transport: <strong class="text-sky-300">${escapeHtml(formatRupiah(item.bsTfAmount))}</strong></span>` : ''}
-                      ${item.uangTransport && item.bsReturnAmount > 0 ? `<span>Balik: <strong class="text-emerald-300">${escapeHtml(formatRupiah(item.bsReturnAmount))}</strong></span>` : ''}
                       ${item.realisasiStatus === 'approved' ? `<span>Realisasi: <strong class="text-emerald-300">${escapeHtml(formatRupiah(item.realisasiAmount))}</strong></span>` : ''}
+                      ${item.uangTransport && item.bsReturnAmount !== 0 ? `<span>Balik: <strong class="${item.bsReturnAmount < 0 ? (item.bsDeficitPaid ? 'text-emerald-300' : 'text-red-300') : 'text-slate-200'}">${escapeHtml(formatSignedRupiah(item.bsReturnAmount))}</strong></span>` : ''}
                     </div>
                     <div class="flex items-center gap-1.5 flex-wrap pt-0.5">
                       <span class="text-[11px] font-semibold text-slate-400">PIC:</span>
@@ -576,6 +612,13 @@ function renderListEdufairTabHtml(sortedItems, todayStr) {
                       </button>
                     ` : ''}
 
+                    ${canEditItem && hasDeficit && !item.bsDeficitPaid ? `
+                      <button type="button" data-action="edufair-confirm-deficit-paid" data-id="${escapeHtml(item.id)}"
+                        class="px-2.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-extrabold transition-colors">
+                        Konfirmasi Transfer Kurang
+                      </button>
+                    ` : ''}
+
                     ${canEditItem && !isReqPending ? `
                       <label class="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-canvas border border-line text-[11px] font-bold text-slate-200 cursor-pointer">
                         <span>Uang Transport</span>
@@ -591,14 +634,14 @@ function renderListEdufairTabHtml(sortedItems, todayStr) {
                       </label>
                     ` : ''}
 
-                    ${canEditItem && !isReqPending && item.uangTransport ? `
+                    ${canEditRealisasiInList && !isReqPending && item.uangTransport ? `
                       <button type="button" data-action="edufair-toggle-bs-edit" data-id="${escapeHtml(item.id)}"
                         class="px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors ${
                           isEditingReturn
                             ? 'bg-brand/20 border-brand/50 text-brand-soft'
                             : 'bg-sky-500/15 hover:bg-sky-500/25 border-sky-500/40 text-sky-300'
                         }">
-                        ${isEditingReturn ? 'Tutup' : 'Nominal Balik'}
+                        ${isEditingReturn ? 'Tutup' : (isRealisasiApproved ? 'Edit Realisasi (Admin)' : 'Realisasi')}
                       </button>
                     ` : ''}
 
@@ -726,14 +769,14 @@ function renderListEdufairTabHtml(sortedItems, todayStr) {
                         class="w-full px-2.5 py-1.5 rounded-lg bg-elevated border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
                     </div>
                     <div>
-                      <label for="edufair-bs-return-${escapeHtml(item.id)}" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Nominal Balik (Rp)</label>
-                      <input id="edufair-bs-return-${escapeHtml(item.id)}" type="number" min="0" step="1000" value="${item.bsReturnAmount > 0 ? item.bsReturnAmount : ''}" placeholder="Masukkan Nominal Balik"
+                      <label for="edufair-bs-realisasi-${escapeHtml(item.id)}" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Realisasi (Rp) <span class="font-normal text-slate-500">• Balik otomatis</span></label>
+                      <input id="edufair-bs-realisasi-${escapeHtml(item.id)}" type="number" min="0" step="1000" value="${item.realisasiAmount > 0 ? item.realisasiAmount : (item.bsReturnAmount !== 0 ? Math.max(0, item.bsTfAmount - item.bsReturnAmount) : '')}" placeholder="Masukkan Nominal Realisasi"
                         class="w-full px-2.5 py-1.5 rounded-lg bg-elevated border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
                     </div>
                     <div class="flex items-center gap-1.5">
                       <button type="button" data-action="edufair-save-bs" data-id="${escapeHtml(item.id)}" data-from="list"
                         class="flex-1 px-3 py-1.5 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 font-extrabold">
-                        Simpan
+                        Simpan Realisasi
                       </button>
                       <button type="button" data-action="edufair-toggle-bs-edit" data-id="${escapeHtml(item.id)}"
                         class="px-2.5 py-1.5 rounded-lg bg-elevated border border-line-strong font-bold text-slate-300">
@@ -784,6 +827,7 @@ function renderBsEdufairTabHtml(sortedItems) {
   const pendingCount = bsItems.filter((i) => i.bsStatus === 'pending').length;
   const clearCount = bsItems.filter((i) => i.bsStatus === 'clear').length;
   const unapprovedRealisasiCount = pendingOrInUse.filter((i) => i.realisasiStatus === 'pending').length;
+  const unpaidDeficitCount = pendingOrInUse.filter((i) => i.bsReturnAmount < 0 && !i.bsDeficitPaid).length;
 
   return `
     <div class="space-y-4">
@@ -801,6 +845,7 @@ function renderBsEdufairTabHtml(sortedItems) {
           <span class="px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-500/40 text-sky-300 font-bold">In Use: ${inUseCount}</span>
           <span class="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-400/40 text-amber-300 font-bold">Pending: ${pendingCount}</span>
           <span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-bold">Clear: ${clearCount}</span>
+          ${unpaidDeficitCount > 0 ? `<span class="px-2.5 py-1 rounded-lg bg-red-500/15 border border-red-500/45 text-red-300 font-bold">Kurang ke PIC: ${unpaidDeficitCount}</span>` : ''}
         </div>
       </div>
 
@@ -810,48 +855,71 @@ function renderBsEdufairTabHtml(sortedItems) {
           : bsItems.map((item) => {
             const isClear = item.bsStatus === 'clear';
             const isRealisasiPending = item.realisasiStatus === 'pending';
+            const isRealisasiApproved = item.realisasiStatus === 'approved';
+            const hasDeficit = item.bsReturnAmount < 0;
+            const deficitAmt = hasDeficit ? Math.abs(item.bsReturnAmount) : 0;
+            const isDeficitUnpaid = hasDeficit && !item.bsDeficitPaid;
             const canEditThisBs = canManage && (!isClear || isAdm);
+            const canEditNominal = canEditThisBs && (!isRealisasiApproved || isAdm);
             const terpakai = computeBsApprovedTerpakai(item);
-            const isEditing = canEditThisBs && edufairState.editingBsId === item.id;
-            const isEditingRealisasi = canEditThisBs && edufairState.editingRealisasiId === item.id;
+            const isEditing = canEditNominal && edufairState.editingBsId === item.id;
+            const isEditingRealisasi = canEditThisBs && isRealisasiPending && edufairState.editingRealisasiId === item.id;
             const defaultStatus = item.bsStatus === 'in_use' ? 'pending' : item.bsStatus;
 
             return `
-              <div class="bg-surface border ${isClear ? 'border-emerald-500/30' : (isRealisasiPending ? 'border-amber-400/50' : 'border-line')} rounded-2xl p-4 sm:p-5 space-y-3">
+              <div class="bg-surface border ${isDeficitUnpaid ? 'border-red-500/50' : (isClear ? 'border-emerald-500/30' : (isRealisasiPending ? 'border-amber-400/50' : 'border-line'))} rounded-2xl p-4 sm:p-5 space-y-3">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                   <div class="min-w-0">
                     <div class="flex items-center gap-2 flex-wrap">
                       <h3 class="text-sm sm:text-base font-extrabold text-white">${escapeHtml(item.schoolName)}</h3>
                       ${renderBsStatusBadge(item.bsStatus)}
                       ${isRealisasiPending ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 border border-amber-400/40 text-amber-300">Realisasi Pending Approval (${escapeHtml(formatRupiah(item.realisasiAmount))})</span>` : ''}
+                      ${isRealisasiApproved && !isClear ? '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/15 border border-emerald-500/35 text-emerald-300">Realisasi Approved • Terkunci</span>' : ''}
+                      ${hasDeficit
+                        ? (item.bsDeficitPaid
+                            ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/15 border border-emerald-500/35 text-emerald-300">Kekurangan Ditransfer (${escapeHtml(formatRupiah(deficitAmt))})</span>`
+                            : `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-red-500/15 border border-red-500/45 text-red-300">Kurang ke PIC: ${escapeHtml(formatRupiah(deficitAmt))} (Belum Ditransfer)</span>`)
+                        : ''
+                      }
                     </div>
                     <div class="text-[11px] text-slate-400 font-mono mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5">
                       <span>${escapeHtml(item.date ? formatDateReadable(item.date) : '-')} • Berangkat ${escapeHtml(item.departureTime || '-')}</span>
+                      ${hasDeficit && item.bsDeficitPaid && item.bsDeficitPaidBy ? `<span class="font-sans text-emerald-300 font-semibold">• Kekurangan ditransfer oleh ${escapeHtml(item.bsDeficitPaidBy)}</span>` : ''}
                       ${isClear && item.bsClearedBy ? `<span class="font-sans text-emerald-300 font-semibold">• Di-Clear oleh ${escapeHtml(item.bsClearedBy)}</span>` : ''}
                     </div>
                   </div>
                   ${canEditThisBs ? `
                     <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                      ${isDeficitUnpaid ? `
+                        <button type="button" data-action="edufair-confirm-deficit-paid" data-id="${escapeHtml(item.id)}"
+                          class="px-2.5 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 border border-red-500/45 text-red-300 text-[11px] font-extrabold transition-colors">
+                          Konfirmasi Transfer Kurang
+                        </button>
+                      ` : ''}
                       ${isRealisasiPending ? `
                         <button type="button" data-action="edufair-toggle-realisasi-edit" data-id="${escapeHtml(item.id)}"
                           class="px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/45 text-amber-300 text-[11px] font-bold transition-colors">
                           ${isEditingRealisasi ? 'Tutup' : 'Approve / Edit Realisasi'}
                         </button>
                       ` : ''}
-                      <button type="button" data-action="edufair-toggle-bs-edit" data-id="${escapeHtml(item.id)}"
-                        class="px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors ${
-                          isEditing
-                            ? 'bg-brand/20 border-brand/50 text-brand-soft'
-                            : 'bg-sky-500/15 hover:bg-sky-500/25 border-sky-500/40 text-sky-300'
-                        }">
-                        ${isEditing ? 'Tutup' : 'Nominal Balik'}
-                      </button>
+                      ${canEditNominal ? `
+                        <button type="button" data-action="edufair-toggle-bs-edit" data-id="${escapeHtml(item.id)}"
+                          class="px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors ${
+                            isEditing
+                              ? 'bg-brand/20 border-brand/50 text-brand-soft'
+                              : 'bg-sky-500/15 hover:bg-sky-500/25 border-sky-500/40 text-sky-300'
+                          }">
+                          ${isEditing ? 'Tutup' : (isRealisasiApproved ? 'Edit Realisasi (Admin)' : 'Realisasi')}
+                        </button>
+                      ` : ''}
                       ${(!isClear || isAdm) ? `
                         <button type="button" data-action="edufair-bs-clear" data-id="${escapeHtml(item.id)}" data-next-status="${isClear ? 'pending' : 'clear'}"
                           class="px-3 py-1.5 rounded-lg border text-[11px] font-extrabold transition-colors ${
                             isClear
                               ? 'bg-elevated hover:bg-slate-700 border-line-strong text-slate-200'
-                              : 'bg-emerald-500/20 hover:bg-emerald-500/30 border-emerald-500/40 text-emerald-300'
+                              : (isDeficitUnpaid
+                                  ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300/60 cursor-not-allowed'
+                                  : 'bg-emerald-500/20 hover:bg-emerald-500/30 border-emerald-500/40 text-emerald-300')
                           }">
                           ${isClear ? 'Set Pending (Admin)' : 'Clear'}
                         </button>
@@ -887,13 +955,16 @@ function renderBsEdufairTabHtml(sortedItems) {
                     <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Di-transfer</div>
                     <div class="font-mono text-sm sm:text-base font-bold text-slate-200 mt-0.5 tabular-nums">${escapeHtml(formatRupiah(item.bsTfAmount))}</div>
                   </div>
-                  <div class="rounded-xl bg-canvas border border-line p-3">
-                    <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Balik</div>
-                    <div class="font-mono text-sm sm:text-base font-bold ${item.bsReturnAmount > 0 ? 'text-emerald-300' : 'text-slate-300'} mt-0.5 tabular-nums">${escapeHtml(formatRupiah(item.bsReturnAmount))}</div>
+                  <div class="rounded-xl bg-canvas border ${isDeficitUnpaid ? 'border-red-500/45' : 'border-line'} p-3">
+                    <div class="text-[10px] font-bold uppercase tracking-wider ${hasDeficit ? (item.bsDeficitPaid ? 'text-emerald-300' : 'text-red-300') : 'text-slate-400'}">
+                      ${hasDeficit ? (item.bsDeficitPaid ? 'Nominal Balik (Kurang Lunas)' : 'Nominal Balik (Kurang ke PIC)') : 'Nominal Balik (Otomatis)'}
+                    </div>
+                    <div class="font-mono text-sm sm:text-base font-bold ${hasDeficit ? (item.bsDeficitPaid ? 'text-emerald-300' : 'text-red-300') : (item.bsReturnAmount > 0 ? 'text-emerald-300' : 'text-slate-300')} mt-0.5 tabular-nums">${escapeHtml(formatSignedRupiah(item.bsReturnAmount))}</div>
+                    ${isDeficitUnpaid ? `<div class="text-[10px] text-red-300 mt-0.5">BPH perlu transfer kurang ${escapeHtml(formatRupiah(deficitAmt))} ke PIC</div>` : ''}
                   </div>
                   <div class="rounded-xl bg-canvas border ${isClear ? 'border-emerald-500/40' : (isRealisasiPending ? 'border-amber-400/50' : 'border-brand/50')} p-3">
                     <div class="text-[10px] font-extrabold uppercase tracking-wider ${isClear ? 'text-emerald-300' : (isRealisasiPending ? 'text-amber-300' : 'text-brand-soft')}">
-                      ${isRealisasiPending ? 'Realisasi (Belum di-Approve)' : 'Terpakai'}
+                      ${isRealisasiPending ? 'Realisasi (Belum di-Approve)' : 'Jumlah Realisasi'}
                     </div>
                     <div class="font-mono text-lg sm:text-xl font-extrabold ${isClear ? 'text-emerald-300' : (isRealisasiPending ? 'text-amber-300' : 'text-white')} mt-0.5 tabular-nums">
                       ${isRealisasiPending ? escapeHtml(formatRupiah(item.realisasiAmount)) : escapeHtml(formatRupiah(terpakai))}
@@ -910,8 +981,8 @@ function renderBsEdufairTabHtml(sortedItems) {
                         class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
                     </div>
                     <div>
-                      <label for="edufair-bs-return-${escapeHtml(item.id)}" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Nominal Balik (Rp)</label>
-                      <input id="edufair-bs-return-${escapeHtml(item.id)}" type="number" min="0" step="1000" value="${item.bsReturnAmount > 0 ? item.bsReturnAmount : ''}" placeholder="Masukkan Nominal Balik"
+                      <label for="edufair-bs-realisasi-${escapeHtml(item.id)}" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Jumlah Realisasi (Rp) <span class="font-normal text-slate-500">• Balik otomatis</span></label>
+                      <input id="edufair-bs-realisasi-${escapeHtml(item.id)}" type="number" min="0" step="1000" value="${item.realisasiAmount > 0 ? item.realisasiAmount : (terpakai > 0 ? terpakai : '')}" placeholder="Masukkan Jumlah Realisasi"
                         class="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
                     </div>
                     <div>
@@ -942,14 +1013,42 @@ function renderBsEdufairTabHtml(sortedItems) {
   `;
 }
 
-// ==================== SUB-PAGE 3: ABSEN EDUFAIR (ADMIN & MASTER ONLY) ====================
-function renderAbsenEdufairTabHtml(allItems) {
+// ==================== SUB-PAGE 3: REKAP ABSENSI DILUAR INCHARGE (EDUFAIR + ABSENSI LAINNYA APPROVED — ADMIN & MASTER) ====================
+let cachedExtraApprovedEntries = [];
+
+function formatEdufairJobDesc(schoolName) {
+  const clean = String(schoolName || '').trim();
+  if (!clean) return 'Edufair';
+  return /^edufair\b/i.test(clean) ? clean : `Edufair ${clean}`;
+}
+
+function renderAbsenEdufairTabHtml(allItems, { startDate: extStart = '', endDate: extEnd = '', embedded = false, extraApprovedEntries = [] } = {}) {
   if (!canViewAbsenEdufair()) return '';
-  const startDate = edufairState.absenStartDate || '';
-  const endDate = edufairState.absenEndDate || '';
+  const startDate = embedded ? (extStart || '') : (edufairState.absenStartDate || '');
+  const endDate = embedded ? (extEnd || '') : (edufairState.absenEndDate || '');
 
   // Group submitted attendance records by PIC (hide PICs with zero attendance in range)
   const picMap = new Map();
+  const ensurePicBlock = (picId, fallbackName = '') => {
+    if (!picMap.has(picId)) {
+      const picObj = state.pics?.[picId] || { id: picId, name: fallbackName || picId, gens: [] };
+      const profile = state.picProfiles?.[picId] || state.picProfilesCache?.[picId] || {};
+      const bankName = String(profile.bankName || 'BCA').trim();
+      const bankAcc = String(profile.bankAccount || '').trim();
+      const holder = resolveDefaultBankAccountName(picObj, profile);
+      picMap.set(picId, {
+        picId,
+        name: String(picObj.name || fallbackName || picId).trim(),
+        bankName,
+        bankAcc,
+        bankHolder: holder,
+        rows: [],
+        totalNominal: 0
+      });
+    }
+    return picMap.get(picId);
+  };
+
   allItems.forEach((item) => {
     if (item.status === 'cancelled') return;
     if ((startDate || endDate) && !item.date) return;
@@ -958,27 +1057,12 @@ function renderAbsenEdufairTabHtml(allItems) {
     Object.entries(item.attendance || {}).forEach(([picId, rec]) => {
       if (!rec || typeof rec !== 'object' || !rec.checkIn || !rec.checkOut) return;
       const calc = computeEdufairWage(rec.checkIn, rec.checkOut);
-      const picObj = state.pics?.[picId] || { id: picId, name: rec.picName || picId, gens: [] };
-      const profile = state.picProfiles?.[picId] || state.picProfilesCache?.[picId] || {};
-      if (!picMap.has(picId)) {
-        const bankName = String(profile.bankName || 'BCA').trim();
-        const bankAcc = String(profile.bankAccount || '').trim();
-        const holder = resolveDefaultBankAccountName(picObj, profile);
-        picMap.set(picId, {
-          picId,
-          name: String(picObj.name || picId).trim(),
-          bankName,
-          bankAcc,
-          bankHolder: holder,
-          rows: [],
-          totalNominal: 0
-        });
-      }
-      const entry = picMap.get(picId);
+      const entry = ensurePicBlock(picId, rec.picName || '');
       entry.rows.push({
+        source: 'edufair',
         edufairId: item.id,
         date: item.date,
-        schoolName: item.schoolName,
+        jobDesc: formatEdufairJobDesc(item.schoolName),
         checkIn: String(rec.checkIn),
         checkOut: String(rec.checkOut),
         billableMinutes: calc.billableMinutes,
@@ -987,6 +1071,28 @@ function renderAbsenEdufairTabHtml(allItems) {
       });
       entry.totalNominal += calc.nominal;
     });
+  });
+
+  // Merge Approved Absensi Lainnya into each PIC's attendance block
+  (Array.isArray(extraApprovedEntries) ? extraApprovedEntries : []).forEach((r) => {
+    if (!r || r.approvalStatus !== 'approved' || !r.picId || !r.startTime || !r.endTime) return;
+    if ((startDate || endDate) && !r.date) return;
+    if (startDate && r.date < startDate) return;
+    if (endDate && r.date > endDate) return;
+    const calc = computeEdufairWage(r.startTime, r.endTime);
+    const entry = ensurePicBlock(r.picId, r.picName || '');
+    entry.rows.push({
+      source: 'extra',
+      entryId: r.id,
+      date: r.date,
+      jobDesc: String(r.jobDesc || 'Absensi Lainnya').trim(),
+      checkIn: String(r.startTime),
+      checkOut: String(r.endTime),
+      billableMinutes: calc.billableMinutes,
+      breakDeductedMinutes: calc.breakDeductedMinutes,
+      nominal: calc.nominal
+    });
+    entry.totalNominal += calc.nominal;
   });
 
   const blocks = Array.from(picMap.values())
@@ -1000,39 +1106,19 @@ function renderAbsenEdufairTabHtml(allItems) {
 
   return `
     <div class="space-y-4">
-      <div class="bg-surface border border-line rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-end justify-between gap-3">
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end flex-1 max-w-2xl text-xs">
-          <div>
-            <label for="edufair-absen-start" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Dari Tanggal</label>
-            <input id="edufair-absen-start" type="date" value="${escapeHtml(startDate)}"
-              class="w-full h-9 px-3 rounded-lg bg-canvas border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
-          </div>
-          <div>
-            <label for="edufair-absen-end" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Sampai Tanggal</label>
-            <input id="edufair-absen-end" type="date" value="${escapeHtml(endDate)}"
-              class="w-full h-9 px-3 rounded-lg bg-canvas border border-line-strong font-mono text-white focus:border-brand focus:outline-none" />
-          </div>
-          <div class="flex items-center gap-1.5">
-            <button type="button" data-action="edufair-absen-apply-filter"
-              class="flex-1 h-9 px-3 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 font-extrabold inline-flex items-center justify-center">
-              Terapkan
-            </button>
-            ${(startDate || endDate) ? `
-              <button type="button" data-action="edufair-absen-reset-filter"
-                class="h-9 px-3 rounded-lg bg-elevated border border-line-strong font-bold text-slate-300 inline-flex items-center justify-center">
-                Reset
-              </button>
-            ` : ''}
-          </div>
+      <div class="bg-surface border border-line rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h3 class="text-sm sm:text-base font-extrabold text-white">Rekap Absensi Diluar Incharge (Edufair &amp; Absensi Lainnya)</h3>
+          <p class="text-xs text-slate-400 mt-0.5">Gabungan absen Edufair &amp; Absensi Lainnya (Approved) berdasarkan rentang tanggal aktif${(startDate || endDate) ? ` (${escapeHtml(startDate || '...')} s/d ${escapeHtml(endDate || '...')})` : ''}.</p>
         </div>
-        <div class="text-left lg:text-right">
+        <div class="text-left sm:text-right shrink-0">
           <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Grand Total Upah (${blocks.length} PIC)</div>
           <div class="font-mono text-xl sm:text-2xl font-extrabold text-brand-soft tabular-nums">${escapeHtml(formatRupiah(grandTotal))}</div>
         </div>
       </div>
 
       ${blocks.length === 0
-        ? '<div class="bg-surface border border-line rounded-2xl p-8 text-center text-sm text-slate-400">Belum ada PIC yang memiliki absen Edufair pada rentang tanggal ini.</div>'
+        ? '<div class="bg-surface border border-line rounded-2xl p-8 text-center text-sm text-slate-400">Belum ada PIC yang memiliki absen Diluar Incharge pada rentang tanggal ini.</div>'
         : blocks.map((blk) => {
           const rekLine = `${blk.bankAcc || '-'}${blk.bankHolder ? ` A/N ${blk.bankHolder}` : ''}`;
           return `
@@ -1055,18 +1141,19 @@ function renderAbsenEdufairTabHtml(allItems) {
                 <table class="w-full text-left text-xs">
                   <thead class="text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-line">
                     <tr>
-                      <th class="px-4 py-2.5 whitespace-nowrap">Tanggal Berangkat</th>
+                      <th class="px-4 py-2.5 whitespace-nowrap">Tanggal</th>
                       <th class="px-3 py-2.5 whitespace-nowrap">Jam Masuk</th>
                       <th class="px-3 py-2.5 whitespace-nowrap">Jam Pulang</th>
-                      <th class="px-3 py-2.5">Tujuan Edufair</th>
+                      <th class="px-3 py-2.5">Deskripsi Pekerjaan</th>
                       <th class="px-4 py-2.5 text-right whitespace-nowrap">Nominal</th>
                       <th class="px-3 py-2.5 text-right whitespace-nowrap">Aksi</th>
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-line/70">
                     ${blk.rows.map((r) => {
-                      const editKey = `${r.edufairId}__${blk.picId}`;
-                      const isEditing = edufairState.editingAbsenKey === editKey;
+                      const isEdufair = r.source === 'edufair';
+                      const editKey = isEdufair ? `${r.edufairId}__${blk.picId}` : '';
+                      const isEditing = isEdufair && edufairState.editingAbsenKey === editKey;
                       return `
                         <tr class="hover:bg-elevated/40">
                           <td class="px-4 py-2.5 font-mono whitespace-nowrap text-slate-200">${escapeHtml(r.date ? formatDateReadable(r.date) : '-')}</td>
@@ -1081,12 +1168,14 @@ function renderAbsenEdufairTabHtml(allItems) {
                               : escapeHtml(r.checkOut)}
                           </td>
                           <td class="px-3 py-2.5 font-semibold text-slate-200">
-                            <div>${escapeHtml(r.schoolName)}</div>
+                            <div>${escapeHtml(r.jobDesc)}</div>
                             <div class="text-[10px] text-slate-400 font-normal">${escapeHtml(formatDurationHours(r.billableMinutes))}${r.breakDeductedMinutes > 0 ? ` (istirahat -${r.breakDeductedMinutes} mnt)` : ''}</div>
                           </td>
                           <td class="px-4 py-2.5 text-right font-mono font-extrabold text-white whitespace-nowrap tabular-nums">${escapeHtml(formatRupiah(r.nominal))}</td>
                           <td class="px-3 py-2.5 text-right whitespace-nowrap">
-                            ${isEditing ? `
+                            ${!isEdufair ? `
+                              <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold">Approved</span>
+                            ` : (isEditing ? `
                               <div class="inline-flex items-center gap-1">
                                 <button type="button" data-action="edufair-adm-save-absen" data-edufair-id="${escapeHtml(r.edufairId)}" data-pic-id="${escapeHtml(blk.picId)}"
                                   class="px-2.5 py-1 rounded bg-brand text-slate-950 text-[11px] font-extrabold">Simpan</button>
@@ -1098,7 +1187,7 @@ function renderAbsenEdufairTabHtml(allItems) {
                                 class="px-2.5 py-1 rounded bg-elevated hover:bg-slate-700 border border-line text-[11px] font-bold text-slate-200">
                                 Edit
                               </button>
-                            `}
+                            `)}
                           </td>
                         </tr>
                       `;
@@ -1111,6 +1200,26 @@ function renderAbsenEdufairTabHtml(allItems) {
         }).join('')}
     </div>
   `;
+}
+
+function renderAbsenEdufairSectionInnerHtml({ startDate = '', endDate = '', extraApprovedEntries = null } = {}) {
+  if (!canViewAbsenEdufair()) return '';
+  if (Array.isArray(extraApprovedEntries)) {
+    cachedExtraApprovedEntries = extraApprovedEntries;
+  }
+  const allItems = sortEdufairsByDate(getNormalizedEdufairs(), todayISO());
+  return renderAbsenEdufairTabHtml(allItems, {
+    startDate,
+    endDate,
+    embedded: true,
+    extraApprovedEntries: cachedExtraApprovedEntries
+  });
+}
+
+function renderAbsenEdufairSectionHtml({ startDate = '', endDate = '', extraApprovedEntries = [] } = {}) {
+  if (!canViewAbsenEdufair()) return '';
+  ensureEdufairSubscribed();
+  return `<div id="bph-edufair-att-root" data-start-date="${escapeHtml(startDate)}" data-end-date="${escapeHtml(endDate)}">${renderAbsenEdufairSectionInnerHtml({ startDate, endDate, extraApprovedEntries })}</div>`;
 }
 
 // ==================== MAIN EDUFAIR VIEW ====================
@@ -1128,22 +1237,18 @@ function renderEdufairView({ force = false } = {}) {
   ensureEdufairSubscribed();
 
   const canBsTab = canManageEdufair();
-  const canAbsenTab = canViewAbsenEdufair();
   if (edufairState.tab === 'bs' && !canBsTab) edufairState.tab = 'list';
-  if (edufairState.tab === 'absen' && !canAbsenTab) edufairState.tab = 'list';
+  if (edufairState.tab === 'absen') edufairState.tab = 'list';
 
   const todayStr = todayISO();
   const sortedItems = sortEdufairsByDate(getNormalizedEdufairs(), todayStr);
 
   const tabs = [{ key: 'list', label: 'List Edufair' }];
   if (canBsTab) tabs.push({ key: 'bs', label: 'BS Edufair' });
-  if (canAbsenTab) tabs.push({ key: 'absen', label: 'Absen Edufair' });
 
   const bodyHtml = edufairState.tab === 'bs'
     ? renderBsEdufairTabHtml(sortedItems)
-    : (edufairState.tab === 'absen'
-      ? renderAbsenEdufairTabHtml(sortedItems)
-      : renderListEdufairTabHtml(sortedItems, todayStr));
+    : renderListEdufairTabHtml(sortedItems, todayStr);
 
   container.classList.remove('d-none');
   container.dataset.mounted = '1';
@@ -1240,23 +1345,15 @@ function renderMemberEdufairPageInnerHtml(pic) {
     ),
     todayStr
   );
-  const eligibleForTransportReq = myItems.filter(
-    (it) => it.status !== 'cancelled' && it.approvalStatus === 'approved' && !it.uangTransport && !it.transportRequested
-  );
-
   return `
     <div class="space-y-4">
       <!-- Action Bar -->
       <div class="flex flex-wrap items-center justify-between gap-2.5">
-        <p class="text-xs sm:text-sm text-slate-400">Ajukan perjalanan Edufair, minta Uang Transport, dan laporkan nominal Realisasi.</p>
+        <p class="text-xs sm:text-sm text-slate-400">Ajukan perjalanan Edufair dan laporkan nominal Realisasi.</p>
         <div class="flex flex-wrap items-center gap-2">
           <button type="button" data-action="edufair-member-toggle-req"
             class="px-3.5 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">
             ${edufairState.memberReqOpen ? 'Tutup Form' : '+ Request Edufair'}
-          </button>
-          <button type="button" data-action="edufair-member-open-transport-req" data-id="${escapeHtml(eligibleForTransportReq[0]?.id || '')}"
-            class="px-3.5 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 text-xs font-bold transition-colors">
-            Request Uang Transport
           </button>
         </div>
       </div>
@@ -1400,7 +1497,7 @@ function renderMemberEdufairPageInnerHtml(pic) {
                 ` : ''}
 
                 ${isApproved && item.uangTransport ? `
-                  <div class="p-3 rounded-xl bg-canvas border border-line space-y-2 text-xs">
+                  <div class="p-3 rounded-xl bg-canvas border ${item.bsReturnAmount < 0 && !item.bsDeficitPaid ? 'border-red-500/45' : 'border-line'} space-y-2 text-xs">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                       <span class="font-bold text-slate-200">Realisasi Uang Transport</span>
                       ${item.realisasiStatus === 'pending'
@@ -1410,6 +1507,28 @@ function renderMemberEdufairPageInnerHtml(pic) {
                             : (isClear ? '<span class="text-emerald-300 font-bold">BS Sudah Clear</span>' : '<span class="text-slate-400 text-[11px]">Belum diinput</span>'))
                       }
                     </div>
+                    ${(item.bsTfAmount > 0 || item.bsReturnAmount !== 0) ? `
+                      <div class="text-[11px] font-mono text-slate-400 flex flex-wrap gap-x-3 gap-y-0.5">
+                        <span>Transfer: <strong class="text-slate-200">${escapeHtml(formatRupiah(item.bsTfAmount))}</strong></span>
+                        <span>Balik: <strong class="${item.bsReturnAmount < 0 ? (item.bsDeficitPaid ? 'text-emerald-300' : 'text-red-300') : (item.bsReturnAmount > 0 ? 'text-emerald-300' : 'text-slate-200')}">${escapeHtml(formatSignedRupiah(item.bsReturnAmount))}</strong></span>
+                      </div>
+                    ` : ''}
+                    ${item.bsReturnAmount < 0 ? `
+                      <div class="px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold ${
+                        item.bsDeficitPaid
+                          ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                          : 'bg-red-500/15 border-red-500/45 text-red-300'
+                      }">
+                        ${item.bsDeficitPaid
+                          ? `Kekurangan ${escapeHtml(formatRupiah(Math.abs(item.bsReturnAmount)))} sudah ditransfer oleh BPH${item.bsDeficitPaidBy ? ` (${escapeHtml(item.bsDeficitPaidBy)})` : ''}.`
+                          : `Kurang ${escapeHtml(formatRupiah(Math.abs(item.bsReturnAmount)))} — Menunggu BPH transfer kekurangan ke PIC.`
+                        }
+                      </div>
+                    ` : (item.realisasiStatus === 'pending' && item.realisasiAmount > item.bsTfAmount ? `
+                      <div class="text-[11px] text-amber-300">
+                        Melebihi dana transfer sebesar ${escapeHtml(formatRupiah(item.realisasiAmount - item.bsTfAmount))} (akan berstatus kurang transfer setelah disetujui BPH).
+                      </div>
+                    ` : '')}
                     ${!isClear && item.realisasiStatus === 'none' ? `
                       <div class="flex flex-col sm:flex-row sm:items-end gap-2">
                         <div class="flex-1">
@@ -1453,7 +1572,14 @@ function renderMemberEdufairAttendanceInnerHtml(pic) {
       item.status !== 'cancelled' && item.approvalStatus === 'approved' && item.assignedPicIds.includes(picId)
     ),
     todayStr
-  );
+  ).sort((a, b) => {
+    const aRec = a.attendance?.[picId];
+    const bRec = b.attendance?.[picId];
+    const aSub = Boolean(aRec && aRec.checkIn && aRec.checkOut);
+    const bSub = Boolean(bRec && bRec.checkIn && bRec.checkOut);
+    if (aSub !== bSub) return aSub ? 1 : -1;
+    return 0;
+  });
   if (assigned.length === 0) return '';
 
   return `
@@ -1892,23 +2018,30 @@ async function handleEdufairAction(action, actionEl) {
         return;
       }
       const correctedVal = sanitizeAmount(document.getElementById(`edufair-realisasi-review-${id}`)?.value ?? item.realisasiAmount);
-      if (item.bsTfAmount > 0 && correctedVal > item.bsTfAmount) {
-        showToast('Nominal Realisasi tidak boleh melebihi Nominal Transfer.', 'error');
-        return;
-      }
-      const computedReturn = item.bsTfAmount > 0 ? Math.max(0, item.bsTfAmount - correctedVal) : 0;
+      const computedReturn = item.bsTfAmount - correctedVal;
+      const deficitChanged = computedReturn < 0 ? (computedReturn !== item.bsReturnAmount) : true;
+      const nextDeficitPaid = computedReturn < 0 ? (deficitChanged ? false : Boolean(item.bsDeficitPaid)) : false;
+      const nextBsStatus = item.bsStatus === 'clear' && !(computedReturn < 0 && !nextDeficitPaid) ? 'clear' : 'pending';
       await update(ref(db, `edufairs/${id}`), {
         realisasiAmount: correctedVal,
         realisasiStatus: 'approved',
         realisasiApprovedBy: actor,
         realisasiApprovedAt: nowTs,
         bsReturnAmount: computedReturn,
-        bsStatus: item.bsStatus === 'clear' ? 'clear' : 'pending',
+        bsDeficitPaid: nextDeficitPaid,
+        bsDeficitPaidBy: nextDeficitPaid ? (item.bsDeficitPaidBy || null) : null,
+        bsDeficitPaidByUid: nextDeficitPaid ? (item.bsDeficitPaidByUid || null) : null,
+        bsDeficitPaidAt: nextDeficitPaid ? (item.bsDeficitPaidAt || null) : null,
+        bsStatus: nextBsStatus,
         updatedAt: nowTs,
         updatedBy: actor
       });
       edufairState.editingRealisasiId = '';
-      showToast(`Realisasi disetujui (${formatRupiah(correctedVal)}) & masuk perhitungan BS Edufair.`, 'success');
+      if (computedReturn < 0) {
+        showToast(`Realisasi disetujui (${formatRupiah(correctedVal)}) • Kurang ke PIC ${formatRupiah(Math.abs(computedReturn))} (perlu ditransfer BPH).`, 'warning');
+      } else {
+        showToast(`Realisasi disetujui (${formatRupiah(correctedVal)}) & masuk perhitungan BS Edufair.`, 'success');
+      }
       return;
     }
 
@@ -2055,14 +2188,13 @@ async function handleEdufairAction(action, actionEl) {
         showToast('Masukkan nominal Realisasi terpakai yang valid.', 'error');
         return;
       }
-      if (item.bsTfAmount > 0 && amt > item.bsTfAmount) {
-        showToast(`Nominal Realisasi tidak boleh melebihi Uang Transport (${formatRupiah(item.bsTfAmount)}).`, 'error');
-        return;
-      }
+      const deficitNotice = amt > item.bsTfAmount
+        ? ` Nominal melebihi dana transfer sebesar ${formatRupiah(amt - item.bsTfAmount)} (kekurangan transfer BPH akan dicatat setelah disetujui).`
+        : '';
       // Double verification before Member submits Realisasi
       openConfirm({
         title: 'Verifikasi Realisasi (1/2)',
-        message: `Nominal Realisasi untuk "${item.schoolName}" sebesar ${formatRupiah(amt)}. Pastikan nominal sudah sesuai dengan bukti/pengeluaran.`,
+        message: `Nominal Realisasi untuk "${item.schoolName}" sebesar ${formatRupiah(amt)}. Pastikan nominal sudah sesuai dengan bukti/pengeluaran.${deficitNotice}`,
         okText: 'Lanjut Verifikasi',
         onConfirm: () => {
           setTimeout(() => {
@@ -2099,6 +2231,10 @@ async function handleEdufairAction(action, actionEl) {
         showToast('Data BS sudah di-Clear & terkunci. Hanya Admin & Master yang dapat mengedit.', 'warning');
         return;
       }
+      if (item?.realisasiStatus === 'approved' && !isAdminOrMaster()) {
+        showToast('Realisasi sudah di-Approve & terkunci. Hanya Admin & Master yang dapat mengubah Jumlah Realisasi.', 'warning');
+        return;
+      }
       edufairState.editingBsId = edufairState.editingBsId === id ? '' : id;
       edufairState.editingDetailId = '';
       edufairState.editingTransportId = '';
@@ -2117,29 +2253,48 @@ async function handleEdufairAction(action, actionEl) {
         showToast('Data BS sudah di-Clear & terkunci. Hanya Admin & Master yang dapat mengedit.', 'warning');
         return;
       }
-      const tfAmount = sanitizeAmount(document.getElementById(`edufair-bs-tf-${id}`)?.value ?? 0);
-      const returnAmount = sanitizeAmount(document.getElementById(`edufair-bs-return-${id}`)?.value ?? 0);
-      if (tfAmount > 0 && returnAmount > tfAmount) {
-        showToast('Nominal Balik tidak boleh melebihi Nominal Transfer.', 'error');
+      if (item?.realisasiStatus === 'approved' && !isAdminOrMaster()) {
+        showToast('Realisasi sudah di-Approve & terkunci. Hanya Admin & Master yang dapat mengubah Jumlah Realisasi.', 'warning');
         return;
       }
+      const tfAmount = sanitizeAmount(document.getElementById(`edufair-bs-tf-${id}`)?.value ?? 0);
+      const realisasiEl = document.getElementById(`edufair-bs-realisasi-${id}`);
+      const realisasiAmount = sanitizeAmount(realisasiEl?.value ?? 0);
+      const returnAmount = tfAmount - realisasiAmount;
+      const deficitChanged = returnAmount < 0 ? (returnAmount !== (item?.bsReturnAmount ?? 0)) : true;
+      const nextDeficitPaid = returnAmount < 0 ? (deficitChanged ? false : Boolean(item?.bsDeficitPaid)) : false;
       const statusEl = document.getElementById(`edufair-bs-status-${id}`);
       const rawStatus = statusEl
         ? statusEl.value
-        : (item?.bsStatus === 'clear' ? 'clear' : (returnAmount > 0 ? 'pending' : (item?.bsStatus || 'in_use')));
-      const bsStatus = rawStatus === 'clear' && isAdminOrMaster() ? 'clear' : (rawStatus === 'in_use' ? 'in_use' : 'pending');
+        : (item?.bsStatus === 'clear' ? 'clear' : 'pending');
+      const bsStatus = (rawStatus === 'clear' && isAdminOrMaster() && !(returnAmount < 0 && !nextDeficitPaid))
+        ? 'clear'
+        : (rawStatus === 'in_use' ? 'in_use' : 'pending');
       edufairInFlight.add(lockKey);
       if (actionEl) actionEl.disabled = true;
       try {
         await update(ref(db, `edufairs/${id}`), {
           bsTfAmount: tfAmount,
           bsReturnAmount: returnAmount,
+          bsDeficitPaid: nextDeficitPaid,
+          bsDeficitPaidBy: nextDeficitPaid ? (item?.bsDeficitPaidBy || null) : null,
+          bsDeficitPaidByUid: nextDeficitPaid ? (item?.bsDeficitPaidByUid || null) : null,
+          bsDeficitPaidAt: nextDeficitPaid ? (item?.bsDeficitPaidAt || null) : null,
+          realisasiAmount,
+          realisasiStatus: 'approved',
+          realisasiSubmittedBy: item?.realisasiSubmittedBy || actor,
+          realisasiApprovedBy: actor,
+          realisasiApprovedAt: nowTs,
           bsStatus,
           updatedAt: nowTs,
           updatedBy: actor
         });
         edufairState.editingBsId = '';
-        showToast(`BS disimpan • Balik ${formatRupiah(returnAmount)}.`, 'success');
+        if (returnAmount < 0) {
+          showToast(`Realisasi disimpan (${formatRupiah(realisasiAmount)}) • Kurang ke PIC ${formatRupiah(Math.abs(returnAmount))} (perlu transfer BPH).`, 'warning');
+        } else {
+          showToast(`Realisasi disimpan (${formatRupiah(realisasiAmount)}) • Balik otomatis ${formatSignedRupiah(returnAmount)}.`, 'success');
+        }
       } finally {
         edufairInFlight.delete(lockKey);
         if (actionEl) actionEl.disabled = false;
@@ -2171,6 +2326,10 @@ async function handleEdufairAction(action, actionEl) {
 
       if (item.realisasiStatus === 'pending') {
         showToast('Approve nominal Realisasi PIC terlebih dahulu sebelum menandai Clear.', 'warning');
+        return;
+      }
+      if (item.bsReturnAmount < 0 && !item.bsDeficitPaid) {
+        showToast(`Konfirmasi transfer kekurangan (${formatRupiah(Math.abs(item.bsReturnAmount))}) ke PIC terlebih dahulu sebelum menandai Clear.`, 'warning');
         return;
       }
 
@@ -2205,6 +2364,34 @@ async function handleEdufairAction(action, actionEl) {
               }
             });
           }, 80);
+        }
+      });
+      return;
+    }
+
+    if (action === 'edufair-confirm-deficit-paid') {
+      if (!canManageEdufair()) return;
+      const id = String(actionEl?.dataset?.id || '').trim();
+      const item = getNormalizedEdufairs().find((x) => x.id === id);
+      if (!id || !item || item.bsReturnAmount >= 0 || item.bsDeficitPaid) return;
+      const shortfall = Math.abs(item.bsReturnAmount);
+      const picNames = item.assignedPicIds.map((pid) => state.pics?.[pid]?.name || pid).filter(Boolean).join(', ') || 'PIC Edufair';
+      openConfirm({
+        title: 'Konfirmasi Transfer Kekurangan ke PIC',
+        message: `Konfirmasi bahwa BPH sudah mentransfer uang kekurangan sebesar ${formatRupiah(shortfall)} kepada PIC (${picNames}) untuk Edufair "${item.schoolName}"? Identitas Anda (${actor}) akan dicatat.`,
+        okText: 'Ya, Sudah Ditransfer',
+        onConfirm: async () => {
+          const ts = serverNow();
+          await update(ref(db, `edufairs/${id}`), {
+            bsDeficitPaid: true,
+            bsDeficitPaidBy: actor,
+            bsDeficitPaidByUid: state.user?.uid || '',
+            bsDeficitPaidAt: ts,
+            updatedAt: ts,
+            updatedBy: actor
+          });
+          rerenderActiveEdufairSurfaces();
+          showToast(`Transfer kekurangan ${formatRupiah(shortfall)} ke PIC dikonfirmasi oleh ${actor}.`, 'success');
         }
       });
       return;
@@ -2413,7 +2600,7 @@ async function handleEdufairAction(action, actionEl) {
     if (action === 'edufair-adm-edit-absen') {
       if (!isAdminOrMaster()) return;
       edufairState.editingAbsenKey = String(actionEl?.dataset?.key || '').trim();
-      renderEdufairView({ force: true });
+      rerenderActiveEdufairSurfaces();
       return;
     }
 
@@ -2437,6 +2624,7 @@ async function handleEdufairAction(action, actionEl) {
         updatedBy: actor
       });
       edufairState.editingAbsenKey = '';
+      rerenderActiveEdufairSurfaces();
       showToast('Jam absen Edufair diperbarui.', 'success');
       return;
     }
@@ -2453,5 +2641,6 @@ export {
   renderEdufairView,
   renderMemberEdufairSection,
   renderMemberEdufairAttendanceHtml,
+  renderAbsenEdufairSectionHtml,
   handleEdufairAction
 };

@@ -31,6 +31,25 @@ h1, h2, h3, .jtb-title {
   letter-spacing: -0.015em;
 }
 
+/* Stable fixed-width clock so seconds ticking never shifts header controls */
+#header-clock-box {
+  flex-shrink: 0;
+  justify-content: center;
+}
+#header-clock {
+  display: inline-block;
+  width: 60px;
+  text-align: center;
+  white-space: nowrap;
+  flex-shrink: 0;
+  line-height: 1.2;
+}
+@media (min-width: 640px) {
+  #header-clock {
+    width: 82px;
+  }
+}
+
 @media (max-width: 767px) {
   input, select, textarea {
     font-size: 16px;
@@ -234,6 +253,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   background: transparent;
   border: 0;
   border-radius: 1.25rem;
+  corner-shape: squircle;
   padding: 0.5rem 0.25rem 1.25rem;
   box-shadow: none;
 }
@@ -402,6 +422,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     width: 100%;
     padding: 0.6rem 0.25rem;
     border-radius: 0.75rem;
+    corner-shape: squircle;
     border: 1px solid transparent;
     display: flex;
     flex-direction: column;
@@ -506,6 +527,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     width: 100%;
     padding: 0.3rem 0.22rem;
     border-radius: 0.9rem;
+    corner-shape: squircle;
     border: 1px solid rgba(51, 65, 85, 0.78);
     background: rgba(16, 22, 33, 0.58);
   }
@@ -538,6 +560,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   .camvis-side-rail.is-grouped-rail .camvis-rail-item {
     padding: 0.56rem 0.2rem;
     border-radius: 0.68rem;
+    corner-shape: squircle;
   }
 
   .camvis-side-rail.is-grouped-rail .camvis-rail-item.is-active::before {
@@ -704,6 +727,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   border-right: 1px solid rgba(71, 85, 105, 0.4);
   border-top-left-radius: 20px;
   border-top-right-radius: 20px;
+  corner-shape: squircle;
   box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.7);
   overflow: hidden;
   transform: translateY(100%);
@@ -753,6 +777,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   width: 32px;
   height: 32px;
   border-radius: 8px;
+  corner-shape: squircle;
   border: none;
   background: transparent;
   color: #94a3b8;
@@ -887,6 +912,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   background: #101622;
   border: 1px solid rgba(51, 65, 85, 0.55);
   border-radius: 14px;
+  corner-shape: squircle;
   padding: 12px 14px;
 }
 
@@ -907,6 +933,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   height: 42px;
   padding: 0 14px;
   border-radius: 10px;
+  corner-shape: squircle;
   background: #0a0f17;
   border: 1px solid rgba(51, 65, 85, 0.65);
   display: flex;
@@ -946,6 +973,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   height: 42px;
   padding: 0 14px;
   border-radius: 10px;
+  corner-shape: squircle;
   background: #0a0f17;
   border: 1px solid rgba(51, 65, 85, 0.65);
   flex-shrink: 0;
@@ -989,6 +1017,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   height: 42px;
   padding: 0 22px;
   border-radius: 10px;
+  corner-shape: squircle;
   border: none;
   background: #22b8f0;
   color: #04131f;
@@ -1017,6 +1046,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   background: #101622;
   border: 1px solid rgba(51, 65, 85, 0.55);
   border-radius: 14px;
+  corner-shape: squircle;
   padding: 12px 16px;
   display: flex;
   align-items: center;
@@ -1038,6 +1068,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   justify-content: center;
   padding: 6px 14px;
   border-radius: 9999px;
+  corner-shape: squircle;
   font-size: 12.5px;
   font-weight: 600;
   line-height: 1.2;
@@ -1133,6 +1164,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 .jtb-sunday-banner {
   padding: 9px 14px;
   border-radius: 10px;
+  corner-shape: squircle;
   background: rgba(249, 115, 22, 0.1);
   border: 1px solid rgba(249, 115, 22, 0.3);
   font-size: 12px;
@@ -1143,6 +1175,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   background: #0e141f;
   border: 1px solid rgba(51, 65, 85, 0.52);
   border-radius: 16px;
+  corner-shape: squircle;
   overflow: hidden;
 }
 
@@ -1270,6 +1303,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 .jtb-seg {
   height: 36px;
   border-radius: 7px;
+  corner-shape: squircle;
   display: flex;
   align-items: center;
   padding: 0 10px;
@@ -1318,6 +1352,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 .jtb-detail-btn {
   padding: 7px 15px;
   border-radius: 8px;
+  corner-shape: squircle;
   background: rgba(30, 41, 59, 0.55);
   border: 1px solid rgba(71, 85, 105, 0.5);
   color: #cbd5e1;
@@ -1399,6 +1434,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     height: 42px;
     padding: 0 10px;
     border-radius: 10px;
+    corner-shape: squircle;
     background: #0a0f17;
     border: 1px solid rgba(51, 65, 85, 0.65);
     font-size: 15px;
@@ -1466,6 +1502,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     background: #0f1623;
     border: 1px solid rgba(51, 65, 85, 0.55);
     border-radius: 14px;
+    corner-shape: squircle;
   }
 
   .jtb-row:first-child {
@@ -1741,6 +1778,8 @@ html[data-theme="light"] .bg-emerald-500\/30 {
   background-color: rgba(16, 185, 129, 0.16) !important;
 }
 html[data-theme="light"] .border-emerald-400,
+html[data-theme="light"] .border-emerald-400\/40,
+html[data-theme="light"] .border-emerald-400\/45,
 html[data-theme="light"] .border-emerald-400\/60,
 html[data-theme="light"] .border-emerald-500,
 html[data-theme="light"] .border-emerald-500\/25,
@@ -1756,12 +1795,17 @@ html[data-theme="light"] .border-emerald-600\/60 {
   border-color: rgba(11, 94, 66, 0.42) !important;
 }
 
+html[data-theme="light"] .text-amber-100,
 html[data-theme="light"] .text-amber-200,
 html[data-theme="light"] .text-amber-300,
 html[data-theme="light"] .text-yellow-300 {
   color: #8A4A06 !important;
 }
+html[data-theme="light"] .hover\:bg-slate-700:hover {
+  background-color: rgba(42, 73, 88, 0.14) !important;
+}
 html[data-theme="light"] .bg-amber-500\/10,
+html[data-theme="light"] .bg-amber-500\/12,
 html[data-theme="light"] .bg-amber-500\/15,
 html[data-theme="light"] .bg-amber-500\/20,
 html[data-theme="light"] .bg-amber-500\/25 {
@@ -1857,20 +1901,30 @@ html[data-theme="light"] .hover\:text-red-200:hover {
 
 /* Sky / Gen Badges & Info Tags */
 html[data-theme="light"] .text-sky-100,
+html[data-theme="light"] .text-sky-200,
 html[data-theme="light"] .text-sky-300,
-html[data-theme="light"] .text-sky-300\/80 {
+html[data-theme="light"] .text-sky-300\/80,
+html[data-theme="light"] .text-sky-400 {
   color: #164E6D !important;
 }
 html[data-theme="light"] .bg-sky-500\/10,
+html[data-theme="light"] .bg-sky-500\/12,
 html[data-theme="light"] .bg-sky-500\/15,
 html[data-theme="light"] .bg-sky-500\/20 {
   background-color: rgba(22, 78, 109, 0.13) !important;
 }
+html[data-theme="light"] .border-sky-400\/40,
+html[data-theme="light"] .border-sky-400\/45,
 html[data-theme="light"] .border-sky-400\/60,
 html[data-theme="light"] .border-sky-500\/35,
 html[data-theme="light"] .border-sky-500\/40,
 html[data-theme="light"] .border-sky-500\/50 {
-  border-color: rgba(22, 78, 109, 0.42) !important;
+  border-color: rgba(22, 78, 109, 0.55) !important;
+}
+html[data-theme="light"] .camvis-post-submit-banner,
+html[data-theme="light"] .camvis-post-submit-banner strong {
+  color: #164E6D !important;
+  border-color: #164E6D !important;
 }
 
 /* Blue & Teal Accents */
@@ -2417,6 +2471,7 @@ html:not([data-theme="light"]) .jtb-table-card {
   background: var(--deck-surface);
   border-color: var(--deck-line);
   border-radius: 22px;
+  corner-shape: squircle;
   backdrop-filter: blur(24px) saturate(128%);
   -webkit-backdrop-filter: blur(24px) saturate(128%);
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.12);
@@ -2426,6 +2481,7 @@ html[data-theme="light"] .jtb-filter-bar,
 html[data-theme="light"] .jtb-table-card {
   background: rgba(250, 248, 244, 0.68);
   border-radius: 22px;
+  corner-shape: squircle;
   backdrop-filter: blur(24px) saturate(125%);
   -webkit-backdrop-filter: blur(24px) saturate(125%);
   box-shadow: 0 10px 28px rgba(42, 73, 88, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.84);
@@ -2434,12 +2490,14 @@ html:not([data-theme="light"]) .jtb-search-btn {
   background-color: #38BDF8;
   color: #04131E;
   border-radius: 9999px;
+  corner-shape: squircle;
 }
 html:not([data-theme="light"]) .jtb-search-btn:hover {
   background-color: #7DD3FC;
 }
 html[data-theme="light"] .jtb-search-btn {
   border-radius: 9999px;
+  corner-shape: squircle;
 }
 
 /* Harmonized Role Badges in Dark Mode */
@@ -2474,12 +2532,18 @@ body {
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.22);
 }
 
+.camvis-utility-capsule {
+  padding: 3px 4px;
+  border-radius: 9999px;
+  corner-shape: squircle;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
 @media (min-width: 768px) {
   .camvis-utility-capsule {
     padding: 4px 6px;
-    border-radius: 9999px;
     background: rgba(255, 255, 255, 0.055);
-    border: 1px solid rgba(255, 255, 255, 0.12);
   }
 }
 
@@ -2489,8 +2553,17 @@ html[data-theme="light"] .camvis-top-bar {
   box-shadow: 0 4px 18px rgba(42, 73, 88, 0.06);
 }
 html[data-theme="light"] .camvis-utility-capsule {
-  background: rgba(237, 232, 223, 0.72);
+  background: rgba(255, 255, 255, 0.56);
   border-color: rgba(42, 73, 88, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 4px 14px rgba(42, 73, 88, 0.06);
+}
+html[data-theme="light"] .camvis-utility-capsule #btn-theme-toggle,
+html[data-theme="light"] .camvis-utility-capsule #header-clock-box,
+html[data-theme="light"] .camvis-utility-capsule #btn-logout,
+html[data-theme="light"] .camvis-utility-capsule #btn-open-login {
+  background: rgba(255, 255, 255, 0.66) !important;
+  border-color: rgba(42, 73, 88, 0.13) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.90);
 }
 
 /* 3. Centered Horizontal Floating Glass Pill Navigation Bar (Desktop >= 768px — matches reference photo) */
@@ -2507,6 +2580,7 @@ html[data-theme="light"] .camvis-utility-capsule {
     height: auto;
     z-index: 40;
     border-radius: 9999px;
+    corner-shape: squircle;
     background: rgba(255, 255, 255, 0.06);
     border: 1px solid rgba(255, 255, 255, 0.15);
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.16);
@@ -2560,6 +2634,7 @@ html[data-theme="light"] .camvis-utility-capsule {
     gap: 7px;
     padding: 8px 15px;
     border-radius: 9999px;
+    corner-shape: squircle;
     border: 1px solid transparent;
     color: rgba(226, 232, 240, 0.78);
     background: transparent;
@@ -2669,6 +2744,7 @@ main section[id^="view-"] h1 {
 
 main section[id^="view-"] .bg-surface.rounded-2xl {
   border-radius: 22px;
+  corner-shape: squircle;
 }
 
 html:not([data-theme="light"]) main section[id^="view-"] .bg-surface.rounded-2xl:hover {
@@ -2683,6 +2759,7 @@ main section[id^="view-"] .grid.md\:grid-cols-4 > .bg-surface,
 main section[id^="view-"] .grid.md\:grid-cols-3 > .bg-surface,
 main section[id^="view-"] .grid.sm\:grid-cols-3 > .rounded-xl {
   border-radius: 20px;
+  corner-shape: squircle;
 }
 
 /* Floating Pill Tabs, Filters, & Primary CTAs across ALL Sub-Pages */
@@ -2699,6 +2776,7 @@ main section[id^="view-"] button[data-action="rec-tab"],
 main section[id^="view-"] button[data-action="rec-sel-stage"],
 main section[id^="view-"] button[data-action="rec-sched-stage"] {
   border-radius: 9999px !important;
+  corner-shape: squircle;
   padding-left: 0.9rem;
   padding-right: 0.9rem;
 }
@@ -2706,10 +2784,12 @@ main section[id^="view-"] button[data-action="rec-sched-stage"] {
 main section[id^="view-"] button.rounded-lg,
 .modal-backdrop button.rounded-lg {
   border-radius: 12px !important;
+  corner-shape: squircle;
 }
 main section[id^="view-"] button.bg-brand,
 .modal-backdrop button.bg-brand {
   border-radius: 9999px !important;
+  corner-shape: squircle;
   padding-left: 1.15rem;
   padding-right: 1.15rem;
 }
@@ -2726,6 +2806,7 @@ main textarea,
 .modal-backdrop select,
 .modal-backdrop textarea {
   border-radius: 12px;
+  corner-shape: squircle;
 }
 html:not([data-theme="light"]) main input:not([type="checkbox"]):not([type="radio"]):not(.camvis-login-input),
 html:not([data-theme="light"]) main select,
@@ -2763,6 +2844,7 @@ html[data-theme="light"] main table thead {
   bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important;
   padding-bottom: 0 !important;
   border-radius: 9999px;
+  corner-shape: squircle;
   border: 1px solid rgba(255, 255, 255, 0.16) !important;
   background: rgba(14, 26, 32, 0.78) !important;
   backdrop-filter: blur(24px) saturate(135%);
@@ -2777,6 +2859,7 @@ html[data-theme="light"] main table thead {
 
 .camvis-compact-bnav-btn {
   border-radius: 9999px;
+  corner-shape: squircle;
   margin: 5px 3px;
   padding: 4px 6px 6px;
 }
@@ -2806,6 +2889,7 @@ html[data-theme="light"] .camvis-compact-bnav-btn.is-active {
 .camvis-sheet-panel {
   border-top-left-radius: 26px;
   border-top-right-radius: 26px;
+  corner-shape: squircle;
   background: rgba(12, 24, 30, 0.86);
   border-color: rgba(255, 255, 255, 0.16);
   backdrop-filter: blur(20px) saturate(135%);
@@ -2841,15 +2925,20 @@ body {
     gap: 6px;
   }
   #header-clock-box {
-    padding: 4px 8px;
+    min-height: 34px;
+    padding: 4px 7px;
+    border-radius: 9999px;
+    corner-shape: squircle;
   }
   #btn-theme-toggle,
   #btn-master-accounts,
   #btn-open-login,
   #btn-logout {
-    min-height: 36px;
-    padding-left: 9px;
-    padding-right: 9px;
+    min-height: 34px;
+    padding-left: 8px;
+    padding-right: 8px;
+    border-radius: 9999px;
+    corner-shape: squircle;
   }
 
   /* 3. Safe-area clearance above floating capsule mobile bottom nav & toast */
@@ -2908,6 +2997,7 @@ body {
   }
   main section[id^="view-"] .bg-surface.rounded-2xl {
     border-radius: 18px;
+    corner-shape: squircle;
   }
 
   /* 6. Comfortable touch targets & wrap-safe action pills on mobile sub-pages */
@@ -2927,6 +3017,7 @@ body {
     background: rgba(14, 28, 35, 0.74) !important;
     border-color: rgba(255, 255, 255, 0.13) !important;
     border-radius: 18px;
+    corner-shape: squircle;
     backdrop-filter: blur(18px) saturate(122%);
     -webkit-backdrop-filter: blur(18px) saturate(122%);
   }
@@ -2934,6 +3025,7 @@ body {
     background: rgba(250, 248, 244, 0.84) !important;
     border-color: rgba(42, 73, 88, 0.18) !important;
     border-radius: 18px;
+    corner-shape: squircle;
     box-shadow: 0 6px 18px rgba(42, 73, 88, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.85);
     backdrop-filter: blur(18px) saturate(120%);
     -webkit-backdrop-filter: blur(18px) saturate(120%);
@@ -2976,853 +3068,6 @@ html[data-theme="light"] .camvis-login-input::placeholder {
   -webkit-text-fill-color: var(--cm-ink-subtle) !important;
 }
 
-/* ==================== UI STYLE SWITCHER: DESKTOP FOOTER BUTTON (RIGHT), MOBILE MENU ROW & LIGHTWEIGHT PREVIEW MODAL ==================== */
-.camvis-uistyle-footer-btn {
-  display: none;
-  position: relative;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
-  padding: 0;
-  border-radius: 9999px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.06);
-  color: #CBD5E1;
-  backdrop-filter: blur(18px) saturate(130%);
-  -webkit-backdrop-filter: blur(18px) saturate(130%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
-  cursor: pointer;
-}
-@media (min-width: 768px) {
-  .camvis-uistyle-footer-btn {
-    display: inline-flex;
-  }
-}
-.camvis-uistyle-footer-btn:hover {
-  color: #FFFFFF;
-  border-color: rgba(56, 189, 248, 0.50);
-  background: rgba(56, 189, 248, 0.14);
-}
-html[data-theme="light"] .camvis-uistyle-footer-btn {
-  background: rgba(250, 248, 244, 0.80);
-  border-color: rgba(42, 73, 88, 0.22);
-  color: var(--cm-marea-deep);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.90);
-}
-html[data-theme="light"] .camvis-uistyle-footer-btn:hover {
-  background: rgba(184, 206, 200, 0.55);
-  border-color: var(--cm-marea);
-}
-
-/* Mobile Menu Sheet: Bottom Divider + UI Style Row */
-.camvis-sheet-divider {
-  height: 1px;
-  margin: 8px 14px 4px;
-  background: rgba(255, 255, 255, 0.12);
-}
-html[data-theme="light"] .camvis-sheet-divider {
-  background: var(--cm-line-strong);
-}
-.camvis-sheet-row-text {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  line-height: 1.25;
-}
-.camvis-sheet-row-sub {
-  font-size: 11px;
-  font-weight: 600;
-  color: #7DD3FC;
-  margin-top: 2px;
-}
-html[data-theme="light"] .camvis-sheet-row-sub {
-  color: var(--cm-marea);
-}
-.camvis-sheet-row-uistyle {
-  border-top: 0 !important;
-}
-
-.camvis-uistyle-dialog {
-  max-height: calc(100dvh - 32px);
-  overflow: hidden;
-}
-
-/* Modal Option Cards (Zero blur inside thumbnails for instant open) */
-.camvis-uistyle-card {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 10px;
-  border-radius: 16px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.04);
-  cursor: pointer;
-  width: 100%;
-}
-.camvis-uistyle-card:hover {
-  border-color: rgba(56, 189, 248, 0.45);
-  background: rgba(56, 189, 248, 0.08);
-}
-.camvis-uistyle-card.is-active {
-  border-color: #38BDF8;
-  background: rgba(56, 189, 248, 0.13);
-  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.45);
-}
-html[data-theme="light"] .camvis-uistyle-card {
-  border-color: rgba(42, 73, 88, 0.16);
-  background: rgba(237, 232, 223, 0.55);
-}
-html[data-theme="light"] .camvis-uistyle-card:hover {
-  border-color: rgba(42, 73, 88, 0.36);
-  background: rgba(184, 206, 200, 0.35);
-}
-html[data-theme="light"] .camvis-uistyle-card.is-active {
-  border-color: var(--cm-marea);
-  background: rgba(184, 206, 200, 0.48);
-  box-shadow: 0 0 0 1px var(--cm-marea);
-}
-
-.camvis-uistyle-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  flex: 1;
-  min-width: 0;
-}
-.camvis-uistyle-name {
-  font-size: 13.5px;
-  font-weight: 700;
-  color: #F8FAFC;
-}
-html[data-theme="light"] .camvis-uistyle-name {
-  color: var(--cm-marea-deep);
-}
-.camvis-uistyle-desc {
-  font-size: 11.5px;
-  line-height: 1.4;
-  color: #94A3B8;
-}
-html[data-theme="light"] .camvis-uistyle-desc {
-  color: var(--cm-ink-muted);
-}
-.camvis-uistyle-badge {
-  display: none;
-  font-size: 10px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  padding: 2px 8px;
-  border-radius: 9999px;
-  background: #38BDF8;
-  color: #04131E;
-}
-.camvis-uistyle-card.is-active .camvis-uistyle-badge {
-  display: inline-flex;
-  align-items: center;
-}
-html[data-theme="light"] .camvis-uistyle-badge {
-  background: var(--cm-marea);
-  color: var(--cm-paper-hi);
-}
-
-/* Pure-CSS Lightweight Miniature Thumbnails (NO backdrop-filter) */
-.ui-preview-thumb {
-  position: relative;
-  height: 76px;
-  width: 100%;
-  border-radius: 11px;
-  overflow: hidden;
-  padding: 8px 10px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: space-between;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-}
-html[data-theme="light"] .ui-preview-thumb {
-  border-color: rgba(42, 73, 88, 0.16);
-}
-.ui-preview-thumb .uip-pill {
-  width: 58%;
-  height: 9px;
-  border-radius: 9999px;
-  display: block;
-}
-.ui-preview-thumb .uip-card {
-  width: 86%;
-  height: 44px;
-  border-radius: 10px;
-  padding: 7px 9px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  position: relative;
-}
-.ui-preview-thumb .uip-line {
-  display: block;
-  height: 5px;
-  border-radius: 9999px;
-}
-.ui-preview-thumb .uip-line-lg { width: 64%; }
-.ui-preview-thumb .uip-line-sm { width: 42%; opacity: 0.65; }
-.ui-preview-thumb .uip-btn {
-  position: absolute;
-  right: 8px;
-  bottom: 7px;
-  width: 24px;
-  height: 10px;
-  border-radius: 9999px;
-}
-
-/* Thumb 1: Glassmorphism (Shared background with Liquid Glass, flat frosted card surface) */
-.ui-preview-thumb.is-glassmorphism {
-  background:
-    radial-gradient(circle at 84% 16%, rgba(14, 165, 233, 0.88) 0%, transparent 52%),
-    radial-gradient(circle at 16% 84%, rgba(99, 102, 241, 0.72) 0%, transparent 54%),
-    radial-gradient(circle at 48% 42%, rgba(20, 184, 166, 0.56) 0%, transparent 50%),
-    radial-gradient(circle at 18% 18%, rgba(168, 85, 247, 0.36) 0%, transparent 44%),
-    #040A14;
-}
-.ui-preview-thumb.is-glassmorphism .uip-pill,
-.ui-preview-thumb.is-glassmorphism .uip-card {
-  background: rgba(255, 255, 255, 0.10);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
-}
-.ui-preview-thumb.is-glassmorphism .uip-line { background: rgba(241, 245, 249, 0.72); }
-.ui-preview-thumb.is-glassmorphism .uip-btn { background: #38BDF8; }
-html[data-theme="light"] .ui-preview-thumb.is-glassmorphism {
-  background:
-    radial-gradient(circle at 84% 16%, rgba(56, 189, 248, 0.58) 0%, transparent 54%),
-    radial-gradient(circle at 16% 84%, rgba(184, 206, 200, 0.96) 0%, transparent 56%),
-    radial-gradient(circle at 48% 36%, rgba(125, 211, 252, 0.48) 0%, transparent 52%),
-    radial-gradient(circle at 18% 18%, rgba(42, 73, 88, 0.18) 0%, transparent 45%),
-    #EDE8DF;
-}
-html[data-theme="light"] .ui-preview-thumb.is-glassmorphism .uip-pill,
-html[data-theme="light"] .ui-preview-thumb.is-glassmorphism .uip-card {
-  background: rgba(250, 248, 244, 0.78);
-  border: 1px solid rgba(42, 73, 88, 0.18);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.90);
-}
-html[data-theme="light"] .ui-preview-thumb.is-glassmorphism .uip-line { background: rgba(42, 73, 88, 0.58); }
-html[data-theme="light"] .ui-preview-thumb.is-glassmorphism .uip-btn { background: #2A4958; }
-
-/* Thumb 3: Neomorphism */
-.ui-preview-thumb.is-neomorphism {
-  background: #16202A;
-}
-.ui-preview-thumb.is-neomorphism .uip-pill {
-  background: #16202A;
-  box-shadow: inset 2px 2px 4px rgba(7, 11, 16, 0.78), inset -2px -2px 4px rgba(42, 60, 78, 0.45);
-}
-.ui-preview-thumb.is-neomorphism .uip-card {
-  background: #16202A;
-  border: 1px solid rgba(255, 255, 255, 0.04);
-  box-shadow: 5px 5px 10px rgba(7, 11, 16, 0.78), -4px -4px 9px rgba(42, 60, 78, 0.48);
-}
-.ui-preview-thumb.is-neomorphism .uip-line { background: rgba(226, 232, 240, 0.62); }
-.ui-preview-thumb.is-neomorphism .uip-btn {
-  background: #38BDF8;
-  box-shadow: 2px 2px 5px rgba(7, 11, 16, 0.7);
-}
-html[data-theme="light"] .ui-preview-thumb.is-neomorphism {
-  background: #EDE8DF;
-}
-html[data-theme="light"] .ui-preview-thumb.is-neomorphism .uip-pill {
-  background: #EDE8DF;
-  box-shadow: inset 2px 2px 4px rgba(154, 148, 136, 0.58), inset -2px -2px 4px rgba(255, 254, 250, 0.95);
-}
-html[data-theme="light"] .ui-preview-thumb.is-neomorphism .uip-card {
-  background: #EDE8DF;
-  border: 1px solid rgba(42, 73, 88, 0.06);
-  box-shadow: 5px 5px 10px rgba(154, 148, 136, 0.52), -4px -4px 9px rgba(255, 254, 250, 0.96);
-}
-html[data-theme="light"] .ui-preview-thumb.is-neomorphism .uip-line { background: rgba(42, 73, 88, 0.58); }
-html[data-theme="light"] .ui-preview-thumb.is-neomorphism .uip-btn { background: #2A4958; }
-
-/* Thumb 4: Claymorphism */
-.ui-preview-thumb.is-claymorphism {
-  background: linear-gradient(145deg, #172231 0%, #111A26 100%);
-}
-.ui-preview-thumb.is-claymorphism .uip-pill {
-  background: #213244;
-  box-shadow: 0 4px 8px rgba(4, 10, 18, 0.55), inset 0 2px 3px rgba(125, 211, 252, 0.22), inset 0 -2px 4px rgba(6, 12, 20, 0.55);
-}
-.ui-preview-thumb.is-claymorphism .uip-card {
-  border-radius: 15px;
-  background: #223346;
-  box-shadow: 0 9px 16px -4px rgba(4, 10, 18, 0.68), inset 0 3px 6px rgba(125, 211, 252, 0.20), inset 0 -4px 7px rgba(6, 12, 20, 0.60);
-}
-.ui-preview-thumb.is-claymorphism .uip-line { background: rgba(241, 245, 249, 0.78); }
-.ui-preview-thumb.is-claymorphism .uip-btn {
-  background: #38BDF8;
-  box-shadow: 0 3px 6px rgba(2, 132, 199, 0.45), inset 0 2px 2px rgba(255, 255, 255, 0.55), inset 0 -2px 3px rgba(3, 105, 161, 0.45);
-}
-html[data-theme="light"] .ui-preview-thumb.is-claymorphism {
-  background: linear-gradient(145deg, #E2ECE8 0%, #EDE8DF 100%);
-}
-html[data-theme="light"] .ui-preview-thumb.is-claymorphism .uip-pill {
-  background: #FAF7F2;
-  box-shadow: 0 4px 8px rgba(42, 73, 88, 0.14), inset 0 2px 3px rgba(255, 255, 255, 0.96), inset 0 -2px 4px rgba(174, 180, 171, 0.38);
-}
-html[data-theme="light"] .ui-preview-thumb.is-claymorphism .uip-card {
-  border-radius: 15px;
-  background: #FAF7F2;
-  box-shadow: 0 9px 16px -4px rgba(42, 73, 88, 0.20), inset 0 3px 6px rgba(255, 255, 255, 0.98), inset 0 -4px 7px rgba(174, 180, 171, 0.42);
-}
-html[data-theme="light"] .ui-preview-thumb.is-claymorphism .uip-line { background: rgba(42, 73, 88, 0.62); }
-html[data-theme="light"] .ui-preview-thumb.is-claymorphism .uip-btn {
-  background: #2A4958;
-  box-shadow: 0 3px 6px rgba(42, 73, 88, 0.32), inset 0 2px 2px rgba(255, 255, 255, 0.28), inset 0 -2px 3px rgba(18, 34, 42, 0.45);
-}
-
-/* Thumb 5: V1 (Classic Vertical Left Rail + Solid Cards) */
-.ui-preview-thumb.is-v1 {
-  background: #090B0E;
-  padding: 0;
-  align-items: flex-end;
-  justify-content: flex-end;
-}
-.ui-preview-thumb.is-v1 .uip-v1-top {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 13px;
-  background: #11151C;
-  border-bottom: 1px solid #252E3D;
-}
-.ui-preview-thumb.is-v1 .uip-v1-rail {
-  position: absolute;
-  top: 13px;
-  left: 0;
-  bottom: 0;
-  width: 22px;
-  background: #11151C;
-  border-right: 1px solid #252E3D;
-}
-.ui-preview-thumb.is-v1 .uip-card {
-  width: calc(100% - 34px);
-  height: 46px;
-  margin: 0 6px 8px 0;
-  border-radius: 7px;
-  background: #11151C;
-  border: 1px solid #252E3D;
-}
-.ui-preview-thumb.is-v1 .uip-line { background: rgba(226, 232, 240, 0.65); }
-.ui-preview-thumb.is-v1 .uip-btn {
-  border-radius: 4px;
-  background: #02C3F9;
-}
-html[data-theme="light"] .ui-preview-thumb.is-v1 {
-  background: #EDE8DF;
-}
-html[data-theme="light"] .ui-preview-thumb.is-v1 .uip-v1-top,
-html[data-theme="light"] .ui-preview-thumb.is-v1 .uip-v1-rail,
-html[data-theme="light"] .ui-preview-thumb.is-v1 .uip-card {
-  background: #F7F4EE;
-  border-color: rgba(42, 73, 88, 0.22);
-}
-html[data-theme="light"] .ui-preview-thumb.is-v1 .uip-line { background: rgba(42, 73, 88, 0.58); }
-html[data-theme="light"] .ui-preview-thumb.is-v1 .uip-btn { background: #2A4958; }
-
-/* ==================== STYLE 3: NEOMORPHISM (SOFT EXTRUDED / INSET DUAL SHADOWS) ==================== */
-html[data-ui-style="neomorphism"] body::before,
-html[data-ui-style="neomorphism"] body::after {
-  opacity: 0 !important;
-}
-html[data-ui-style="neomorphism"]:not([data-theme="light"]) body {
-  background-color: #16202A;
-}
-html[data-ui-style="neomorphism"][data-theme="light"] body {
-  background-color: #EDE8DF;
-}
-html[data-ui-style="neomorphism"] .bg-surface,
-html[data-ui-style="neomorphism"] .jtb-toolbar-card,
-html[data-ui-style="neomorphism"] .jtb-filter-bar,
-html[data-ui-style="neomorphism"] .jtb-table-card,
-html[data-ui-style="neomorphism"] .camvis-top-bar,
-html[data-ui-style="neomorphism"] .camvis-side-rail,
-html[data-ui-style="neomorphism"] .camvis-compact-bnav,
-html[data-ui-style="neomorphism"] #mobile-bottom-nav-root > nav,
-html[data-ui-style="neomorphism"] .camvis-sheet-panel,
-html[data-ui-style="neomorphism"] .camvis-uistyle-footer-btn {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
-
-/* Neomorphism Dark Mode (#16202A base -> visible dark #0B1117 & light #21303F dual shadows) */
-html[data-ui-style="neomorphism"]:not([data-theme="light"]) .bg-surface,
-html[data-ui-style="neomorphism"]:not([data-theme="light"]) .jtb-toolbar-card,
-html[data-ui-style="neomorphism"]:not([data-theme="light"]) .jtb-filter-bar,
-html[data-ui-style="neomorphism"]:not([data-theme="light"]) .jtb-table-card {
-  background-color: #16202A !important;
-  border-color: rgba(255, 255, 255, 0.055) !important;
-  box-shadow: 7px 7px 16px rgba(7, 11, 16, 0.74), -5px -5px 14px rgba(42, 60, 78, 0.44) !important;
-}
-html[data-ui-style="neomorphism"]:not([data-theme="light"]) .bg-surface .bg-canvas,
-html[data-ui-style="neomorphism"]:not([data-theme="light"]) .bg-surface .bg-canvas\/80,
-html[data-ui-style="neomorphism"]:not([data-theme="light"]) .bg-surface .bg-canvas\/70,
-html[data-ui-style="neomorphism"]:not([data-theme="light"]) main input:not([type="checkbox"]):not([type="radio"]):not(.camvis-login-input),
-html[data-ui-style="neomorphism"]:not([data-theme="light"]) main select,
-html[data-ui-style="neomorphism"]:not([data-theme="light"]) main textarea {
-  background-color: #131C25 !important;
-  border-color: rgba(255, 255, 255, 0.06) !important;
-  box-shadow: inset 3px 3px 7px rgba(6, 10, 14, 0.76), inset -3px -3px 6px rgba(40, 58, 76, 0.36);
-}
-html[data-ui-style="neomorphism"]:not([data-theme="light"]) .camvis-top-bar {
-  background: #16202A;
-  border-bottom-color: rgba(255, 255, 255, 0.06);
-  box-shadow: 0 6px 16px rgba(7, 11, 16, 0.56);
-}
-html[data-ui-style="neomorphism"]:not([data-theme="light"]) .camvis-side-rail,
-html[data-ui-style="neomorphism"]:not([data-theme="light"]) .camvis-compact-bnav,
-html[data-ui-style="neomorphism"]:not([data-theme="light"]) #mobile-bottom-nav-root > nav,
-html[data-ui-style="neomorphism"]:not([data-theme="light"]) .camvis-uistyle-footer-btn {
-  background: #16202A !important;
-  border-color: rgba(255, 255, 255, 0.06) !important;
-  box-shadow: 6px 6px 14px rgba(7, 11, 16, 0.76), -4px -4px 12px rgba(42, 60, 78, 0.44) !important;
-}
-html[data-ui-style="neomorphism"]:not([data-theme="light"]) .camvis-rail-item.is-active,
-html[data-ui-style="neomorphism"]:not([data-theme="light"]) .camvis-compact-bnav-btn.is-active {
-  background: #131C25 !important;
-  border-color: rgba(56, 189, 248, 0.28) !important;
-  color: #7DD3FC !important;
-  box-shadow: inset 3px 3px 7px rgba(6, 10, 14, 0.80), inset -3px -3px 6px rgba(42, 60, 78, 0.38) !important;
-}
-html[data-ui-style="neomorphism"]:not([data-theme="light"]) .camvis-sheet-panel {
-  background: #16202A;
-  border-color: rgba(255, 255, 255, 0.08);
-}
-
-/* Neomorphism White Mode (Shell White #EDE8DF base -> warm highlight & soft Oyster/Marea shadow) */
-html[data-ui-style="neomorphism"][data-theme="light"] .bg-surface,
-html[data-ui-style="neomorphism"][data-theme="light"] .jtb-toolbar-card,
-html[data-ui-style="neomorphism"][data-theme="light"] .jtb-filter-bar,
-html[data-ui-style="neomorphism"][data-theme="light"] .jtb-table-card {
-  background-color: #EDE8DF !important;
-  border-color: rgba(42, 73, 88, 0.09) !important;
-  box-shadow: 7px 7px 16px rgba(154, 148, 136, 0.48), -6px -6px 14px rgba(255, 254, 250, 0.94) !important;
-}
-html[data-ui-style="neomorphism"][data-theme="light"] .bg-surface .bg-canvas,
-html[data-ui-style="neomorphism"][data-theme="light"] .bg-surface .bg-canvas\/80,
-html[data-ui-style="neomorphism"][data-theme="light"] .bg-surface .bg-canvas\/70,
-html[data-ui-style="neomorphism"][data-theme="light"] main input:not([type="checkbox"]):not([type="radio"]):not(.camvis-login-input),
-html[data-ui-style="neomorphism"][data-theme="light"] main select,
-html[data-ui-style="neomorphism"][data-theme="light"] main textarea {
-  background-color: #E7E1D6 !important;
-  border-color: rgba(42, 73, 88, 0.12) !important;
-  box-shadow: inset 3px 3px 7px rgba(154, 148, 136, 0.46), inset -3px -3px 6px rgba(255, 254, 250, 0.92);
-}
-html[data-ui-style="neomorphism"][data-theme="light"] .camvis-top-bar {
-  background: #EDE8DF;
-  border-bottom-color: rgba(42, 73, 88, 0.10);
-  box-shadow: 0 6px 14px rgba(154, 148, 136, 0.34);
-}
-html[data-ui-style="neomorphism"][data-theme="light"] .camvis-side-rail,
-html[data-ui-style="neomorphism"][data-theme="light"] .camvis-compact-bnav,
-html[data-ui-style="neomorphism"][data-theme="light"] #mobile-bottom-nav-root > nav,
-html[data-ui-style="neomorphism"][data-theme="light"] .camvis-uistyle-footer-btn {
-  background: #EDE8DF !important;
-  border-color: rgba(42, 73, 88, 0.10) !important;
-  box-shadow: 6px 6px 14px rgba(154, 148, 136, 0.48), -5px -5px 12px rgba(255, 254, 250, 0.94) !important;
-}
-html[data-ui-style="neomorphism"][data-theme="light"] .camvis-rail-item.is-active,
-html[data-ui-style="neomorphism"][data-theme="light"] .camvis-compact-bnav-btn.is-active {
-  background: #E5DFD4 !important;
-  border-color: rgba(42, 73, 88, 0.22) !important;
-  color: var(--cm-marea-deep) !important;
-  box-shadow: inset 3px 3px 7px rgba(154, 148, 136, 0.50), inset -3px -3px 6px rgba(255, 254, 250, 0.92) !important;
-}
-html[data-ui-style="neomorphism"][data-theme="light"] .camvis-sheet-panel {
-  background: #EDE8DF;
-  border-color: rgba(42, 73, 88, 0.14);
-}
-@media (max-width: 767px) {
-  html[data-ui-style="neomorphism"]:not([data-theme="light"]) .jtb-row {
-    background: #16202A !important;
-    border-color: rgba(255, 255, 255, 0.06) !important;
-    box-shadow: 5px 5px 12px rgba(7, 11, 16, 0.72), -4px -4px 10px rgba(42, 60, 78, 0.40) !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-  }
-  html[data-ui-style="neomorphism"][data-theme="light"] .jtb-row {
-    background: #EDE8DF !important;
-    border-color: rgba(42, 73, 88, 0.10) !important;
-    box-shadow: 5px 5px 12px rgba(154, 148, 136, 0.46), -4px -4px 10px rgba(255, 254, 250, 0.92) !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-  }
-}
-
-/* ==================== STYLE 4: CLAYMORPHISM (PUFFY 3D CLAY VOLUME + 3-SHADOW RECIPE) ==================== */
-html[data-ui-style="claymorphism"] body::before {
-  background:
-    radial-gradient(ellipse 64% 58% at 85% 15%, rgba(56, 189, 248, 0.16) 0%, transparent 70%),
-    radial-gradient(ellipse 58% 52% at 15% 85%, rgba(45, 212, 191, 0.12) 0%, transparent 70%);
-}
-html[data-ui-style="claymorphism"] body::after {
-  background:
-    radial-gradient(ellipse 68% 60% at 85% 15%, rgba(184, 206, 200, 0.55) 0%, transparent 72%),
-    radial-gradient(ellipse 60% 52% at 12% 85%, rgba(174, 180, 171, 0.35) 0%, transparent 70%);
-}
-html[data-ui-style="claymorphism"]:not([data-theme="light"]) body {
-  background-color: #151E2B;
-}
-html[data-ui-style="claymorphism"][data-theme="light"] body {
-  background-color: #E7ECE9;
-}
-html[data-ui-style="claymorphism"] .bg-surface,
-html[data-ui-style="claymorphism"] .jtb-toolbar-card,
-html[data-ui-style="claymorphism"] .jtb-filter-bar,
-html[data-ui-style="claymorphism"] .jtb-table-card,
-html[data-ui-style="claymorphism"] .camvis-top-bar,
-html[data-ui-style="claymorphism"] .camvis-side-rail,
-html[data-ui-style="claymorphism"] .camvis-compact-bnav,
-html[data-ui-style="claymorphism"] #mobile-bottom-nav-root > nav,
-html[data-ui-style="claymorphism"] .camvis-sheet-panel,
-html[data-ui-style="claymorphism"] .camvis-uistyle-footer-btn {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
-html[data-ui-style="claymorphism"] main section[id^="view-"] .bg-surface.rounded-2xl,
-html[data-ui-style="claymorphism"] .jtb-toolbar-card,
-html[data-ui-style="claymorphism"] .jtb-filter-bar,
-html[data-ui-style="claymorphism"] .jtb-table-card {
-  border-radius: 28px;
-}
-html[data-ui-style="claymorphism"] main section[id^="view-"] button.rounded-lg,
-html[data-ui-style="claymorphism"] .modal-backdrop button.rounded-lg {
-  border-radius: 18px !important;
-}
-
-/* Claymorphism Dark Mode */
-html[data-ui-style="claymorphism"]:not([data-theme="light"]) .bg-surface,
-html[data-ui-style="claymorphism"]:not([data-theme="light"]) .jtb-toolbar-card,
-html[data-ui-style="claymorphism"]:not([data-theme="light"]) .jtb-filter-bar,
-html[data-ui-style="claymorphism"]:not([data-theme="light"]) .jtb-table-card {
-  background-color: #1E2C3B !important;
-  border-color: rgba(125, 211, 252, 0.14) !important;
-  box-shadow:
-    0 18px 34px -8px rgba(4, 10, 18, 0.64),
-    inset 0 5px 10px rgba(125, 211, 252, 0.13),
-    inset 0 -6px 12px rgba(6, 12, 20, 0.56) !important;
-}
-html[data-ui-style="claymorphism"]:not([data-theme="light"]) .camvis-top-bar {
-  background: #1B2836;
-  border-bottom-color: rgba(125, 211, 252, 0.14);
-  box-shadow: 0 10px 24px -6px rgba(4, 10, 18, 0.56), inset 0 -3px 6px rgba(6, 12, 20, 0.45);
-}
-html[data-ui-style="claymorphism"]:not([data-theme="light"]) .camvis-side-rail,
-html[data-ui-style="claymorphism"]:not([data-theme="light"]) .camvis-compact-bnav,
-html[data-ui-style="claymorphism"]:not([data-theme="light"]) #mobile-bottom-nav-root > nav,
-html[data-ui-style="claymorphism"]:not([data-theme="light"]) .camvis-uistyle-footer-btn {
-  background: #213244 !important;
-  border-color: rgba(125, 211, 252, 0.18) !important;
-  box-shadow:
-    0 14px 28px -6px rgba(4, 10, 18, 0.65),
-    inset 0 4px 8px rgba(125, 211, 252, 0.16),
-    inset 0 -5px 9px rgba(6, 12, 20, 0.55) !important;
-}
-html[data-ui-style="claymorphism"]:not([data-theme="light"]) .bg-brand {
-  box-shadow:
-    0 10px 22px -6px rgba(56, 189, 248, 0.52),
-    inset 0 4px 6px rgba(255, 255, 255, 0.45),
-    inset 0 -4px 7px rgba(3, 105, 161, 0.45) !important;
-}
-html[data-ui-style="claymorphism"]:not([data-theme="light"]) .camvis-sheet-panel {
-  background: #1E2C3B;
-  border-color: rgba(125, 211, 252, 0.18);
-  box-shadow: 0 -16px 36px rgba(4, 10, 18, 0.65), inset 0 5px 10px rgba(125, 211, 252, 0.14);
-}
-
-/* Claymorphism White Mode */
-html[data-ui-style="claymorphism"][data-theme="light"] .bg-surface,
-html[data-ui-style="claymorphism"][data-theme="light"] .jtb-toolbar-card,
-html[data-ui-style="claymorphism"][data-theme="light"] .jtb-filter-bar,
-html[data-ui-style="claymorphism"][data-theme="light"] .jtb-table-card {
-  background-color: #FAF7F2 !important;
-  border-color: rgba(42, 73, 88, 0.10) !important;
-  box-shadow:
-    0 18px 32px -10px rgba(42, 73, 88, 0.18),
-    inset 0 6px 12px rgba(255, 255, 255, 0.96),
-    inset 0 -6px 12px rgba(174, 180, 171, 0.36) !important;
-}
-html[data-ui-style="claymorphism"][data-theme="light"] .camvis-top-bar {
-  background: #FAF7F2;
-  border-bottom-color: rgba(42, 73, 88, 0.10);
-  box-shadow: 0 10px 22px -8px rgba(42, 73, 88, 0.14), inset 0 -3px 6px rgba(174, 180, 171, 0.28);
-}
-html[data-ui-style="claymorphism"][data-theme="light"] .camvis-side-rail,
-html[data-ui-style="claymorphism"][data-theme="light"] .camvis-compact-bnav,
-html[data-ui-style="claymorphism"][data-theme="light"] #mobile-bottom-nav-root > nav,
-html[data-ui-style="claymorphism"][data-theme="light"] .camvis-uistyle-footer-btn {
-  background: #FAF7F2 !important;
-  border-color: rgba(42, 73, 88, 0.12) !important;
-  box-shadow:
-    0 14px 28px -8px rgba(42, 73, 88, 0.20),
-    inset 0 5px 9px rgba(255, 255, 255, 0.98),
-    inset 0 -5px 9px rgba(174, 180, 171, 0.38) !important;
-}
-html[data-ui-style="claymorphism"][data-theme="light"] .bg-brand {
-  box-shadow:
-    0 10px 22px -6px rgba(42, 73, 88, 0.36),
-    inset 0 4px 6px rgba(255, 255, 255, 0.26),
-    inset 0 -4px 7px rgba(15, 31, 40, 0.42) !important;
-}
-html[data-ui-style="claymorphism"][data-theme="light"] .camvis-sheet-panel {
-  background: #FAF7F2;
-  border-color: rgba(42, 73, 88, 0.14);
-  box-shadow: 0 -14px 32px rgba(42, 73, 88, 0.18), inset 0 6px 10px rgba(255, 255, 255, 0.96);
-}
-@media (max-width: 767px) {
-  html[data-ui-style="claymorphism"] main section[id^="view-"] .bg-surface.rounded-2xl {
-    border-radius: 24px;
-  }
-  html[data-ui-style="claymorphism"]:not([data-theme="light"]) .jtb-row {
-    background: #1E2C3B !important;
-    border-color: rgba(125, 211, 252, 0.14) !important;
-    border-radius: 22px;
-    box-shadow: 0 12px 24px -6px rgba(4, 10, 18, 0.62), inset 0 4px 8px rgba(125, 211, 252, 0.13), inset 0 -5px 9px rgba(6, 12, 20, 0.54) !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-  }
-  html[data-ui-style="claymorphism"][data-theme="light"] .jtb-row {
-    background: #FAF7F2 !important;
-    border-color: rgba(42, 73, 88, 0.10) !important;
-    border-radius: 22px;
-    box-shadow: 0 12px 24px -8px rgba(42, 73, 88, 0.18), inset 0 5px 9px rgba(255, 255, 255, 0.96), inset 0 -5px 9px rgba(174, 180, 171, 0.36) !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-  }
-}
-
-/* ==================== STYLE 5: V1 (CLASSIC CAMVIS PRE-OVERHAUL — COMMIT cdc4114) ==================== */
-html[data-ui-style="v1"] body::before,
-html[data-ui-style="v1"] body::after {
-  opacity: 0 !important;
-}
-html[data-ui-style="v1"]:not([data-theme="light"]) body {
-  background-color: #090B0E;
-}
-html[data-ui-style="v1"][data-theme="light"] body {
-  background-color: #EDE8DF;
-}
-html[data-ui-style="v1"] .bg-surface,
-html[data-ui-style="v1"] .jtb-toolbar-card,
-html[data-ui-style="v1"] .jtb-filter-bar,
-html[data-ui-style="v1"] .jtb-table-card,
-html[data-ui-style="v1"] .camvis-top-bar,
-html[data-ui-style="v1"] .camvis-side-rail,
-html[data-ui-style="v1"] .camvis-compact-bnav,
-html[data-ui-style="v1"] #mobile-bottom-nav-root > nav,
-html[data-ui-style="v1"] .camvis-sheet-panel,
-html[data-ui-style="v1"] .camvis-uistyle-footer-btn {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
-
-/* V1 Solid Surfaces & Classic Corners */
-html[data-ui-style="v1"]:not([data-theme="light"]) .bg-surface,
-html[data-ui-style="v1"]:not([data-theme="light"]) .jtb-toolbar-card,
-html[data-ui-style="v1"]:not([data-theme="light"]) .jtb-filter-bar,
-html[data-ui-style="v1"]:not([data-theme="light"]) .jtb-table-card {
-  background-color: #11151C !important;
-  border-color: #252E3D !important;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25) !important;
-}
-html[data-ui-style="v1"]:not([data-theme="light"]) .bg-canvas,
-html[data-ui-style="v1"]:not([data-theme="light"]) .bg-surface .bg-canvas,
-html[data-ui-style="v1"]:not([data-theme="light"]) .bg-surface .bg-canvas\/80,
-html[data-ui-style="v1"]:not([data-theme="light"]) .bg-surface .bg-canvas\/70 {
-  background-color: #090B0E !important;
-  border-color: #252E3D !important;
-}
-html[data-ui-style="v1"]:not([data-theme="light"]) .bg-elevated {
-  background-color: #1A202B !important;
-}
-html[data-ui-style="v1"]:not([data-theme="light"]) .bg-brand {
-  background-color: #02C3F9 !important;
-  color: #04131E !important;
-  box-shadow: none !important;
-}
-html[data-ui-style="v1"]:not([data-theme="light"]) .text-brand {
-  color: #02C3F9 !important;
-}
-html[data-ui-style="v1"][data-theme="light"] .bg-surface,
-html[data-ui-style="v1"][data-theme="light"] .jtb-toolbar-card,
-html[data-ui-style="v1"][data-theme="light"] .jtb-filter-bar,
-html[data-ui-style="v1"][data-theme="light"] .jtb-table-card {
-  background-color: #F7F4EE !important;
-  border-color: rgba(42, 73, 88, 0.20) !important;
-  box-shadow: 0 1px 3px rgba(42, 73, 88, 0.08) !important;
-}
-html[data-ui-style="v1"] main section[id^="view-"] .bg-surface.rounded-2xl,
-html[data-ui-style="v1"] .jtb-toolbar-card,
-html[data-ui-style="v1"] .jtb-filter-bar,
-html[data-ui-style="v1"] .jtb-table-card {
-  border-radius: 14px;
-}
-html[data-ui-style="v1"] main section[id^="view-"] button.rounded-lg,
-html[data-ui-style="v1"] .modal-backdrop button.rounded-lg,
-html[data-ui-style="v1"] main section[id^="view-"] button.bg-brand,
-html[data-ui-style="v1"] .modal-backdrop button.bg-brand {
-  border-radius: 8px !important;
-}
-html[data-ui-style="v1"]:not([data-theme="light"]) .camvis-top-bar {
-  background: #11151C;
-  border-bottom: 1px solid #252E3D;
-  box-shadow: none;
-}
-html[data-ui-style="v1"][data-theme="light"] .camvis-top-bar {
-  background: #F7F4EE;
-  border-bottom: 1px solid rgba(42, 73, 88, 0.20);
-  box-shadow: none;
-}
-html[data-ui-style="v1"] .camvis-utility-capsule {
-  background: transparent !important;
-  border-color: transparent !important;
-  padding: 0 !important;
-}
-html[data-ui-style="v1"]:not([data-theme="light"]) .camvis-uistyle-footer-btn {
-  background: #11151C !important;
-  border-color: #252E3D !important;
-  border-radius: 8px;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45) !important;
-}
-html[data-ui-style="v1"][data-theme="light"] .camvis-uistyle-footer-btn {
-  background: #F7F4EE !important;
-  border-color: rgba(42, 73, 88, 0.24) !important;
-  border-radius: 8px;
-  box-shadow: 0 4px 12px rgba(42, 73, 88, 0.12) !important;
-}
-
-/* V1 Desktop: Restore Classic Slim Vertical Left Icon Rail (84px) */
-@media (min-width: 768px) {
-  html[data-ui-style="v1"] body.has-desktop-rail {
-    padding-top: 64px;
-  }
-  html[data-ui-style="v1"] body.has-desktop-rail main,
-  html[data-ui-style="v1"] body.has-desktop-rail #app-footer,
-  html[data-ui-style="v1"] body.has-desktop-rail #global-alert {
-    padding-left: calc(84px + 1.5rem);
-  }
-  html[data-ui-style="v1"] .camvis-side-rail {
-    position: fixed;
-    top: 64px;
-    left: 0;
-    right: auto;
-    bottom: 0;
-    transform: none;
-    width: 84px;
-    max-width: 84px;
-    height: auto;
-    border-radius: 0;
-    padding: 0.75rem 0.45rem !important;
-    overflow-x: hidden;
-    overflow-y: auto;
-    background: #11151C !important;
-    border: 0 !important;
-    border-right: 1px solid #252E3D !important;
-    box-shadow: none !important;
-  }
-  html[data-ui-style="v1"][data-theme="light"] .camvis-side-rail {
-    background: #F7F4EE !important;
-    border-right: 1px solid rgba(42, 73, 88, 0.20) !important;
-  }
-  html[data-ui-style="v1"] .camvis-rail-nav,
-  html[data-ui-style="v1"] .camvis-side-rail.is-grouped-rail .camvis-rail-nav {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 6px;
-    width: 100%;
-  }
-  html[data-ui-style="v1"] .camvis-side-rail.is-grouped-rail .camvis-rail-divider {
-    width: 72%;
-    height: 1px;
-    margin: 6px auto;
-  }
-  html[data-ui-style="v1"] .camvis-rail-item,
-  html[data-ui-style="v1"] .camvis-side-rail.is-grouped-rail .camvis-rail-item {
-    width: 100%;
-    flex-direction: column;
-    gap: 4px;
-    padding: 8px 4px;
-    border-radius: 10px;
-    text-align: center;
-  }
-  html[data-ui-style="v1"] .camvis-rail-item svg {
-    width: 18px;
-    height: 18px;
-  }
-  html[data-ui-style="v1"] .camvis-rail-label,
-  html[data-ui-style="v1"] .camvis-side-rail.is-grouped-rail .camvis-rail-label {
-    font-size: 10px;
-    line-height: 1.15;
-    white-space: normal;
-    text-align: center;
-  }
-  html[data-ui-style="v1"]:not([data-theme="light"]) .camvis-rail-item.is-active,
-  html[data-ui-style="v1"]:not([data-theme="light"]) .camvis-side-rail.is-grouped-rail .camvis-rail-item.is-active {
-    background: rgba(2, 195, 249, 0.14);
-    border-color: rgba(2, 195, 249, 0.36);
-    color: #02C3F9;
-    box-shadow: none;
-  }
-}
-
-/* V1 Mobile: Full-Width Classic Docked Bottom Nav & Solid Rows */
-@media (max-width: 767px) {
-  html[data-ui-style="v1"] .camvis-compact-bnav,
-  html[data-ui-style="v1"] #mobile-bottom-nav-root > nav {
-    left: 0 !important;
-    right: 0 !important;
-    bottom: 0 !important;
-    padding-bottom: env(safe-area-inset-bottom, 0px) !important;
-    border-radius: 0 !important;
-    border-left: 0 !important;
-    border-right: 0 !important;
-    border-bottom: 0 !important;
-    background: #11151C !important;
-    border-top: 1px solid #252E3D !important;
-    box-shadow: none !important;
-  }
-  html[data-ui-style="v1"][data-theme="light"] .camvis-compact-bnav,
-  html[data-ui-style="v1"][data-theme="light"] #mobile-bottom-nav-root > nav {
-    background: #F7F4EE !important;
-    border-top: 1px solid rgba(42, 73, 88, 0.20) !important;
-  }
-  html[data-ui-style="v1"] .camvis-compact-bnav-btn {
-    border-radius: 8px;
-  }
-  html[data-ui-style="v1"]:not([data-theme="light"]) .jtb-row {
-    background: #11151C !important;
-    border-color: #252E3D !important;
-    border-radius: 12px;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-  }
-  html[data-ui-style="v1"][data-theme="light"] .jtb-row {
-    background: #F7F4EE !important;
-    border-color: rgba(42, 73, 88, 0.20) !important;
-    border-radius: 12px;
-    box-shadow: 0 1px 3px rgba(42, 73, 88, 0.08) !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-  }
-  html[data-ui-style="v1"]:not([data-theme="light"]) .camvis-sheet-panel {
-    background: #11151C;
-    border-color: #252E3D;
-  }
-  html[data-ui-style="v1"][data-theme="light"] .camvis-sheet-panel {
-    background: #F7F4EE;
-    border-color: rgba(42, 73, 88, 0.22);
-  }
-}
-
 /* ==================== CALENDAR POPUP (#jadwal-mini-calendar): PORTALED TO BODY FOR REAL BACKDROP BLUR ==================== */
 .jtb-toolbar-card {
   position: relative;
@@ -3849,6 +3094,7 @@ html:not([data-theme="light"]):not([data-ui-style="neomorphism"]):not([data-ui-s
   -webkit-backdrop-filter: blur(26px) saturate(160%) !important;
   border: 1px solid rgba(255, 255, 255, 0.22) !important;
   border-radius: 22px;
+  corner-shape: squircle;
   box-shadow: 0 22px 48px rgba(0, 0, 0, 0.54), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
 }
 html[data-theme="light"]:not([data-ui-style="neomorphism"]):not([data-ui-style="claymorphism"]):not([data-ui-style="v1"]) #jadwal-mini-calendar,
@@ -3858,6 +3104,7 @@ html[data-theme="light"]:not([data-ui-style="neomorphism"]):not([data-ui-style="
   -webkit-backdrop-filter: blur(26px) saturate(145%) !important;
   border: 1px solid rgba(42, 73, 88, 0.22) !important;
   border-radius: 22px;
+  corner-shape: squircle;
   box-shadow: 0 18px 42px rgba(42, 73, 88, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.94) !important;
 }
 
@@ -3911,65 +3158,6 @@ html .modal-backdrop textarea.bg-surface {
   -webkit-backdrop-filter: none !important;
   border-radius: 12px !important;
 }
-html[data-ui-style="neomorphism"]:not([data-theme="light"]) input.bg-surface,
-html[data-ui-style="neomorphism"]:not([data-theme="light"]) select.bg-surface,
-html[data-ui-style="neomorphism"]:not([data-theme="light"]) textarea.bg-surface {
-  box-shadow: inset 4px 4px 8px #0D121B, inset -3px -3px 7px #232E40 !important;
-}
-html[data-ui-style="neomorphism"][data-theme="light"] input.bg-surface,
-html[data-ui-style="neomorphism"][data-theme="light"] select.bg-surface,
-html[data-ui-style="neomorphism"][data-theme="light"] textarea.bg-surface {
-  box-shadow: inset 4px 4px 8px #CBC6BC, inset -3px -3px 7px #FFFFFF !important;
-}
-
-/* 4. Stop Glassmorphism leaks into non-blur styles (Neomorphism, Claymorphism, V1) */
-html[data-ui-style="neomorphism"] .camvis-login-card,
-html[data-ui-style="neomorphism"] .camvis-login-back,
-html[data-ui-style="claymorphism"] .camvis-login-card,
-html[data-ui-style="claymorphism"] .camvis-login-back,
-html[data-ui-style="v1"] .camvis-login-card,
-html[data-ui-style="v1"] .camvis-login-back {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
-html[data-ui-style="v1"]:not([data-theme="light"]) main section[id^="view-"] .bg-surface.rounded-2xl:hover,
-html[data-ui-style="neomorphism"]:not([data-theme="light"]) main section[id^="view-"] .bg-surface.rounded-2xl:hover,
-html[data-ui-style="claymorphism"]:not([data-theme="light"]) main section[id^="view-"] .bg-surface.rounded-2xl:hover {
-  border-color: var(--line, #252E3D) !important;
-}
-html[data-ui-style="v1"][data-theme="light"] main section[id^="view-"] .bg-surface.rounded-2xl:hover,
-html[data-ui-style="neomorphism"][data-theme="light"] main section[id^="view-"] .bg-surface.rounded-2xl:hover,
-html[data-ui-style="claymorphism"][data-theme="light"] main section[id^="view-"] .bg-surface.rounded-2xl:hover {
-  border-color: var(--cm-line-strong) !important;
-}
-html[data-ui-style="v1"]:not([data-theme="light"]) main input:not([type="checkbox"]):not([type="radio"]):not(.camvis-login-input),
-html[data-ui-style="v1"]:not([data-theme="light"]) main select,
-html[data-ui-style="v1"]:not([data-theme="light"]) main textarea {
-  background-color: #0F141D !important;
-  border-radius: 8px !important;
-}
-html[data-ui-style="v1"] main section[id^="view-"] button[data-action="absensi-tab"],
-html[data-ui-style="v1"] main section[id^="view-"] button[data-action="kas-select-gen"],
-html[data-ui-style="v1"] main section[id^="view-"] button[data-action="jadwal-filter"],
-html[data-ui-style="v1"] main section[id^="view-"] button[data-action="picfee-filter"],
-html[data-ui-style="v1"] main section[id^="view-"] button[data-action="rec-tab"],
-html[data-ui-style="v1"] main section[id^="view-"] button[data-action="rec-sel-stage"],
-html[data-ui-style="v1"] main section[id^="view-"] button[data-action="rec-sched-stage"] {
-  border-radius: 8px !important;
-}
-html[data-ui-style="claymorphism"]:not([data-theme="light"]) .camvis-rail-item.is-active,
-html[data-ui-style="claymorphism"]:not([data-theme="light"]) .camvis-compact-bnav-btn.is-active {
-  background: linear-gradient(145deg, #38BDF8, #0284C7) !important;
-  color: #04131E !important;
-  box-shadow: 0 6px 14px rgba(2, 132, 199, 0.35), inset 0 2px 3px rgba(255, 255, 255, 0.45), inset 0 -2px 4px rgba(4, 19, 30, 0.28) !important;
-}
-html[data-ui-style="claymorphism"][data-theme="light"] .camvis-rail-item.is-active,
-html[data-ui-style="claymorphism"][data-theme="light"] .camvis-compact-bnav-btn.is-active {
-  background: linear-gradient(145deg, #355D70, #233E4C) !important;
-  color: #FFFFFF !important;
-  box-shadow: 0 6px 14px rgba(42, 73, 88, 0.25), inset 0 2px 3px rgba(255, 255, 255, 0.30), inset 0 -2px 4px rgba(14, 29, 38, 0.35) !important;
-}
-
 /* 5. Desktop floating rail compact density & right-edge scroll cue on 768px-1100px */
 @media (min-width: 768px) and (max-width: 1100px) {
   .camvis-side-rail {
@@ -4034,6 +3222,7 @@ html:not([data-theme="light"]) .jtb-time-group {
   background: rgba(255, 255, 255, 0.065) !important;
   border: 1px solid rgba(255, 255, 255, 0.14) !important;
   border-radius: 14px !important;
+  corner-shape: squircle;
   color: #F1F5F9 !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10) !important;
   transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
@@ -4049,6 +3238,7 @@ html[data-theme="light"] .jtb-time-group {
   background: rgba(255, 255, 255, 0.54) !important;
   border: 1px solid rgba(42, 73, 88, 0.16) !important;
   border-radius: 14px !important;
+  corner-shape: squircle;
   color: var(--cm-marea-deep) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
 }
@@ -4057,54 +3247,6 @@ html[data-theme="light"] .jtb-date-btn.is-open,
 html[data-theme="light"] .jtb-time-group:focus-within {
   background: rgba(255, 255, 255, 0.78) !important;
   border-color: var(--cm-marea) !important;
-}
-
-/* 8D. Neomorphism: tactile inset cavity */
-html[data-ui-style="neomorphism"]:not([data-theme="light"]) .jtb-date-btn,
-html[data-ui-style="neomorphism"]:not([data-theme="light"]) .jtb-time-group {
-  background: #151C28 !important;
-  border: 1px solid rgba(255, 255, 255, 0.04) !important;
-  border-radius: 14px !important;
-  box-shadow: inset 4px 4px 8px #0D121B, inset -3px -3px 7px #232E40 !important;
-}
-html[data-ui-style="neomorphism"][data-theme="light"] .jtb-date-btn,
-html[data-ui-style="neomorphism"][data-theme="light"] .jtb-time-group {
-  background: #E6E1D7 !important;
-  border: 1px solid rgba(42, 73, 88, 0.06) !important;
-  border-radius: 14px !important;
-  box-shadow: inset 4px 4px 8px #CBC6BC, inset -3px -3px 7px #FFFFFF !important;
-}
-
-/* 8E. Claymorphism: plump 3D clay surface */
-html[data-ui-style="claymorphism"]:not([data-theme="light"]) .jtb-date-btn,
-html[data-ui-style="claymorphism"]:not([data-theme="light"]) .jtb-time-group {
-  background: #1D2838 !important;
-  border: 1px solid rgba(255, 255, 255, 0.10) !important;
-  border-radius: 18px !important;
-  box-shadow: 0 6px 14px rgba(4, 10, 18, 0.34), inset 0 2px 3px rgba(255, 255, 255, 0.12), inset 0 -2px 4px rgba(0, 0, 0, 0.26) !important;
-}
-html[data-ui-style="claymorphism"][data-theme="light"] .jtb-date-btn,
-html[data-ui-style="claymorphism"][data-theme="light"] .jtb-time-group {
-  background: #F6F2EA !important;
-  border: 1px solid rgba(255, 255, 255, 0.85) !important;
-  border-radius: 18px !important;
-  box-shadow: 0 6px 14px rgba(42, 73, 88, 0.10), inset 0 2px 3px #FFFFFF, inset 0 -2px 4px rgba(42, 73, 88, 0.08) !important;
-}
-
-/* 8F. V1 (Classic): crisp solid pre-overhaul input boxes */
-html[data-ui-style="v1"]:not([data-theme="light"]) .jtb-date-btn,
-html[data-ui-style="v1"]:not([data-theme="light"]) .jtb-time-group {
-  background: #0A0F17 !important;
-  border: 1px solid rgba(51, 65, 85, 0.65) !important;
-  border-radius: 10px !important;
-  box-shadow: none !important;
-}
-html[data-ui-style="v1"][data-theme="light"] .jtb-date-btn,
-html[data-ui-style="v1"][data-theme="light"] .jtb-time-group {
-  background: var(--cm-paper-hi) !important;
-  border: 1px solid var(--cm-line-strong) !important;
-  border-radius: 10px !important;
-  box-shadow: none !important;
 }
 
 /* Mobile (< 768px): .jtb-time-group is transparent grid; apply per-style surface directly onto .jtb-time-input */
@@ -4119,6 +3261,7 @@ html[data-ui-style="v1"][data-theme="light"] .jtb-time-group {
     background: rgba(255, 255, 255, 0.065) !important;
     border: 1px solid rgba(255, 255, 255, 0.14) !important;
     border-radius: 14px !important;
+    corner-shape: squircle;
     color: #F1F5F9 !important;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10) !important;
   }
@@ -4126,44 +3269,9 @@ html[data-ui-style="v1"][data-theme="light"] .jtb-time-group {
     background: rgba(255, 255, 255, 0.54) !important;
     border: 1px solid rgba(42, 73, 88, 0.16) !important;
     border-radius: 14px !important;
+    corner-shape: squircle;
     color: var(--cm-marea-deep) !important;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
-  }
-  html[data-ui-style="neomorphism"]:not([data-theme="light"]) .jtb-time-input {
-    background: #151C28 !important;
-    border: 1px solid rgba(255, 255, 255, 0.04) !important;
-    border-radius: 14px !important;
-    box-shadow: inset 4px 4px 8px #0D121B, inset -3px -3px 7px #232E40 !important;
-  }
-  html[data-ui-style="neomorphism"][data-theme="light"] .jtb-time-input {
-    background: #E6E1D7 !important;
-    border: 1px solid rgba(42, 73, 88, 0.06) !important;
-    border-radius: 14px !important;
-    box-shadow: inset 4px 4px 8px #CBC6BC, inset -3px -3px 7px #FFFFFF !important;
-  }
-  html[data-ui-style="claymorphism"]:not([data-theme="light"]) .jtb-time-input {
-    background: #1D2838 !important;
-    border: 1px solid rgba(255, 255, 255, 0.10) !important;
-    border-radius: 16px !important;
-    box-shadow: 0 6px 14px rgba(4, 10, 18, 0.34), inset 0 2px 3px rgba(255, 255, 255, 0.12), inset 0 -2px 4px rgba(0, 0, 0, 0.26) !important;
-  }
-  html[data-ui-style="claymorphism"][data-theme="light"] .jtb-time-input {
-    background: #F6F2EA !important;
-    border: 1px solid rgba(255, 255, 255, 0.85) !important;
-    border-radius: 16px !important;
-    box-shadow: 0 6px 14px rgba(42, 73, 88, 0.10), inset 0 2px 3px #FFFFFF, inset 0 -2px 4px rgba(42, 73, 88, 0.08) !important;
-  }
-  html[data-ui-style="v1"]:not([data-theme="light"]) .jtb-time-input {
-    background: #0A0F17 !important;
-    border: 1px solid rgba(51, 65, 85, 0.65) !important;
-    border-radius: 10px !important;
-    box-shadow: none !important;
-  }
-  html[data-ui-style="v1"][data-theme="light"] .jtb-time-input {
-    background: var(--cm-paper-hi) !important;
-    border: 1px solid var(--cm-line-strong) !important;
-    border-radius: 10px !important;
-    box-shadow: none !important;
   }
 }
 
@@ -4241,11 +3349,6 @@ html[data-theme="light"] input[type="date"].camvis-date-open {
   #jadwal-gen-filter {
     min-height: 36px;
     padding-right: 26px;
-  }
-  #btn-mobile-uistyle {
-    min-height: 36px;
-    padding-left: 9px;
-    padding-right: 9px;
   }
   /* Prevent modal or calendar horizontal clipping on 360px phones */
   .modal-backdrop > * {
@@ -4646,7 +3749,206 @@ html[data-theme="light"] .camvis-field-error {
   }
 }
 
+/* ==================== KEYBOARD FOCUS-VISIBLE RING (DESKTOP A11Y) ==================== */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible,
+[role="button"]:focus-visible,
+[tabindex]:not([tabindex="-1"]):focus-visible {
+  outline: 2px solid #38BDF8 !important;
+  outline-offset: 2px !important;
+}
+html[data-theme="light"] button:focus-visible,
+html[data-theme="light"] a:focus-visible,
+html[data-theme="light"] input:focus-visible,
+html[data-theme="light"] select:focus-visible,
+html[data-theme="light"] textarea:focus-visible,
+html[data-theme="light"] summary:focus-visible,
+html[data-theme="light"] [role="button"]:focus-visible,
+html[data-theme="light"] [tabindex]:not([tabindex="-1"]):focus-visible {
+  outline: 2px solid #2A4958 !important;
+  outline-offset: 2px !important;
+}
+#view-login button:focus-visible,
+#view-login a:focus-visible,
+#view-login input:focus-visible {
+  outline: 2px solid #38BDF8 !important;
+  outline-offset: 2px !important;
+}
 
+/* ==================== REGULER COLOR MATRIX (.rmx-*) — GPU-LIGHT GLASSMORPHISM ==================== */
+.rmx-card {
+  background-color: rgba(10, 22, 30, 0.80);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  corner-shape: squircle;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  contain: layout style;
+  overflow: hidden;
+}
+html[data-theme="light"] .rmx-card {
+  background-color: rgba(255, 255, 255, 0.78);
+  border-color: rgba(42, 73, 88, 0.16);
+  box-shadow: 0 10px 26px rgba(42, 73, 88, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.90);
+}
 
+.rmx-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
 
+.rmx-table {
+  --rmx-name-w: 196px;
+  --rmx-cell-w: 36px;
+  --rmx-cell-h: 28px;
+  --rmx-gap: 3px;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: var(--rmx-gap);
+  width: calc(var(--rmx-name-w) + var(--rmx-cols, 6) * var(--rmx-cell-w) + (var(--rmx-cols, 6) + 2) * var(--rmx-gap));
+}
+.rmx-table.is-week {
+  --rmx-cell-w: 44px;
+  width: max(100%, calc(var(--rmx-name-w) + var(--rmx-cols, 6) * var(--rmx-cell-w) + (var(--rmx-cols, 6) + 2) * var(--rmx-gap)));
+}
+.rmx-col-name { width: var(--rmx-name-w); }
+.rmx-col-date { width: var(--rmx-cell-w); }
+.rmx-table.is-week .rmx-col-date { width: auto; }
+
+@media (max-width: 639px) {
+  .rmx-table {
+    --rmx-name-w: 144px;
+    --rmx-cell-w: 34px;
+    --rmx-cell-h: 26px;
+  }
+  .rmx-table.is-week {
+    --rmx-cell-w: 40px;
+  }
+}
+
+.rmx-table tbody tr {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 31px;
+}
+.rmx-table thead,
+.rmx-table th {
+  background-color: transparent;
+}
+
+.rmx-sticky-name {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  width: var(--rmx-name-w);
+  min-width: var(--rmx-name-w);
+  max-width: var(--rmx-name-w);
+  height: var(--rmx-cell-h);
+  box-sizing: border-box;
+  padding: 4px 10px;
+  border-right: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 6px;
+  corner-shape: squircle;
+  font-size: 12px;
+  font-weight: 700;
+  color: #F1F5F9;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background-color: #0D1C26 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+thead .rmx-sticky-name {
+  z-index: 3;
+  height: auto;
+  color: #CBD5E1;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+html[data-theme="light"] .rmx-sticky-name {
+  background-color: #F5F2EB !important;
+  color: #1D3540;
+  border-right-color: rgba(42, 73, 88, 0.16);
+}
+html[data-theme="light"] thead .rmx-sticky-name {
+  color: #2A4958;
+}
+
+.rmx-date-th {
+  cursor: pointer;
+  user-select: none;
+  padding: 4px 0;
+  overflow: hidden;
+  white-space: nowrap;
+  box-sizing: border-box;
+  border-radius: 6px;
+  corner-shape: squircle;
+  text-align: center;
+  color: #CBD5E1;
+  transition: background-color 0.12s ease;
+}
+.rmx-date-th:hover {
+  background-color: rgba(255, 255, 255, 0.09);
+}
+.rmx-date-th.is-sel {
+  background-color: rgba(56, 189, 248, 0.22);
+  color: #FFFFFF;
+}
+html[data-theme="light"] .rmx-date-th {
+  color: #1D3540;
+}
+html[data-theme="light"] .rmx-date-th:hover {
+  background-color: rgba(42, 73, 88, 0.09);
+}
+html[data-theme="light"] .rmx-date-th.is-sel {
+  background-color: rgba(42, 73, 88, 0.16);
+  color: #1D3540;
+}
+
+.rmx-c {
+  height: var(--rmx-cell-h);
+  box-sizing: border-box;
+  border-radius: 6px;
+  corner-shape: squircle;
+  cursor: pointer;
+  padding: 0;
+}
+.rmx-y { background: #22C55E; }
+.rmx-n { background: #EF4444; }
+.rmx-e { background: #2563EB; }
+.rmx-f { background: #7C3AED; }
+.rmx-ef { background: linear-gradient(135deg, #2563EB 50%, #7C3AED 50%); }
+
+.rmx-c.is-sel {
+  outline: 2px solid #FFFFFF;
+  outline-offset: -1px;
+}
+html[data-theme="light"] .rmx-c.is-sel {
+  outline: 2px solid #1D3540;
+}
+
+.rmx-detail-bar {
+  padding: 10px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+  background-color: rgba(8, 16, 24, 0.45);
+  font-size: 12px;
+  color: #CBD5E1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+html[data-theme="light"] .rmx-detail-bar {
+  border-bottom-color: rgba(42, 73, 88, 0.14);
+  background-color: rgba(247, 244, 238, 0.65);
+  color: #2A4958;
+}
 
