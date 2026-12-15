@@ -54,6 +54,18 @@ let recruitmentSelection = {};
 let recruitmentResults = {};
 let recruitmentSchedules = {};
 let lastContactChannelByUid = {};
+let activeScoreTarget = null; // { uid, stage, returnTab }
+let scoreAutosaveTimer = null;
+
+function getStageScoreOwner(stData) {
+  const scores = stData?.scores;
+  if (!scores || typeof scores !== 'object') return null;
+  const entries = Object.entries(scores)
+    .filter(([, ev]) => ev && typeof ev === 'object')
+    .sort((a, b) => (Number(a[1].at) || 0) - (Number(b[1].at) || 0));
+  if (entries.length === 0) return null;
+  return { uid: entries[0][0], entry: entries[0][1] };
+}
 
 function openWhatsAppTab(rawPhone, message) {
   const phone = normalizePhone62(rawPhone);
@@ -110,6 +122,9 @@ function unsubscribePeriodData() {
   recruitmentResults = {};
   recruitmentSchedules = {};
   lastContactChannelByUid = {};
+  activeScoreTarget = null;
+  clearTimeout(scoreAutosaveTimer);
+  scoreAutosaveTimer = null;
 }
 
 function unsubscribeRecruitmentData() {
@@ -404,26 +419,29 @@ function renderRecruitmentView() {
           </button>
         </div>
 
-        ${state.recruitmentTab === 'settings'
-          ? renderFormBuilderTab({
-              periodId: selectedId,
-              config: state.recruitmentConfig,
-              sections: state.recruitmentSections,
-              isArchived,
-              hasApplicants: Object.values(state.recruitmentApplicants || {}).some((a) => a && a.status !== 'deleted'),
-              canWrite
-            })
-          : (state.recruitmentTab === 'selection'
-              ? renderSelectionTab(selectedId, isArchived, canWrite)
-              : (state.recruitmentTab === 'schedule'
-                  ? renderScheduleTab(selectedId, isArchived, canWrite)
-                  : renderApplicantsTab(selectedId, isArchived, canWrite)))
+        ${activeScoreTarget
+          ? renderScoringPage(selectedId, isArchived, canWrite)
+          : (state.recruitmentTab === 'settings'
+              ? renderFormBuilderTab({
+                  periodId: selectedId,
+                  config: state.recruitmentConfig,
+                  sections: state.recruitmentSections,
+                  isArchived,
+                  hasApplicants: Object.values(state.recruitmentApplicants || {}).some((a) => a && a.status !== 'deleted'),
+                  canWrite
+                })
+              : (state.recruitmentTab === 'selection'
+                  ? renderSelectionTab(selectedId, isArchived, canWrite)
+                  : (state.recruitmentTab === 'schedule'
+                      ? renderScheduleTab(selectedId, isArchived, canWrite)
+                      : renderApplicantsTab(selectedId, isArchived, canWrite))))
         }
       `}
     </div>
   `;
 
   bindRecruitmentControls();
+  if (activeScoreTarget) bindScoringPageEvents();
   if (detailCache) renderApplicantDetailModal();
 }
 
@@ -1147,6 +1165,12 @@ async function handleRecruitmentAction(action, actionEl) {
 
   try {
     if (action === 'rec-tab') {
+      if (activeScoreTarget && scoreAutosaveTimer) {
+        clearTimeout(scoreAutosaveTimer);
+        scoreAutosaveTimer = null;
+        await saveActiveScoreNow({ uid: activeScoreTarget.uid, stage: activeScoreTarget.stage, silent: true });
+      }
+      activeScoreTarget = null;
       state.recruitmentTab = actionEl.dataset.tab || 'applicants';
       renderRecruitmentView();
       return;
@@ -1547,40 +1571,49 @@ async function handleRecruitmentAction(action, actionEl) {
     }
 
     if (action === 'rec-open-score') {
-      if (!canManageRecruitment()) return;
-      openScoreModal(actionEl.dataset.uid, actionEl.dataset.stage);
+      if (!canAccessRecruitment()) return;
+      const uid = actionEl.dataset.uid;
+      const stage = actionEl.dataset.stage;
+      if (!uid || !stage) return;
+      activeScoreTarget = {
+        uid,
+        stage,
+        returnTab: state.recruitmentTab === 'schedule' ? 'schedule' : 'selection'
+      };
+      renderRecruitmentView();
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      return;
+    }
+
+    if (action === 'rec-close-score-page') {
+      if (activeScoreTarget && scoreAutosaveTimer) {
+        clearTimeout(scoreAutosaveTimer);
+        scoreAutosaveTimer = null;
+        await saveActiveScoreNow({ uid: activeScoreTarget.uid, stage: activeScoreTarget.stage, silent: true });
+      }
+      const backTab = activeScoreTarget?.returnTab || state.recruitmentTab || 'selection';
+      activeScoreTarget = null;
+      state.recruitmentTab = backTab;
+      renderRecruitmentView();
+      window.scrollTo({ top: 0, behavior: 'instant' });
       return;
     }
 
     if (action === 'rec-submit-score') {
       if (!canManageRecruitment()) return;
-      const periodId = state.recruitmentSelectedPeriodId;
-      const uid = actionEl.dataset.uid;
-      const stage = actionEl.dataset.stage;
-      const evalUid = state.user?.uid;
-      if (!periodId || !uid || !stage || !evalUid) return;
-      const aspects = {};
-      document.querySelectorAll('[data-score-aspect]').forEach((inp) => {
-        const val = Number(inp.value);
-        if (val >= 1 && val <= 5) aspects[inp.dataset.scoreAspect] = val;
-      });
-      const notes = (document.getElementById('rec-score-notes')?.value || '').trim().slice(0, 600);
-      const scoreEntry = {
-        evaluatorLabel: getActorLabel(),
-        aspects,
-        notes,
-        at: serverNow()
-      };
-      await update(ref(db), {
-        [`recruitment/periods/${periodId}/selection/${uid}/${stage}/scores/${evalUid}`]: scoreEntry
-      });
-      if (!recruitmentSelection[uid]) recruitmentSelection[uid] = {};
-      if (!recruitmentSelection[uid][stage]) recruitmentSelection[uid][stage] = {};
-      if (!recruitmentSelection[uid][stage].scores) recruitmentSelection[uid][stage].scores = {};
-      recruitmentSelection[uid][stage].scores[evalUid] = scoreEntry;
-      closeRecruitmentModal();
-      renderRecruitmentView();
-      showToast('Nilai rubrik berhasil disimpan.', 'success');
+      const uid = actionEl.dataset.uid || activeScoreTarget?.uid;
+      const stage = actionEl.dataset.stage || activeScoreTarget?.stage;
+      if (!uid || !stage) return;
+      clearTimeout(scoreAutosaveTimer);
+      scoreAutosaveTimer = null;
+      const ok = await saveActiveScoreNow({ uid, stage, silent: false });
+      if (ok && activeScoreTarget) {
+        const backTab = activeScoreTarget.returnTab || 'selection';
+        activeScoreTarget = null;
+        state.recruitmentTab = backTab;
+        renderRecruitmentView();
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      }
       return;
     }
 
@@ -2124,7 +2157,7 @@ function renderSelectionTab(periodId, isArchived, canWrite) {
               <tr class="border-b border-line bg-canvas/70 text-[11px] uppercase tracking-wider text-slate-400">
                 <th class="p-3">Pendaftar</th>
                 ${stageMeta.hasAttendance ? '<th class="p-3">Kehadiran</th>' : ''}
-                <th class="p-3">${selectionStage === 'final' ? 'Ringkasan Nilai' : 'Penilaian Rubrik (1-5)'}</th>
+                <th class="p-3">${selectionStage === 'final' ? 'Ringkasan Nilai' : 'Penilaian Rubrik'}</th>
                 <th class="p-3">Keputusan</th>
                 <th class="p-3 text-right">Aksi</th>
               </tr>
@@ -2140,7 +2173,9 @@ function renderSelectionTab(periodId, isArchived, canWrite) {
                 const announced = recruitmentResults?.[a.uid]?.[selectionStage];
                 const isSyncAnnounced = Boolean(announced && announced === decision);
                 const avg = selectionStage === 'final' ? null : computeStageAverages(stData, aspects);
-                const myScore = stData?.scores?.[state.user?.uid];
+                const owner = selectionStage === 'final' ? null : getStageScoreOwner(stData);
+                const isOwnedByMe = Boolean(owner && owner.uid === state.user?.uid);
+                const isLockedByOther = Boolean(owner && owner.uid !== state.user?.uid);
                 const isActivated = a.status === 'activated';
 
                 return `
@@ -2162,23 +2197,20 @@ function renderSelectionTab(periodId, isArchived, canWrite) {
                     ` : ''}
                     <td class="p-3">
                       ${selectionStage === 'final' ? renderFinalScoreSummary(a.uid) : `
-                        <div class="space-y-1">
+                        <div class="space-y-1.5">
                           <div class="flex items-center gap-2 flex-wrap">
-                            <span class="font-mono font-extrabold ${avg.totalAvg ? 'text-brand' : 'text-slate-500'}">${avg.totalAvg ? `${avg.totalAvg} / 5` : 'Belum dinilai'}</span>
-                            <span class="text-[11px] ${avg.evalCount >= evalTarget ? 'text-emerald-300' : 'text-slate-400'}">(${avg.evalCount}/${evalTarget} penilai)</span>
+                            <span class="font-mono font-extrabold ${avg.totalAvg ? 'text-brand' : 'text-slate-500'}">${avg.totalAvg ? `Skor ${avg.totalAvg}` : 'Belum dinilai'}</span>
+                            ${owner ? `
+                              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-[10px] font-bold text-emerald-300" title="${escapeHtml(owner.entry.notes || '')}">
+                                Dinilai oleh: ${escapeHtml(owner.entry.evaluatorLabel || 'BPH')}
+                              </span>
+                            ` : ''}
                           </div>
-                          ${avg.evalEntries.length > 0 ? `
+                          ${owner ? `
                             <div class="flex flex-wrap gap-1">
-                              ${aspects.filter((asp) => avg.aspectAvgs[asp.id] !== undefined).map((asp) =>
-                                `<span class="px-1.5 py-0.5 rounded bg-brand/10 border border-brand/30 text-[10px] text-brand-soft">${escapeHtml(asp.label)}: <strong>${avg.aspectAvgs[asp.id]}</strong></span>`
+                              ${aspects.filter((asp) => owner.entry.aspects?.[asp.id] !== undefined).map((asp) =>
+                                `<span class="px-1.5 py-0.5 rounded bg-brand/10 border border-brand/30 text-[10px] text-brand-soft">${escapeHtml(asp.label)}: <strong>${escapeHtml(String(owner.entry.aspects[asp.id]))}</strong></span>`
                               ).join('')}
-                            </div>
-                            <div class="flex flex-wrap gap-1">
-                              ${avg.evalEntries.map(([, ev]) => {
-                                const vals = Object.values(ev.aspects || {}).map(Number).filter((n) => n >= 1 && n <= 5);
-                                const evAvg = vals.length ? (vals.reduce((x, y) => x + y, 0) / vals.length).toFixed(1) : '-';
-                                return `<span class="px-1.5 py-0.5 rounded bg-canvas border border-line text-[10px] text-slate-300" title="${escapeHtml(ev.notes || '')}">${escapeHtml(ev.evaluatorLabel || 'BPH')}: <strong>${evAvg}</strong></span>`;
-                              }).join('')}
                             </div>
                           ` : ''}
                         </div>
@@ -2204,9 +2236,10 @@ function renderSelectionTab(periodId, isArchived, canWrite) {
                       <div class="inline-flex items-center gap-1">
                         <button type="button" data-action="rec-open-detail" data-uid="${escapeHtml(a.uid)}"
                           class="px-2 py-1.5 rounded-lg bg-elevated border border-line text-[11px] font-bold text-slate-200">Detail</button>
-                        ${editable && selectionStage !== 'final' ? `
+                        ${selectionStage !== 'final' && (editable || owner) ? `
                           <button type="button" data-action="rec-open-score" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}"
-                            class="px-2.5 py-1.5 rounded-lg bg-brand/15 hover:bg-brand/25 border border-brand/45 text-[11px] font-bold text-brand-soft">${myScore ? 'Edit Nilai' : 'Nilai'}</button>
+                            class="px-2.5 py-1.5 rounded-lg ${isLockedByOther ? 'bg-elevated border-line text-slate-300 hover:text-white' : 'bg-brand/15 hover:bg-brand/25 border-brand/45 text-brand-soft'} border text-[11px] font-bold"
+                            title="${isLockedByOther ? `Terkunci — sudah dinilai oleh ${escapeHtml(owner.entry.evaluatorLabel || 'BPH')}` : 'Buka halaman penilaian rubrik (auto-save)'}">${isLockedByOther ? 'Lihat Nilai' : (isOwnedByMe ? 'Edit Nilai' : 'Nilai')}</button>
                         ` : ''}
                         ${announced && a.phone ? `
                           <button type="button" data-action="rec-wa-announce" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}"
@@ -2250,20 +2283,18 @@ function renderDetailSelectionCard(uid) {
           if (!d) return '';
           const aspects = st.key === 'final' ? [] : getStageAspects(st.key);
           const avg = st.key === 'final' ? null : computeStageAverages(d, aspects);
+          const owner = st.key === 'final' ? null : getStageScoreOwner(d);
           const dec = d.decision || 'pending';
           const decCls = dec === 'pass' ? 'text-emerald-300' : (dec === 'fail' ? 'text-red-300' : 'text-slate-400');
           return `
             <div class="border-t border-line/50 pt-2 space-y-1">
               <div class="flex items-center justify-between gap-2">
                 <span class="font-bold text-white">${escapeHtml(st.label)}${d.attendance ? ` (${escapeHtml(d.attendance)})` : ''}</span>
-                <span class="font-bold uppercase text-[10px] ${decCls}">${dec === 'pass' ? 'Lolos' : (dec === 'fail' ? 'Tidak Lolos' : 'Pending')}${avg?.totalAvg ? ` &bull; Avg ${avg.totalAvg}/5` : ''}</span>
+                <span class="font-bold uppercase text-[10px] ${decCls}">${dec === 'pass' ? 'Lolos' : (dec === 'fail' ? 'Tidak Lolos' : 'Pending')}${avg?.totalAvg ? ` &bull; Skor ${avg.totalAvg}` : ''}</span>
               </div>
-              ${avg && avg.evalEntries.length > 0 ? `
+              ${owner ? `
                 <div class="space-y-1 pl-2 border-l border-line">
-                  ${avg.evalEntries.map(([, ev]) => {
-                    const scoresStr = aspects.map((a) => `${a.label}: ${ev.aspects?.[a.id] ?? '-'}`).join(', ');
-                    return `<div class="text-[11px] text-slate-300"><strong class="text-brand-soft">${escapeHtml(ev.evaluatorLabel || 'BPH')}</strong> — ${escapeHtml(scoresStr)}${ev.notes ? ` <span class="text-slate-400 italic">("${escapeHtml(ev.notes)}")</span>` : ''}</div>`;
-                  }).join('')}
+                  <div class="text-[11px] text-slate-300"><strong class="text-brand-soft">Dinilai oleh: ${escapeHtml(owner.entry.evaluatorLabel || 'BPH')}</strong> — ${escapeHtml(aspects.map((a) => `${a.label}: ${owner.entry.aspects?.[a.id] ?? '-'}`).join(', '))}${owner.entry.notes ? ` <span class="text-slate-400 italic">("${escapeHtml(owner.entry.notes)}")</span>` : ''}</div>
                 </div>
               ` : ''}
             </div>
@@ -2285,66 +2316,205 @@ function renderFinalScoreSummary(uid) {
   const total = (parts.reduce((s, p) => s + p.avg, 0) / parts.length).toFixed(2);
   return `
     <div class="space-y-1">
-      <div class="font-mono font-extrabold text-brand">Rata-rata: ${total} / 5</div>
+      <div class="font-mono font-extrabold text-brand">Rata-rata: ${total}</div>
       <div class="flex flex-wrap gap-1">${parts.map((p) => `<span class="px-1.5 py-0.5 rounded bg-canvas border border-line text-[10px] text-slate-300">${escapeHtml(p.label)}: ${p.avg}</span>`).join('')}</div>
     </div>
   `;
 }
 
-function openScoreModal(uid, stage) {
-  const root = document.getElementById('rec-modal-root');
-  if (!root || !uid || !stage) return;
+async function saveActiveScoreNow({ uid, stage, silent = true } = {}) {
+  if (!canManageRecruitment()) return false;
+  const periodId = state.recruitmentSelectedPeriodId;
+  const evalUid = state.user?.uid;
+  if (!periodId || periodId !== state.recruitmentActivePeriodId || !uid || !stage || !evalUid) return false;
+
+  const existingOwner = getStageScoreOwner(recruitmentSelection?.[uid]?.[stage]);
+  if (existingOwner && existingOwner.uid !== evalUid) {
+    if (!silent) {
+      showToast(`Terkunci — sudah dinilai oleh ${existingOwner.entry.evaluatorLabel || 'BPH lain'}.`, 'warning');
+    }
+    return false;
+  }
+
+  const aspects = {};
+  document.querySelectorAll('#rec-score-page [data-score-aspect]').forEach((inp) => {
+    const val = Number(inp.value);
+    if (val >= 1 && val <= 5) aspects[inp.dataset.scoreAspect] = val;
+  });
+  const notes = (document.getElementById('rec-score-notes')?.value || '').trim().slice(0, 600);
+  if (Object.keys(aspects).length === 0 && !notes) {
+    if (!silent) showToast('Pilih minimal 1 nilai rubrik atau isi catatan terlebih dahulu.', 'warning');
+    return false;
+  }
+
+  const statusEl = document.getElementById('rec-score-save-status');
+  if (statusEl) statusEl.textContent = 'Menyimpan...';
+
+  const scoreEntry = {
+    evaluatorLabel: getActorLabel(),
+    aspects,
+    notes,
+    at: existingOwner?.entry?.at || serverNow(),
+    updatedAt: serverNow()
+  };
+
+  try {
+    await update(ref(db), {
+      [`recruitment/periods/${periodId}/selection/${uid}/${stage}/scores/${evalUid}`]: scoreEntry
+    });
+    if (!recruitmentSelection[uid]) recruitmentSelection[uid] = {};
+    if (!recruitmentSelection[uid][stage]) recruitmentSelection[uid][stage] = {};
+    if (!recruitmentSelection[uid][stage].scores) recruitmentSelection[uid][stage].scores = {};
+    recruitmentSelection[uid][stage].scores[evalUid] = scoreEntry;
+    if (statusEl) statusEl.textContent = 'Tersimpan otomatis';
+    const ownerBadge = document.getElementById('rec-score-owner-label');
+    if (ownerBadge) ownerBadge.textContent = `Dinilai oleh: ${scoreEntry.evaluatorLabel} (Anda)`;
+    if (!silent) showToast('Nilai rubrik berhasil disimpan.', 'success');
+    return true;
+  } catch (err) {
+    if (statusEl) statusEl.textContent = 'Gagal menyimpan';
+    handleWriteError(err, 'Gagal menyimpan nilai rubrik (mungkin sudah dinilai BPH lain)');
+    return false;
+  }
+}
+
+function renderScoringPage(periodId, isArchived, canWrite) {
+  const target = activeScoreTarget;
+  if (!target?.uid || !target?.stage) return '';
+  const { uid, stage, returnTab } = target;
   const app = state.recruitmentApplicants?.[uid] || {};
   const aspects = getStageAspects(stage);
   const stData = recruitmentSelection?.[uid]?.[stage] || {};
-  const myScore = stData.scores?.[state.user?.uid] || {};
+  const owner = getStageScoreOwner(stData);
+  const myUid = state.user?.uid;
+  const isLockedByOther = Boolean(owner && owner.uid !== myUid);
+  const editable = Boolean(canWrite && !isArchived && !isLockedByOther);
+  const displayedEntry = owner ? owner.entry : {};
   const stLabel = getActiveSelectionStages().find((s) => s.key === stage)?.label || stage;
+  const backLabel = returnTab === 'schedule' ? 'Kembali ke Jadwal' : 'Kembali ke Seleksi';
 
-  root.innerHTML = `
-    <div class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-4" data-rec-backdrop="1">
-      <div class="bg-surface border border-line-strong rounded-2xl max-w-lg w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
-        <div class="px-6 py-4 border-b border-line flex items-center justify-between gap-3 shrink-0">
-          <div class="flex items-center gap-2.5 min-w-0">
-            <div class="w-8 h-8 rounded-lg bg-brand/15 border border-brand/40 text-brand flex items-center justify-center shrink-0 font-extrabold text-xs">1-5</div>
-            <div class="min-w-0">
-              <div class="text-[11px] font-bold uppercase tracking-wider text-brand">Penilaian ${escapeHtml(stLabel)}</div>
-              <h3 class="text-base font-bold text-white truncate">${escapeHtml(app.fullName || app.email || '')}</h3>
-            </div>
+  return `
+    <div id="rec-score-page" data-uid="${escapeHtml(uid)}" data-stage="${escapeHtml(stage)}" class="max-w-3xl mx-auto space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <button type="button" data-action="rec-close-score-page"
+          class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface hover:bg-elevated border border-line text-xs font-bold text-slate-200 transition-colors">
+          &larr; ${escapeHtml(backLabel)}
+        </button>
+        <div class="flex items-center gap-2">
+          <button type="button" data-action="rec-open-detail" data-uid="${escapeHtml(uid)}"
+            class="px-3 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line text-xs font-bold text-slate-200">
+            Lihat Detail / CV
+          </button>
+          <span id="rec-score-save-status" class="text-xs font-semibold ${editable ? 'text-emerald-300' : 'text-slate-400'}">
+            ${editable ? (owner ? 'Tersimpan otomatis' : 'Auto-save aktif') : 'Mode Baca'}
+          </span>
+        </div>
+      </div>
+
+      <div class="bg-surface border border-line rounded-2xl p-5 sm:p-6 space-y-5">
+        <div class="flex flex-wrap items-start justify-between gap-3 border-b border-line/70 pb-4">
+          <div class="min-w-0">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-brand">Penilaian Rubrik &bull; ${escapeHtml(stLabel)}</div>
+            <h2 class="text-xl sm:text-2xl font-extrabold text-white mt-0.5 truncate">${escapeHtml(app.fullName || app.email || '')}</h2>
+            <div class="text-xs text-slate-400 mt-0.5">${escapeHtml(app.nim || '-')} &bull; ${escapeHtml(app.major || '-')}</div>
           </div>
-          <button type="button" data-action="rec-close-modal" class="text-slate-400 hover:text-white text-xl leading-none px-1">&times;</button>
+          <span id="rec-score-owner-label" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${owner ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300' : 'bg-sky-500/12 border border-sky-400/40 text-sky-300'}">
+            ${owner
+              ? `Dinilai oleh: ${escapeHtml(owner.entry.evaluatorLabel || 'BPH')}${owner.uid === myUid ? ' (Anda)' : ''}`
+              : 'Belum ada penilai'}
+          </span>
         </div>
 
-        <div class="p-6 space-y-4 overflow-y-auto">
-          <div class="space-y-2.5">
-            ${aspects.map((asp) => {
-              const cur = Number(myScore.aspects?.[asp.id]) || 3;
-              return `
-                <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-canvas border border-line">
-                  <label for="score-asp-${escapeHtml(asp.id)}" class="text-xs font-bold text-slate-200">${escapeHtml(asp.label)}</label>
-                  <select id="score-asp-${escapeHtml(asp.id)}" data-score-aspect="${escapeHtml(asp.id)}"
-                    class="px-3 py-1.5 rounded-lg bg-surface border border-line text-xs font-mono font-bold text-brand focus:border-brand focus:outline-none">
-                    ${[1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${cur === n ? 'selected' : ''}>${n}</option>`).join('')}
-                  </select>
-                </div>
-              `;
-            }).join('')}
+        ${isLockedByOther ? `
+          <div class="p-3.5 rounded-xl bg-amber-500/12 border border-amber-400/40 text-xs text-amber-200 leading-relaxed">
+            <strong>Penilaian Terkunci (1 Penilai per Pendaftar):</strong> Pendaftar ini sudah dinilai oleh <strong>${escapeHtml(owner.entry.evaluatorLabel || 'BPH lain')}</strong>. Kamu hanya dapat melihat nilai &amp; catatan tanpa mengubahnya.
           </div>
+        ` : (editable && !owner ? `
+          <div class="p-3 rounded-xl bg-sky-500/12 border border-sky-400/35 text-xs text-sky-200 leading-relaxed">
+            Setiap perubahan skor atau catatan akan <strong>tersimpan otomatis secara real-time</strong> dan menandai kamu (<strong>${escapeHtml(getActorLabel())}</strong>) sebagai penilai rubrik untuk pendaftar ini.
+          </div>
+        ` : '')}
 
-          <div>
-            <label for="rec-score-notes" class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Catatan Penilai (hanya terlihat BPH)</label>
-            <textarea id="rec-score-notes" rows="3" maxlength="600" placeholder="Kesan, catatan wawancara, kelebihan/kekurangan..."
-              class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line text-xs text-white focus:border-brand focus:outline-none">${escapeHtml(myScore.notes || '')}</textarea>
-          </div>
+        <div class="space-y-2.5">
+          ${aspects.length === 0 ? `
+            <div class="p-4 rounded-xl bg-canvas border border-line text-xs text-slate-400">Belum ada aspek rubrik aktif untuk tahap ini.</div>
+          ` : aspects.map((asp) => {
+            const cur = Number(displayedEntry.aspects?.[asp.id]) || 0;
+            return `
+              <div class="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-canvas border border-line">
+                <label for="score-asp-${escapeHtml(asp.id)}" class="text-xs sm:text-sm font-bold text-slate-200">${escapeHtml(asp.label)}</label>
+                <select id="score-asp-${escapeHtml(asp.id)}" data-score-aspect="${escapeHtml(asp.id)}" ${editable ? '' : 'disabled'}
+                  class="px-3 py-2 rounded-lg bg-surface border border-line text-xs font-mono font-bold text-brand focus:border-brand focus:outline-none">
+                  <option value="" ${cur === 0 ? 'selected' : ''}>- Pilih -</option>
+                  ${[1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${cur === n ? 'selected' : ''}>${n}</option>`).join('')}
+                </select>
+              </div>
+            `;
+          }).join('')}
         </div>
 
-        <div class="px-6 py-4 border-t border-line bg-canvas/40 flex items-center justify-end gap-2.5 shrink-0">
-          <button type="button" data-action="rec-close-modal" class="px-4 py-2 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-xs font-bold text-slate-200 transition-colors">Batal</button>
-          <button type="button" data-action="rec-submit-score" data-uid="${escapeHtml(uid)}" data-stage="${escapeHtml(stage)}"
-            class="px-4 py-2 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">Simpan Nilai Saya</button>
+        <div>
+          <label for="rec-score-notes" class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Catatan Penilai (hanya terlihat BPH)</label>
+          <textarea id="rec-score-notes" rows="4" maxlength="600" ${editable ? '' : 'disabled'}
+            placeholder="Kesan, catatan wawancara, kelebihan/kekurangan..."
+            class="w-full px-3.5 py-2.5 rounded-xl bg-canvas border border-line text-xs sm:text-sm text-white focus:border-brand focus:outline-none leading-relaxed">${escapeHtml(displayedEntry.notes || '')}</textarea>
+        </div>
+
+        <div class="pt-3 border-t border-line/70 flex flex-wrap items-center justify-between gap-2.5">
+          <div class="text-[11px] text-slate-400">
+            ${editable ? 'Perubahan tersimpan otomatis — aman keluar kapan saja.' : 'Tampilan hanya baca (read-only).'}
+          </div>
+          <div class="flex items-center gap-2">
+            ${editable ? `
+              <button type="button" data-action="rec-submit-score" data-uid="${escapeHtml(uid)}" data-stage="${escapeHtml(stage)}"
+                class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">
+                Simpan &amp; Kembali
+              </button>
+            ` : `
+              <button type="button" data-action="rec-close-score-page"
+                class="px-4 py-2 rounded-xl bg-elevated hover:bg-slate-700 border border-line-strong text-xs font-bold text-slate-200 transition-colors">
+                Kembali
+              </button>
+            `}
+          </div>
         </div>
       </div>
     </div>
   `;
+}
+
+function bindScoringPageEvents() {
+  const page = document.getElementById('rec-score-page');
+  if (!page || !activeScoreTarget) return;
+  const { uid, stage } = activeScoreTarget;
+
+  page.querySelectorAll('[data-score-aspect]').forEach((sel) => {
+    sel.addEventListener('change', () => {
+      clearTimeout(scoreAutosaveTimer);
+      scoreAutosaveTimer = null;
+      saveActiveScoreNow({ uid, stage, silent: true });
+    });
+  });
+
+  const notesEl = document.getElementById('rec-score-notes');
+  if (notesEl) {
+    notesEl.addEventListener('input', () => {
+      const statusEl = document.getElementById('rec-score-save-status');
+      if (statusEl) statusEl.textContent = 'Menunggu simpan...';
+      clearTimeout(scoreAutosaveTimer);
+      scoreAutosaveTimer = setTimeout(() => {
+        scoreAutosaveTimer = null;
+        saveActiveScoreNow({ uid, stage, silent: true });
+      }, 500);
+    });
+    notesEl.addEventListener('blur', () => {
+      if (scoreAutosaveTimer) {
+        clearTimeout(scoreAutosaveTimer);
+        scoreAutosaveTimer = null;
+        saveActiveScoreNow({ uid, stage, silent: true });
+      }
+    });
+  }
 }
 
 // ==================== PHASE 3: SCHEDULE TAB ====================
@@ -2431,7 +2601,6 @@ function renderScheduleTab(periodId, isArchived, canWrite) {
                <span class="text-slate-400">Penempatan ruangan masih tersembunyi dari peserta sampai BPH klik <strong>Umumkan Jadwal</strong>.</span>`
           }
         </div>
-        <span class="text-[11px] text-slate-400">Target penilai: <strong class="text-slate-200">${Number(activeStageMeta.evaluatorCount) || 1} orang</strong></span>
       </div>
 
       <!-- Slots Grid -->
@@ -2442,6 +2611,7 @@ function renderScheduleTab(periodId, isArchived, canWrite) {
           </div>
         ` : slots.map((slot) => {
           const assignedList = eligible.filter((a) => assigns?.[a.uid]?.[scheduleStage] === slot.id);
+          const stageAspects = getStageAspects(scheduleStage);
           return `
             <div class="bg-surface border border-line rounded-2xl p-4 space-y-3">
               <div class="flex items-start justify-between gap-2">
@@ -2458,19 +2628,37 @@ function renderScheduleTab(periodId, isArchived, canWrite) {
                 </div>
               </div>
               <div class="divide-y divide-line/50 border-t border-line/60 text-xs">
-                ${assignedList.length === 0 ? `<div class="py-2 text-slate-500">Belum ada pendaftar di-assign.</div>` : assignedList.map((a) => `
-                  <div class="py-2 flex items-center justify-between gap-2">
-                    <div class="min-w-0 truncate">
-                      <span class="font-bold text-white">${escapeHtml(a.fullName || a.email || '')}</span>
-                      <span class="text-slate-400 text-[11px]"> (${escapeHtml(a.major || '-')})</span>
+                ${assignedList.length === 0 ? `<div class="py-2 text-slate-500">Belum ada pendaftar di-assign.</div>` : assignedList.map((a) => {
+                  const stData = recruitmentSelection?.[a.uid]?.[scheduleStage];
+                  const owner = getStageScoreOwner(stData);
+                  const avg = owner ? computeStageAverages(stData, stageAspects) : null;
+                  const isOwnedByMe = Boolean(owner && owner.uid === state.user?.uid);
+                  const isLockedByOther = Boolean(owner && owner.uid !== state.user?.uid);
+                  return `
+                    <div class="py-2 flex items-center justify-between gap-2">
+                      <div class="min-w-0 space-y-0.5">
+                        <div class="truncate">
+                          <span class="font-bold text-white">${escapeHtml(a.fullName || a.email || '')}</span>
+                          <span class="text-slate-400 text-[11px]"> (${escapeHtml(a.major || '-')})</span>
+                        </div>
+                        ${owner ? `
+                          <div class="flex items-center gap-1.5 flex-wrap">
+                            ${avg?.totalAvg ? `<span class="font-mono text-[10px] font-extrabold text-brand">Skor ${avg.totalAvg}</span>` : ''}
+                            <span class="px-1.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-[10px] font-bold text-emerald-300">Dinilai oleh: ${escapeHtml(owner.entry.evaluatorLabel || 'BPH')}</span>
+                          </div>
+                        ` : ''}
+                      </div>
+                      <div class="flex items-center gap-1 shrink-0">
+                        ${editable || owner ? `
+                          <button type="button" data-action="rec-open-score" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(scheduleStage)}"
+                            class="px-2.5 py-1 rounded-lg ${isLockedByOther ? 'bg-elevated border-line text-slate-300 hover:text-white' : 'bg-brand/15 hover:bg-brand/25 border-brand/45 text-brand-soft'} border text-[11px] font-bold"
+                            title="${isLockedByOther ? `Terkunci — sudah dinilai oleh ${escapeHtml(owner.entry.evaluatorLabel || 'BPH')}` : 'Buka halaman penilaian rubrik (auto-save)'}">${isLockedByOther ? 'Lihat Nilai' : (isOwnedByMe ? 'Edit Nilai' : 'Nilai')}</button>
+                        ` : ''}
+                        ${editable ? `<button type="button" data-action="rec-unassign-slot" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(scheduleStage)}" class="px-2 py-1 rounded bg-elevated border border-line text-[10px] text-slate-300">Lepas</button>` : ''}
+                      </div>
                     </div>
-                    <div class="flex items-center gap-1 shrink-0">
-                      ${a.phone ? `<button type="button" data-action="rec-wa-schedule" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(scheduleStage)}" class="px-2 py-1 rounded bg-emerald-500/15 border border-emerald-500/40 text-[10px] font-bold text-emerald-300">WA</button>` : ''}
-                      ${a.email ? `<button type="button" data-action="rec-email-schedule" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(scheduleStage)}" class="px-2 py-1 rounded bg-sky-500/15 border border-sky-500/40 text-[10px] font-bold text-sky-300">Email</button>` : ''}
-                      ${editable ? `<button type="button" data-action="rec-unassign-slot" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(scheduleStage)}" class="px-2 py-1 rounded bg-elevated border border-line text-[10px] text-slate-300">Lepas</button>` : ''}
-                    </div>
-                  </div>
-                `).join('')}
+                  `;
+                }).join('')}
               </div>
             </div>
           `;
