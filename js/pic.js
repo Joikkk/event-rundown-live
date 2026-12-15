@@ -2851,13 +2851,11 @@ function renderRegulerMatrixTableHtml(ctx, query = '') {
   return `
     <table class="${tableCls}" style="--rmx-cols:${ctx.visibleDates.length};">
       <colgroup>
-        <col class="rmx-col-no" />
         <col class="rmx-col-name" />
         ${ctx.visibleDates.map(() => '<col class="rmx-col-date" />').join('')}
       </colgroup>
       <thead>
         <tr>
-          <th class="rmx-sticky-no">No</th>
           <th class="rmx-sticky-name" style="text-align:left;">Nama Lengkap</th>
           ${ctx.visibleDates.map((iso) => {
             const [, , dStr] = iso.split('-');
@@ -2874,9 +2872,8 @@ function renderRegulerMatrixTableHtml(ctx, query = '') {
         </tr>
       </thead>
       <tbody>
-        ${filteredRows.map((r, idx) => `
+        ${filteredRows.map((r) => `
           <tr>
-            <td class="rmx-sticky-no">${idx + 1}</td>
             <td class="rmx-sticky-name">${escapeHtml(r.name)}</td>
             ${ctx.visibleDates.map((iso) => {
               const cell = getMatrixCellState(ctx, r, iso);
