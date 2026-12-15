@@ -58,6 +58,7 @@ let recruitmentSchedules = {};
 let lastContactChannelByUid = {};
 let activeScoreTarget = null; // { uid, stage, returnTab }
 let scoreAutosaveTimer = null;
+let recMobileFilterOpen = false;
 
 function getStageScoreOwner(stData) {
   const scores = stData?.scores;
@@ -520,11 +521,28 @@ function renderApplicantsTab(periodId, isArchived, canWrite) {
       ` : ''}
 
       <!-- Search & Filter Bar -->
+      ${(() => {
+        const activeFilterCount = [
+          state.recruitmentFilterProgress !== 'all',
+          state.recruitmentFilterFollowUp !== 'all',
+          state.recruitmentFilterMajor !== 'all',
+          state.recruitmentFilterStatus !== 'all'
+        ].filter(Boolean).length;
+        return `
       <div class="bg-surface border border-line rounded-2xl p-4 space-y-3">
-        <div class="grid grid-cols-1 md:grid-cols-5 gap-2.5">
+        <div class="flex items-center gap-2 md:hidden">
+          <input id="rec-search-mobile" type="search" value="${escapeHtml(state.recruitmentSearch || '')}"
+            placeholder="Cari nama, NIM, email..."
+            class="flex-1 min-w-0 px-3.5 py-2 rounded-lg bg-canvas border border-line text-xs text-white focus:border-brand focus:outline-none" />
+          <button type="button" data-action="rec-toggle-mobile-filter"
+            class="shrink-0 px-3 py-2 rounded-lg border text-xs font-bold transition-colors ${recMobileFilterOpen || activeFilterCount > 0 ? 'bg-brand/15 border-brand/45 text-brand-soft' : 'bg-canvas border-line text-slate-300'}">
+            Filter${activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+          </button>
+        </div>
+        <div class="${recMobileFilterOpen ? 'grid' : 'hidden'} md:grid grid-cols-1 md:grid-cols-5 gap-2.5">
           <input id="rec-search" type="search" value="${escapeHtml(state.recruitmentSearch || '')}"
             placeholder="Cari nama, NIM, email..."
-            class="md:col-span-2 px-3.5 py-2 rounded-lg bg-canvas border border-line text-xs sm:text-sm text-white focus:border-brand focus:outline-none" />
+            class="hidden md:block md:col-span-2 px-3.5 py-2 rounded-lg bg-canvas border border-line text-xs sm:text-sm text-white focus:border-brand focus:outline-none" />
 
           <select id="rec-filter-progress" class="px-3 py-2 rounded-lg bg-canvas border border-line text-xs text-white focus:border-brand focus:outline-none">
             <option value="all" ${state.recruitmentFilterProgress === 'all' ? 'selected' : ''}>Progres: Semua</option>
@@ -581,6 +599,8 @@ function renderApplicantsTab(periodId, isArchived, canWrite) {
           </div>
         </div>
       </div>
+        `;
+      })()}
 
       <!-- Table -->
       <div class="bg-surface border border-line rounded-2xl overflow-hidden">
@@ -601,7 +621,13 @@ function renderApplicantsTab(periodId, isArchived, canWrite) {
             <tbody class="divide-y divide-line/60">
               ${pageItems.length === 0 ? `
                 <tr>
-                  <td colspan="8" class="p-8 text-center text-slate-400">Tidak ada pendaftar yang sesuai filter.</td>
+                  <td colspan="8" class="p-8 text-center space-y-3">
+                    <div class="text-slate-400">${allNonDeleted.length === 0 ? 'Belum ada pendaftar di periode ini.' : 'Tidak ada pendaftar yang sesuai filter.'}</div>
+                    ${allNonDeleted.length === 0
+                      ? `<button type="button" data-action="rec-copy-link" class="px-3.5 py-2 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">Salin Link Pendaftaran</button>`
+                      : `<button type="button" data-action="rec-reset-filters" class="px-3.5 py-2 rounded-lg bg-elevated hover:bg-slate-700 border border-line text-xs font-bold text-slate-200 transition-colors">Reset Filter</button>`
+                    }
+                  </td>
                 </tr>
               ` : pageItems.map((a) => {
                 const prog = getApplicantProgressStats(a, activeSections);
@@ -610,6 +636,7 @@ function renderApplicantsTab(periodId, isArchived, canWrite) {
                 const fuDone = fu.status === 'done';
                 const hasNewProg = fuDone && typeof fu.progressAtFollowUp === 'number' && prog.done > fu.progressAtFollowUp;
                 const isDupNim = Boolean(a.nim && duplicateNims.includes(String(a.nim).trim()));
+                const hasSecondary = (canWrite && a.phone) || (canWrite && a.email) || (canWrite && !isArchived && (a.status || 'draft') === 'draft');
                 return `
                   <tr class="hover:bg-elevated/40 transition-colors">
                     <td class="p-3">
@@ -667,18 +694,30 @@ function renderApplicantsTab(periodId, isArchived, canWrite) {
                     <td class="p-3 text-right whitespace-nowrap">
                       <div class="inline-flex items-center gap-1">
                         <button type="button" data-action="rec-open-detail" data-uid="${escapeHtml(a.uid)}"
-                          class="px-2.5 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line text-[11px] font-bold text-white">Detail</button>
-                        ${canWrite && a.phone ? `
-                          <button type="button" data-action="rec-followup-wa" data-uid="${escapeHtml(a.uid)}"
-                            class="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/45 text-[11px] font-bold text-emerald-300">WA</button>
-                        ` : ''}
-                        ${canWrite && a.email ? `
-                          <button type="button" data-action="rec-followup-email" data-uid="${escapeHtml(a.uid)}"
-                            class="px-2.5 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/45 text-[11px] font-bold text-sky-300">Email</button>
-                        ` : ''}
-                        ${canWrite && !isArchived && (a.status || 'draft') === 'draft' ? `
-                          <button type="button" data-action="rec-delete-applicant" data-uid="${escapeHtml(a.uid)}"
-                            class="px-2 py-1.5 rounded-lg bg-red-950/60 hover:bg-red-900 border border-red-800 text-[11px] font-bold text-red-300" title="Hapus pendaftar draft">Hapus</button>
+                          class="px-2.5 py-1.5 rounded-lg bg-brand/15 hover:bg-brand/25 border border-brand/45 text-[11px] font-extrabold text-brand-soft transition-colors">Detail</button>
+                        <div class="hidden sm:inline-flex items-center gap-1">
+                          ${canWrite && a.phone ? `
+                            <button type="button" data-action="rec-followup-wa" data-uid="${escapeHtml(a.uid)}"
+                              class="px-2 py-1.5 rounded-lg bg-transparent hover:bg-emerald-500/15 border border-emerald-500/35 text-[11px] font-semibold text-emerald-300 transition-colors">WA</button>
+                          ` : ''}
+                          ${canWrite && a.email ? `
+                            <button type="button" data-action="rec-followup-email" data-uid="${escapeHtml(a.uid)}"
+                              class="px-2 py-1.5 rounded-lg bg-transparent hover:bg-sky-500/15 border border-sky-500/35 text-[11px] font-semibold text-sky-300 transition-colors">Email</button>
+                          ` : ''}
+                          ${canWrite && !isArchived && (a.status || 'draft') === 'draft' ? `
+                            <button type="button" data-action="rec-delete-applicant" data-uid="${escapeHtml(a.uid)}"
+                              class="px-2 py-1.5 rounded-lg bg-transparent hover:bg-red-500/15 border border-red-500/35 text-[11px] font-semibold text-red-300 transition-colors" title="Hapus pendaftar draft">Hapus</button>
+                          ` : ''}
+                        </div>
+                        ${hasSecondary ? `
+                          <details class="relative sm:hidden inline-block text-left">
+                            <summary class="list-none cursor-pointer px-2 py-1.5 rounded-lg bg-elevated border border-line text-[11px] font-bold text-slate-300" aria-label="Aksi lainnya">&#8943;</summary>
+                            <div class="absolute right-0 mt-1 w-32 rounded-xl bg-surface border border-line-strong shadow-xl p-1 z-30 flex flex-col gap-1">
+                              ${canWrite && a.phone ? `<button type="button" data-action="rec-followup-wa" data-uid="${escapeHtml(a.uid)}" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-elevated text-[11px] font-semibold text-emerald-300">WhatsApp</button>` : ''}
+                              ${canWrite && a.email ? `<button type="button" data-action="rec-followup-email" data-uid="${escapeHtml(a.uid)}" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-elevated text-[11px] font-semibold text-sky-300">Email</button>` : ''}
+                              ${canWrite && !isArchived && (a.status || 'draft') === 'draft' ? `<button type="button" data-action="rec-delete-applicant" data-uid="${escapeHtml(a.uid)}" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-red-500/15 text-[11px] font-semibold text-red-300">Hapus Draft</button>` : ''}
+                            </div>
+                          </details>
                         ` : ''}
                       </div>
                     </td>
@@ -722,15 +761,17 @@ function bindRecruitmentControls() {
     subscribeSelectedPeriod(state.recruitmentSelectedPeriodId);
   });
 
-  document.getElementById('rec-search')?.addEventListener('input', (e) => {
-    state.recruitmentSearch = e.target.value;
-    state.recruitmentPage = 1;
-    renderRecruitmentView();
-    const inp = document.getElementById('rec-search');
-    if (inp) {
-      inp.focus();
-      inp.setSelectionRange(inp.value.length, inp.value.length);
-    }
+  ['rec-search', 'rec-search-mobile'].forEach((sid) => {
+    document.getElementById(sid)?.addEventListener('input', (e) => {
+      state.recruitmentSearch = e.target.value;
+      state.recruitmentPage = 1;
+      renderRecruitmentView();
+      const inp = document.getElementById(sid);
+      if (inp) {
+        inp.focus();
+        inp.setSelectionRange(inp.value.length, inp.value.length);
+      }
+    });
   });
 
   ['rec-filter-progress', 'rec-filter-followup', 'rec-filter-major', 'rec-filter-status'].forEach((id) => {
@@ -1174,6 +1215,23 @@ async function handleRecruitmentAction(action, actionEl) {
       }
       activeScoreTarget = null;
       state.recruitmentTab = actionEl.dataset.tab || 'applicants';
+      renderRecruitmentView();
+      return;
+    }
+
+    if (action === 'rec-toggle-mobile-filter') {
+      recMobileFilterOpen = !recMobileFilterOpen;
+      renderRecruitmentView();
+      return;
+    }
+
+    if (action === 'rec-reset-filters') {
+      state.recruitmentSearch = '';
+      state.recruitmentFilterProgress = 'all';
+      state.recruitmentFilterFollowUp = 'all';
+      state.recruitmentFilterMajor = 'all';
+      state.recruitmentFilterStatus = 'all';
+      state.recruitmentPage = 1;
       renderRecruitmentView();
       return;
     }
@@ -2166,7 +2224,15 @@ function renderSelectionTab(periodId, isArchived, canWrite) {
             </thead>
             <tbody class="divide-y divide-line/60">
               ${list.length === 0 ? `
-                <tr><td colspan="${stageMeta.hasAttendance ? 5 : 4}" class="p-8 text-center text-slate-400">Belum ada pendaftar pada tahap ${escapeHtml(stageMeta.label)}.</td></tr>
+                <tr>
+                  <td colspan="${stageMeta.hasAttendance ? 5 : 4}" class="p-8 text-center space-y-3">
+                    <div class="text-slate-400">Belum ada pendaftar pada tahap ${escapeHtml(stageMeta.label)}.</div>
+                    <button type="button" data-action="rec-tab" data-tab="applicants"
+                      class="px-3.5 py-2 rounded-lg bg-brand/15 hover:bg-brand/25 border border-brand/45 text-xs font-extrabold text-brand-soft transition-colors">
+                      Lihat Pendaftar &amp; Progres
+                    </button>
+                  </td>
+                </tr>
               ` : list.map((a) => {
                 const stData = selectionStage === 'final'
                   ? recruitmentSelection?.[a.uid]?.final
@@ -2236,21 +2302,31 @@ function renderSelectionTab(periodId, isArchived, canWrite) {
                     </td>
                     <td class="p-3 text-right whitespace-nowrap">
                       <div class="inline-flex items-center gap-1">
-                        <button type="button" data-action="rec-open-detail" data-uid="${escapeHtml(a.uid)}"
-                          class="px-2 py-1.5 rounded-lg bg-elevated border border-line text-[11px] font-bold text-slate-200">Detail</button>
                         ${selectionStage !== 'final' && (editable || owner) ? `
                           <button type="button" data-action="rec-open-score" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}"
-                            class="px-2.5 py-1.5 rounded-lg ${isLockedByOther ? 'bg-elevated border-line text-slate-300 hover:text-white' : 'bg-brand/15 hover:bg-brand/25 border-brand/45 text-brand-soft'} border text-[11px] font-bold"
-                            title="${isLockedByOther ? `Terkunci — sudah dinilai oleh ${escapeHtml(owner.entry.evaluatorLabel || 'BPH')}` : 'Buka halaman penilaian rubrik (auto-save)'}">${isLockedByOther ? 'Lihat Nilai' : (isOwnedByMe ? 'Edit Nilai' : 'Nilai')}</button>
+                            class="px-2.5 py-1.5 rounded-lg ${isLockedByOther ? 'bg-elevated border-line text-slate-300 hover:text-white' : 'bg-brand/20 hover:bg-brand/30 border-brand/55 text-brand-soft'} border text-[11px] font-extrabold transition-colors"
+                            title="${isLockedByOther ? `Terkunci — sudah dinilai oleh ${escapeHtml(owner.entry.evaluatorLabel || 'BPH')}` : 'Buka halaman penilaian rubrik'}">${isLockedByOther ? 'Lihat Nilai' : (isOwnedByMe ? 'Edit Nilai' : 'Nilai')}</button>
                         ` : ''}
-                        ${announced && a.phone ? `
-                          <button type="button" data-action="rec-wa-announce" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}"
-                            class="px-2 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-[11px] font-bold text-emerald-300">WA</button>
-                        ` : ''}
-                        ${announced && a.email ? `
-                          <button type="button" data-action="rec-email-announce" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}"
-                            class="px-2 py-1.5 rounded-lg bg-sky-500/15 border border-sky-500/40 text-[11px] font-bold text-sky-300">Email</button>
-                        ` : ''}
+                        <div class="hidden sm:inline-flex items-center gap-1">
+                          <button type="button" data-action="rec-open-detail" data-uid="${escapeHtml(a.uid)}"
+                            class="px-2 py-1.5 rounded-lg bg-transparent hover:bg-elevated border border-line/70 text-[11px] font-semibold text-slate-300 transition-colors">Detail</button>
+                          ${announced && a.phone ? `
+                            <button type="button" data-action="rec-wa-announce" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}"
+                              class="px-2 py-1.5 rounded-lg bg-transparent hover:bg-emerald-500/15 border border-emerald-500/35 text-[11px] font-semibold text-emerald-300 transition-colors">WA</button>
+                          ` : ''}
+                          ${announced && a.email ? `
+                            <button type="button" data-action="rec-email-announce" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}"
+                              class="px-2 py-1.5 rounded-lg bg-transparent hover:bg-sky-500/15 border border-sky-500/35 text-[11px] font-semibold text-sky-300 transition-colors">Email</button>
+                          ` : ''}
+                        </div>
+                        <details class="relative sm:hidden inline-block text-left">
+                          <summary class="list-none cursor-pointer px-2 py-1.5 rounded-lg bg-elevated border border-line text-[11px] font-bold text-slate-300" aria-label="Aksi lainnya">&#8943;</summary>
+                          <div class="absolute right-0 mt-1 w-32 rounded-xl bg-surface border border-line-strong shadow-xl p-1 z-30 flex flex-col gap-1">
+                            <button type="button" data-action="rec-open-detail" data-uid="${escapeHtml(a.uid)}" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-elevated text-[11px] font-semibold text-slate-200">Detail / CV</button>
+                            ${announced && a.phone ? `<button type="button" data-action="rec-wa-announce" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-elevated text-[11px] font-semibold text-emerald-300">WhatsApp</button>` : ''}
+                            ${announced && a.email ? `<button type="button" data-action="rec-email-announce" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-elevated text-[11px] font-semibold text-sky-300">Email</button>` : ''}
+                          </div>
+                        </details>
                         ${editable && selectionStage === 'final' && decision === 'pass' && !isActivated ? (
                           a.status === 'passed'
                             ? `<button type="button" data-action="rec-activate-member" data-uid="${escapeHtml(a.uid)}"
@@ -2599,8 +2675,14 @@ function renderScheduleTab(periodId, isArchived, canWrite) {
       <!-- Slots Grid -->
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         ${slots.length === 0 ? `
-          <div class="lg:col-span-2 bg-surface border border-line rounded-2xl p-8 text-center text-xs text-slate-400">
-            Belum ada slot jadwal untuk tahap ini.
+          <div class="lg:col-span-2 bg-surface border border-line rounded-2xl p-8 text-center space-y-3">
+            <div class="text-xs sm:text-sm text-slate-400">Belum ada slot jadwal untuk tahap ini.</div>
+            ${editable ? `
+              <button type="button" data-action="rec-open-slot-modal"
+                class="px-4 py-2 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">
+                + Buat Slot Pertama
+              </button>
+            ` : ''}
           </div>
         ` : slots.map((slot) => {
           const assignedList = eligible.filter((a) => assigns?.[a.uid]?.[scheduleStage] === slot.id);
@@ -2615,8 +2697,8 @@ function renderScheduleTab(periodId, isArchived, canWrite) {
                 <div class="flex items-center gap-1.5 shrink-0">
                   <span class="px-2 py-0.5 rounded-full bg-canvas border border-line font-mono text-[11px] font-bold ${assignedList.length >= Number(slot.capacity) ? 'text-amber-300' : 'text-emerald-300'}">${assignedList.length}/${slot.capacity}</span>
                   ${editable ? `
-                    <button type="button" data-action="rec-open-slot-modal" data-slot-id="${escapeHtml(slot.id)}" class="px-2 py-1 rounded-lg bg-elevated border border-line text-[10px] text-slate-200">Edit</button>
-                    <button type="button" data-action="rec-delete-slot" data-slot-id="${escapeHtml(slot.id)}" class="px-2 py-1 rounded-lg bg-red-950/70 border border-red-800 text-[10px] text-red-300">Hapus</button>
+                    <button type="button" data-action="rec-open-slot-modal" data-slot-id="${escapeHtml(slot.id)}" class="px-2 py-1 rounded-lg bg-transparent hover:bg-elevated border border-line/70 text-[10px] font-semibold text-slate-300">Edit</button>
+                    <button type="button" data-action="rec-delete-slot" data-slot-id="${escapeHtml(slot.id)}" class="px-2 py-1 rounded-lg bg-transparent hover:bg-red-500/15 border border-red-500/35 text-[10px] font-semibold text-red-300">Hapus</button>
                   ` : ''}
                 </div>
               </div>
@@ -2644,10 +2726,10 @@ function renderScheduleTab(periodId, isArchived, canWrite) {
                       <div class="flex items-center gap-1 shrink-0">
                         ${editable || owner ? `
                           <button type="button" data-action="rec-open-score" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(scheduleStage)}"
-                            class="px-2.5 py-1 rounded-lg ${isLockedByOther ? 'bg-elevated border-line text-slate-300 hover:text-white' : 'bg-brand/15 hover:bg-brand/25 border-brand/45 text-brand-soft'} border text-[11px] font-bold"
-                            title="${isLockedByOther ? `Terkunci — sudah dinilai oleh ${escapeHtml(owner.entry.evaluatorLabel || 'BPH')}` : 'Buka halaman penilaian rubrik (auto-save)'}">${isLockedByOther ? 'Lihat Nilai' : (isOwnedByMe ? 'Edit Nilai' : 'Nilai')}</button>
+                            class="px-2.5 py-1 rounded-lg ${isLockedByOther ? 'bg-elevated border-line text-slate-300 hover:text-white' : 'bg-brand/20 hover:bg-brand/30 border-brand/55 text-brand-soft'} border text-[11px] font-extrabold"
+                            title="${isLockedByOther ? `Terkunci — sudah dinilai oleh ${escapeHtml(owner.entry.evaluatorLabel || 'BPH')}` : 'Buka halaman penilaian rubrik'}">${isLockedByOther ? 'Lihat Nilai' : (isOwnedByMe ? 'Edit Nilai' : 'Nilai')}</button>
                         ` : ''}
-                        ${editable ? `<button type="button" data-action="rec-unassign-slot" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(scheduleStage)}" class="px-2 py-1 rounded bg-elevated border border-line text-[10px] text-slate-300">Lepas</button>` : ''}
+                        ${editable ? `<button type="button" data-action="rec-unassign-slot" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(scheduleStage)}" class="px-2 py-1 rounded bg-transparent hover:bg-elevated border border-line/60 text-[10px] font-semibold text-slate-400">Lepas</button>` : ''}
                       </div>
                     </div>
                   `;

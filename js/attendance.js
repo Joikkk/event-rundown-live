@@ -2617,27 +2617,42 @@ function renderAllEventsBudgetTabHtml(canWrite) {
     )}
 
     <!-- Search & Filter -->
+    ${(() => {
+      const eventFilters = [
+        { key: 'all', label: `Semua (${allEvents.length})` },
+        { key: 'pending', label: `Transfer Pending (${allEvents.filter((e) => e.transferStatus !== 'paid').length})` },
+        { key: 'paid', label: `Transfer Paid (${allEvents.filter((e) => e.transferStatus === 'paid').length})` }
+      ];
+      const filterBtnsHtml = eventFilters.map((f) => `
+        <button type="button" data-action="absensi-events-filter" data-filter="${f.key}"
+          class="px-3 py-2 rounded-lg border text-xs font-bold transition-colors ${
+            filter === f.key
+              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+              : 'bg-surface border-line text-slate-400 hover:text-white'
+          }">
+          ${escapeHtml(f.label)}
+        </button>
+      `).join('');
+      return `
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <input id="absensi-events-search" type="text" value="${escapeHtml(state.absensiSearch || '')}"
         placeholder="Cari nama Event Group, tanggal, atau nama PIC..."
         class="w-full sm:max-w-sm px-3.5 py-2.5 rounded-xl bg-surface border border-line focus:border-emerald-400 focus:outline-none text-sm text-white placeholder-slate-500" />
-      <div class="flex items-center gap-1.5 flex-wrap">
-        ${[
-          { key: 'all', label: `Semua (${allEvents.length})` },
-          { key: 'pending', label: `Transfer Pending (${allEvents.filter((e) => e.transferStatus !== 'paid').length})` },
-          { key: 'paid', label: `Transfer Paid (${allEvents.filter((e) => e.transferStatus === 'paid').length})` }
-        ].map((f) => `
-          <button type="button" data-action="absensi-events-filter" data-filter="${f.key}"
-            class="px-3 py-2 rounded-lg border text-xs font-bold transition-colors ${
-              filter === f.key
-                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                : 'bg-surface border-line text-slate-400 hover:text-white'
-            }">
-            ${escapeHtml(f.label)}
-          </button>
-        `).join('')}
+      <details class="sm:hidden bg-surface border border-line rounded-xl p-2.5">
+        <summary class="list-none cursor-pointer flex items-center justify-between text-xs font-bold text-slate-200 px-1">
+          <span>Filter${filter !== 'all' ? ' (1)' : ''}</span>
+          <span class="text-slate-400 text-[11px]">&#9662;</span>
+        </summary>
+        <div class="flex items-center gap-1.5 flex-wrap pt-2.5 mt-2 border-t border-line/60">
+          ${filterBtnsHtml}
+        </div>
+      </details>
+      <div class="hidden sm:flex items-center gap-1.5 flex-wrap">
+        ${filterBtnsHtml}
       </div>
     </div>
+      `;
+    })()}
 
     <!-- Event Group Accordion List -->
     <div class="space-y-3">
@@ -2987,34 +3002,55 @@ function renderPicFeeTabHtml(canWrite) {
     )}
 
     <!-- Search & Filter -->
+    ${(() => {
+      const feeFilters = [
+        { key: 'all', label: `Semua (${allList.length})` },
+        { key: 'waiting', label: `Waiting (${allList.filter((x) => x.waitingFee > 0).length})` },
+        { key: 'bph', label: `BPH (${allList.filter((x) => isBphOrKoorRole(x.role)).length})` },
+        { key: 'cabph', label: `Ca-BPH (${allList.filter((x) => x.role === 'Ca-BPH').length})` },
+        { key: 'pic', label: `Member (${allList.filter((x) => !isBphOrKoorRole(x.role) && x.role !== 'Ca-BPH').length})` }
+      ];
+      const feeFilterBtnsHtml = feeFilters.map((f) => `
+        <button type="button" data-action="picfee-filter" data-filter="${f.key}"
+          class="px-3 py-2 rounded-lg border text-xs font-bold transition-colors ${
+            filter === f.key || (filter === 'koor' && f.key === 'bph')
+              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+              : 'bg-surface border-line text-slate-400 hover:text-white'
+          }">
+          ${escapeHtml(f.label)}
+        </button>
+      `).join('');
+      return `
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <input id="picfee-search-input" type="text" value="${escapeHtml(state.picFeeSearch || '')}"
         placeholder="Cari nama PIC / BPH atau jurusan..."
         class="w-full sm:max-w-sm px-3.5 py-2.5 rounded-xl bg-surface border border-line focus:border-emerald-400 focus:outline-none text-sm text-white placeholder-slate-500" />
-      <div class="flex items-center gap-1.5 flex-wrap">
-        ${[
-          { key: 'all', label: `Semua (${allList.length})` },
-          { key: 'waiting', label: `Waiting (${allList.filter((x) => x.waitingFee > 0).length})` },
-          { key: 'bph', label: `BPH (${allList.filter((x) => isBphOrKoorRole(x.role)).length})` },
-          { key: 'cabph', label: `Ca-BPH (${allList.filter((x) => x.role === 'Ca-BPH').length})` },
-          { key: 'pic', label: `Member (${allList.filter((x) => !isBphOrKoorRole(x.role) && x.role !== 'Ca-BPH').length})` }
-        ].map((f) => `
-          <button type="button" data-action="picfee-filter" data-filter="${f.key}"
-            class="px-3 py-2 rounded-lg border text-xs font-bold transition-colors ${
-              filter === f.key || (filter === 'koor' && f.key === 'bph')
-                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                : 'bg-surface border-line text-slate-400 hover:text-white'
-            }">
-            ${escapeHtml(f.label)}
-          </button>
-        `).join('')}
+      <details class="sm:hidden bg-surface border border-line rounded-xl p-2.5">
+        <summary class="list-none cursor-pointer flex items-center justify-between text-xs font-bold text-slate-200 px-1">
+          <span>Filter${filter !== 'all' ? ' (1)' : ''}</span>
+          <span class="text-slate-400 text-[11px]">&#9662;</span>
+        </summary>
+        <div class="flex items-center gap-1.5 flex-wrap pt-2.5 mt-2 border-t border-line/60">
+          ${feeFilterBtnsHtml}
+        </div>
+      </details>
+      <div class="hidden sm:flex items-center gap-1.5 flex-wrap">
+        ${feeFilterBtnsHtml}
       </div>
     </div>
+      `;
+    })()}
 
     <!-- PIC & BPH Fee List -->
     <div class="bg-surface border border-line rounded-2xl overflow-hidden">
       ${filtered.length === 0 ? `
-        <div class="p-10 text-center text-sm text-slate-400">Tidak ada PIC/BPH yang sesuai filter.</div>
+        <div class="p-10 text-center space-y-3">
+          <div class="text-sm text-slate-400">Tidak ada PIC/BPH yang sesuai filter.</div>
+          <button type="button" data-action="picfee-filter" data-filter="all"
+            class="px-3.5 py-2 rounded-lg bg-elevated hover:bg-slate-700 border border-line text-xs font-bold text-slate-200 transition-colors">
+            Tampilkan Semua
+          </button>
+        </div>
       ` : `
         <div class="divide-y divide-line/70">
           ${filtered.map((item) => `
