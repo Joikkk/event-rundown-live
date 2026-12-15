@@ -72,7 +72,6 @@ h1, h2, h3, .jtb-title {
 ::-webkit-scrollbar-thumb {
   background: #252E3D;
   border-radius: 9999px;
-  corner-shape: squircle;
 }
 ::-webkit-scrollbar-thumb:hover {
   background: #3B4960;
@@ -233,7 +232,6 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   position: absolute;
   inset: 0;
   border-radius: 9999px;
-  corner-shape: squircle;
   filter: blur(56px);
   opacity: 0.6;
   background: radial-gradient(circle, rgba(2, 195, 249, 0.32) 0%, rgba(2, 195, 249, 0.08) 50%, rgba(2, 195, 249, 0) 76%);
@@ -456,7 +454,6 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     bottom: 22%;
     width: 3px;
     border-radius: 0 9999px 9999px 0;
-    corner-shape: squircle;
     background: #02C3F9;
   }
 
@@ -475,7 +472,6 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     height: 17px;
     padding: 0 4px;
     border-radius: 9999px;
-    corner-shape: squircle;
     font-size: 10px;
     font-weight: 700;
     line-height: 17px;
@@ -693,7 +689,6 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   width: 28px;
   height: 2.5px;
   border-radius: 9999px;
-  corner-shape: squircle;
   background: #02c3f9;
 }
 
@@ -758,7 +753,6 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   width: 38px;
   height: 4px;
   border-radius: 9999px;
-  corner-shape: squircle;
   background: rgba(148, 163, 184, 0.48);
   margin: 0 auto 12px;
 }
@@ -849,7 +843,6 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   width: 40px;
   height: 40px;
   border-radius: 11px;
-  corner-shape: squircle;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1160,7 +1153,6 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   width: 7px;
   height: 7px;
   border-radius: 9999px;
-  corner-shape: squircle;
   flex-shrink: 0;
 }
 .jtb-legend-dot.is-green { background: #10b981; }
@@ -1278,7 +1270,6 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   align-items: center;
   padding: 2px 10px;
   border-radius: 9999px;
-  corner-shape: squircle;
   font-size: 11px;
   font-weight: 600;
   line-height: 1.35;
@@ -1804,10 +1795,14 @@ html[data-theme="light"] .border-emerald-600\/60 {
   border-color: rgba(11, 94, 66, 0.42) !important;
 }
 
+html[data-theme="light"] .text-amber-100,
 html[data-theme="light"] .text-amber-200,
 html[data-theme="light"] .text-amber-300,
 html[data-theme="light"] .text-yellow-300 {
   color: #8A4A06 !important;
+}
+html[data-theme="light"] .hover\:bg-slate-700:hover {
+  background-color: rgba(42, 73, 88, 0.14) !important;
 }
 html[data-theme="light"] .bg-amber-500\/10,
 html[data-theme="light"] .bg-amber-500\/12,
@@ -3216,7 +3211,6 @@ html[data-theme="light"] .camvis-uistyle-desc {
   letter-spacing: 0.05em;
   padding: 2px 8px;
   border-radius: 9999px;
-  corner-shape: squircle;
   background: #38BDF8;
   color: #04131E;
 }
@@ -3251,7 +3245,6 @@ html[data-theme="light"] .ui-preview-thumb {
   width: 58%;
   height: 9px;
   border-radius: 9999px;
-  corner-shape: squircle;
   display: block;
 }
 .ui-preview-thumb .uip-card {
@@ -3269,7 +3262,6 @@ html[data-theme="light"] .ui-preview-thumb {
   display: block;
   height: 5px;
   border-radius: 9999px;
-  corner-shape: squircle;
 }
 .ui-preview-thumb .uip-line-lg { width: 64%; }
 .ui-preview-thumb .uip-line-sm { width: 42%; opacity: 0.65; }
@@ -4036,7 +4028,6 @@ html .modal-backdrop textarea.bg-surface {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   border-radius: 12px !important;
-  corner-shape: squircle;
 }
 html[data-ui-style="neomorphism"]:not([data-theme="light"]) input.bg-surface,
 html[data-ui-style="neomorphism"]:not([data-theme="light"]) select.bg-surface,

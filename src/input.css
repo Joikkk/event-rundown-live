@@ -2,18 +2,33 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Progressive-enhancement squircle corners for rounded Tailwind utilities */
-.rounded,
-.rounded-sm,
-.rounded-md,
-.rounded-lg,
-.rounded-xl,
-.rounded-2xl,
-.rounded-3xl,
-.rounded-full,
-.rounded-t-xl,
-.rounded-t-2xl,
-.rounded-b-xl,
-.rounded-b-2xl {
+/* Progressive-enhancement squircle corners: ONLY buttons & data cards/containers */
+button[class*="rounded"]:not(#sync-indicator):not(#header-mode-pill):not([class*="role-badge"]):not(.camvis-dev-badge),
+a[class*="rounded"]:not([class*="role-badge"]),
+label[class*="rounded"][class*="cursor-pointer"],
+div.bg-surface[class*="rounded"],
+section.bg-surface[class*="rounded"],
+article.bg-surface[class*="rounded"],
+.modal-backdrop > div[class*="rounded"],
+.bg-canvas.rounded-xl,
+.bg-canvas.rounded-2xl {
   corner-shape: squircle;
+}
+
+/* Explicitly preserve round/pill shape for Live Sync, loading spinners, role/status badges & avatars/icons */
+#sync-indicator,
+#sync-dot,
+#header-mode-pill,
+[class*="role-badge"],
+[class*="role-dot"],
+.camvis-dev-badge,
+.jtb-status-pill,
+.jtb-legend-dot,
+.camvis-rail-badge,
+.camvis-uistyle-badge,
+.camvis-sheet-icon-box,
+#view-loading *,
+.animate-spin,
+img[class*="rounded"] {
+  corner-shape: round !important;
 }
