@@ -8,6 +8,8 @@ import { normalizePhone62 } from './login-page.js';
 import { state } from './state.js';
 import {
   escapeHtml,
+  formatScheduleDateId,
+  formatScheduleTimeRange,
   handleWriteError,
   openConfirm,
   serverNow,
@@ -654,7 +656,7 @@ function renderApplicantScheduleCards() {
       </div>
       <div class="p-3.5 rounded-xl bg-canvas border border-line space-y-1 text-xs">
         <div class="text-[11px] font-extrabold uppercase tracking-wider text-brand">${escapeHtml(stageLabel)}</div>
-        <div class="font-bold text-white">${escapeHtml(slot.date || '-')} &bull; ${escapeHtml(slot.start || '')}${slot.end ? `&ndash;${escapeHtml(slot.end)}` : ''}</div>
+        <div class="font-bold text-white">${escapeHtml(formatScheduleDateId(slot.date))} &bull; ${escapeHtml(formatScheduleTimeRange(slot.start, slot.end))}</div>
         <div class="text-slate-300">Lokasi: <strong>${escapeHtml(slot.location || '-')}</strong></div>
       </div>
     </div>
