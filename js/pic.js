@@ -2477,6 +2477,8 @@ const regulerState = {
   config: { startDate: '', endDate: '', editOpen: false, targetGen: '', effectiveGen: '', updatedAt: 0, updatedBy: '' },
   responses: {},
   assignments: {},
+  edufairs: {},
+  eventGroups: {},
   selfResponse: null,
   editingPicId: '',
   jadwalSubMode: '',
@@ -2484,6 +2486,12 @@ const regulerState = {
   unsubs: [],
   subscribedKey: ''
 };
+
+function isIsoSunday(iso) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(iso || ''))) return false;
+  const [y, m, d] = String(iso).split('-').map(Number);
+  return new Date(y, m - 1, d).getDay() === 0;
+}
 
 function unsubscribeRegulerData() {
   regulerState.unsubs.forEach((fn) => {
@@ -2496,6 +2504,8 @@ function unsubscribeRegulerData() {
   regulerState.config = { startDate: '', endDate: '', editOpen: false, targetGen: '', effectiveGen: '', updatedAt: 0, updatedBy: '' };
   regulerState.responses = {};
   regulerState.assignments = {};
+  regulerState.edufairs = {};
+  regulerState.eventGroups = {};
   regulerState.selfResponse = null;
   regulerState.editingPicId = '';
   regulerState.jadwalSubMode = '';
@@ -2539,6 +2549,14 @@ function ensureRegulerSubscribed() {
       regulerState.assignments = snap.val() || {};
       scheduleRender();
     }, () => {}));
+    track(onValue(ref(db, 'edufairs'), (snap) => {
+      regulerState.edufairs = snap.val() || {};
+      scheduleRender();
+    }, () => {}));
+    track(onValue(ref(db, 'eventGroups'), (snap) => {
+      regulerState.eventGroups = snap.val() || {};
+      scheduleRender();
+    }, () => {}));
   } else if (selfPicId) {
     track(onValue(ref(db, `regulerSchedule/responses/${selfPicId}`), (snap) => {
       regulerState.selfResponse = snap.val() || null;
@@ -2551,17 +2569,19 @@ function getPicRegulerSummary(noDatesObj = {}, startDate = '', endDate = '') {
   const dates = (startDate && endDate && endDate >= startDate)
     ? enumerateIsoDatesInRange(startDate, endDate, 90)
     : [];
-  const validSet = new Set(dates);
+  const workDates = dates.filter((d) => !isIsoSunday(d));
+  const validSet = new Set(workDates);
   const noSet = new Set();
   if (noDatesObj && typeof noDatesObj === 'object') {
     Object.entries(noDatesObj).forEach(([d, flag]) => {
       if (flag === true && validSet.has(d)) noSet.add(d);
     });
   }
-  const noDates = dates.filter((d) => noSet.has(d));
-  const yesDates = dates.filter((d) => !noSet.has(d));
+  const noDates = workDates.filter((d) => noSet.has(d));
+  const yesDates = workDates.filter((d) => !noSet.has(d));
   return {
     dates,
+    workDates,
     noSet,
     noDates,
     yesDates,
@@ -2591,6 +2611,18 @@ function renderRegulerCalendarMonthsHtml({ dates, noSet, canEdit, isLimitReached
     }
     monthDates.forEach((iso) => {
       const dayNum = Number(iso.slice(8, 10));
+      if (isIsoSunday(iso)) {
+        cells.push(`
+          <button type="button" disabled aria-disabled="true"
+            class="h-11 rounded-xl border flex flex-col items-center justify-center leading-tight cursor-not-allowed select-none"
+            style="background:rgba(127,29,29,0.78);border-color:rgba(153,27,27,0.95);color:#fecaca;"
+            title="${escapeHtml(formatDateReadable(iso))} — Minggu (Libur / Tidak ada incharge)">
+            <span class="font-mono text-xs font-extrabold">${dayNum}</span>
+            <span class="text-[9px] font-bold uppercase opacity-90">Libur</span>
+          </button>
+        `);
+        return;
+      }
       const isNo = noSet.has(iso);
       const blockedByLimit = !isNo && isLimitReached;
       const clickable = canEdit && !blockedByLimit;
@@ -2614,7 +2646,7 @@ function renderRegulerCalendarMonthsHtml({ dates, noSet, canEdit, isLimitReached
       <div class="rounded-xl bg-canvas border border-line p-3.5 space-y-2.5">
         <div class="text-xs font-extrabold text-white">${monthNames[m - 1]} ${y}</div>
         <div class="gap-1.5 text-center text-[10px] font-bold uppercase text-slate-500" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));">
-          <span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span><span>Min</span>
+          <span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span><span class="text-rose-400">Min</span>
         </div>
         <div class="gap-1.5" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));">
           ${cells.join('')}
@@ -2624,90 +2656,212 @@ function renderRegulerCalendarMonthsHtml({ dates, noSet, canEdit, isLimitReached
   }).join('');
 }
 
+function buildRegulerEventEdufairSyncMap(workDates) {
+  const validDates = new Set(workDates);
+  const map = new Map();
+  const ensure = (dateStr, picId) => {
+    const key = `${dateStr}__${picId}`;
+    if (!map.has(key)) map.set(key, { events: [], edufairs: [] });
+    return map.get(key);
+  };
+  const pushUnique = (arr, label) => {
+    const clean = String(label || '').trim();
+    if (clean && !arr.includes(clean)) arr.push(clean);
+  };
+
+  // 1. Sync Event assignments from /rooms
+  Object.values(state.rooms || {}).forEach((r) => {
+    if (!r || typeof r !== 'object') return;
+    const d = String(r.date || '').trim();
+    if (!validDates.has(d) || !r.assignedPicIds || typeof r.assignedPicIds !== 'object') return;
+    const title = r.eventTitle || r.name || 'Event';
+    Object.entries(r.assignedPicIds).forEach(([pid, flag]) => {
+      if (flag) pushUnique(ensure(d, pid).events, title);
+    });
+  });
+
+  // 2. Sync Event assignments from /eventGroups (live & cached)
+  const mergedEventGroups = { ...(regulerState.eventGroups || {}), ...(state.eventGroups || {}) };
+  Object.values(mergedEventGroups).forEach((eg) => {
+    if (!eg || typeof eg !== 'object') return;
+    const d = String(eg.date || '').trim();
+    if (!validDates.has(d) || !eg.assignedPicIds || typeof eg.assignedPicIds !== 'object') return;
+    const title = eg.eventTitle || 'Event';
+    Object.entries(eg.assignedPicIds).forEach(([pid, flag]) => {
+      if (flag) pushUnique(ensure(d, pid).events, title);
+    });
+  });
+
+  // 3. Sync Event assignments from /picAttendance if already hydrated
+  Object.entries(state.allPicAttendance || {}).forEach(([pid, byEvg]) => {
+    if (!byEvg || typeof byEvg !== 'object') return;
+    Object.values(byEvg).forEach((rec) => {
+      if (!rec || typeof rec !== 'object' || rec.approvalStatus === 'declined') return;
+      const d = String(rec.date || '').trim();
+      if (!validDates.has(d)) return;
+      pushUnique(ensure(d, pid).events, rec.eventTitle || 'Event');
+    });
+  });
+
+  // 4. Sync Edufair assignments & requests from /edufairs (non-cancelled, non-declined)
+  Object.values(regulerState.edufairs || {}).forEach((ef) => {
+    if (!ef || typeof ef !== 'object') return;
+    if (ef.status === 'cancelled' || ef.approvalStatus === 'declined') return;
+    const d = String(ef.date || '').trim();
+    if (!validDates.has(d)) return;
+    const school = String(ef.schoolName || 'Edufair').trim();
+    const label = /^edufair\b/i.test(school) ? school : `Edufair ${school}`;
+    const picIds = new Set();
+    if (ef.assignedPicIds && typeof ef.assignedPicIds === 'object') {
+      Object.entries(ef.assignedPicIds).forEach(([pid, flag]) => {
+        if (flag) picIds.add(pid);
+      });
+    }
+    if (ef.requestedByPicId) picIds.add(String(ef.requestedByPicId));
+    picIds.forEach((pid) => {
+      pushUnique(ensure(d, pid).edufairs, label);
+    });
+  });
+
+  return map;
+}
+
 function renderJadwalRegulerSubViewHtml() {
   const cfg = regulerState.config || {};
-  const dates = enumerateIsoDatesInRange(cfg.startDate, cfg.endDate, 90);
-  if (dates.length === 0) return '';
+  const allDates = enumerateIsoDatesInRange(cfg.startDate, cfg.endDate, 90);
+  const workDates = allDates.filter((d) => !isIsoSunday(d));
+  if (workDates.length === 0) return '';
 
   const effectiveGen = resolveRegulerActiveGen(cfg, { pics: state.pics, accounts: state.managedAccounts });
-  const selectedDate = dates.includes(regulerState.jadwalRegulerDate)
-    ? regulerState.jadwalRegulerDate
-    : (dates.includes(todayISO()) ? todayISO() : dates[0]);
-  regulerState.jadwalRegulerDate = selectedDate;
-
-  const canAssign = canManageReguler();
-  const dateAssignments = regulerState.assignments?.[selectedDate] || {};
   const pics = getPicListSorted('', 'az').filter((p) => !effectiveGen || (Array.isArray(p.gens) && p.gens.includes(effectiveGen)));
+  const syncMap = buildRegulerEventEdufairSyncMap(workDates);
+
+  const monthNames = ['JANUARI', 'FEBRUARI', 'MARET', 'APRIL', 'MEI', 'JUNI', 'JULI', 'AGUSTUS', 'SEPTEMBER', 'OKTOBER', 'NOVEMBER', 'DESEMBER'];
+  const dayShorts = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+
+  // Group consecutive non-Sunday dates by YYYY-MM for top header colspan
+  const monthGroups = [];
+  workDates.forEach((iso) => {
+    const ym = iso.slice(0, 7);
+    const last = monthGroups[monthGroups.length - 1];
+    if (last && last.ym === ym) {
+      last.dates.push(iso);
+    } else {
+      const [y, m] = ym.split('-').map(Number);
+      monthGroups.push({ ym, label: `${monthNames[m - 1]} ${y}`, dates: [iso] });
+    }
+  });
+
   const rows = pics.map((p) => {
     const resp = regulerState.responses?.[p.id] || {};
     const summary = getPicRegulerSummary(resp.noDates, cfg.startDate, cfg.endDate);
-    const isNo = summary.noSet.has(selectedDate);
-    const assigned = typeof dateAssignments[p.id] === 'string' ? dateAssignments[p.id] : '';
-    return { ...p, isNo, assigned };
-  }).sort((a, b) => Number(a.isNo) - Number(b.isNo) || a.name.localeCompare(b.name, 'id'));
+    return { ...p, noSet: summary.noSet };
+  });
 
   return `
     <div class="space-y-4">
-      <div class="bg-surface border border-line rounded-2xl p-4 sm:p-5 space-y-3">
-        <div class="text-xs text-slate-300">
-          Periode Reguler${effectiveGen ? ` <strong class="text-sky-300">${escapeHtml(effectiveGen)}</strong>` : ''}:
-          <strong class="text-white">${escapeHtml(formatOverrideRangeLabel(cfg.startDate, cfg.endDate))}</strong>
+      <div class="bg-surface border border-line rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div class="space-y-1">
+          <div class="text-xs sm:text-sm text-slate-300">
+            Periode Reguler${effectiveGen ? ` <strong class="text-sky-300">${escapeHtml(effectiveGen)}</strong>` : ''}:
+            <strong class="text-white">${escapeHtml(formatOverrideRangeLabel(cfg.startDate, cfg.endDate))}</strong>
+            <span class="text-slate-400">(${workDates.length} hari aktif, tanpa Minggu)</span>
+          </div>
+          <p class="text-[11px] text-slate-400">Matriks tersinkronisasi otomatis dengan jadwal Event &amp; Edufair. Arahkan kursor / tap sel untuk detail.</p>
         </div>
-        <div class="flex flex-wrap gap-1.5">
-          ${dates.map((d) => `
-            <button type="button" data-action="reguler-jadwal-pick-date" data-date="${escapeHtml(d)}"
-              class="px-2.5 py-1.5 rounded-lg border font-mono text-[11px] font-bold transition-colors ${
-                d === selectedDate
-                  ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
-                  : 'bg-canvas border-line text-slate-300 hover:text-white'
-              }">
-              ${escapeHtml(formatDateReadable(d))}
-            </button>
-          `).join('')}
+        <div class="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-canvas border border-line text-slate-200">
+            <span class="w-3 h-3 rounded-sm inline-block" style="background:#22C55E;"></span>Bisa
+          </span>
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-canvas border border-line text-slate-200">
+            <span class="w-3 h-3 rounded-sm inline-block" style="background:#EF4444;"></span>Tidak Bisa
+          </span>
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-canvas border border-line text-slate-200">
+            <span class="w-3 h-3 rounded-sm inline-block" style="background:#2563EB;"></span>Event
+          </span>
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-canvas border border-line text-slate-200">
+            <span class="w-3 h-3 rounded-sm inline-block" style="background:#7C3AED;"></span>Edufair
+          </span>
         </div>
       </div>
 
       <div class="bg-surface border border-line rounded-2xl overflow-hidden">
         <div class="px-5 py-3.5 border-b border-line flex items-center justify-between gap-2">
-          <h2 class="text-sm sm:text-base font-extrabold text-white">Ketersediaan Reguler — ${escapeHtml(formatDateReadable(selectedDate))}</h2>
-          <span class="font-mono text-xs text-slate-400">${rows.length} PIC</span>
+          <h2 class="text-sm sm:text-base font-extrabold text-white">Matriks Jadwal Reguler PIC</h2>
+          <span class="font-mono text-xs text-slate-400">${rows.length} PIC &bull; ${workDates.length} Tanggal</span>
         </div>
-        <div class="divide-y divide-line/70">
-          ${rows.length === 0
-            ? '<div class="p-6 text-center text-xs text-slate-400">Belum ada PIC untuk generasi Reguler ini.</div>'
-            : rows.map((r) => `
-              <div class="px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs"
-                style="background:${r.isNo
-                  ? 'linear-gradient(90deg, rgba(239, 68, 68, 0.28) 0%, rgba(239, 68, 68, 0.12) 45%, rgba(239, 68, 68, 0) 85%)'
-                  : 'linear-gradient(90deg, rgba(16, 185, 129, 0.28) 0%, rgba(16, 185, 129, 0.12) 45%, rgba(16, 185, 129, 0) 85%)'}">
-                <div class="flex items-center gap-2 flex-wrap min-w-0">
-                  <span class="text-sm font-bold text-white truncate">${escapeHtml(r.name)}</span>
-                  ${r.gens?.length > 0 ? renderGenBadgesHtml(r.gens, { compact: true, max: 2 }) : ''}
-                </div>
-                <div class="flex flex-wrap items-center gap-1.5 shrink-0" role="group" aria-label="Penugasan ${escapeHtml(r.name)}">
-                  ${REGULER_ASSIGN_OPTIONS.map((opt) => {
-                    const checked = r.assigned === opt.key;
-                    return `
-                      <button type="button" role="checkbox" aria-checked="${checked ? 'true' : 'false'}"
-                        ${canAssign ? `data-action="reguler-toggle-assign" data-date="${escapeHtml(selectedDate)}" data-pic-id="${escapeHtml(r.id)}" data-assign="${opt.key}"` : 'disabled'}
-                        class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors ${
-                          checked
-                            ? 'bg-brand/20 border-brand text-white'
-                            : 'bg-canvas/70 border-line-strong text-slate-200 hover:border-slate-400'
-                        } ${!canAssign ? 'opacity-60 cursor-not-allowed' : ''}">
-                        <span class="w-3.5 h-3.5 rounded flex items-center justify-center border text-[10px] leading-none ${
-                          checked
-                            ? 'bg-brand border-brand text-slate-950 font-black'
-                            : 'border-slate-400 bg-transparent'
-                        }">${checked ? '✓' : ''}</span>
-                        <span>${opt.label}</span>
-                      </button>
-                    `;
-                  }).join('')}
-                </div>
-              </div>
-            `).join('')}
-        </div>
+
+        ${rows.length === 0
+          ? '<div class="p-8 text-center text-xs text-slate-400">Belum ada PIC untuk generasi Reguler ini.</div>'
+          : `
+            <div class="overflow-x-auto">
+              <table class="w-full border-collapse text-xs">
+                <thead>
+                  <tr class="border-b border-line bg-canvas/80 text-[10px] font-extrabold uppercase tracking-wider text-slate-300">
+                    <th rowspan="2" class="sticky left-0 z-20 bg-surface px-2.5 py-2 text-center border-r border-line w-10">No</th>
+                    <th rowspan="2" class="sticky left-10 z-20 bg-surface px-3 py-2 text-left border-r border-line min-w-[160px] sm:min-w-[200px]">Nama Lengkap</th>
+                    ${monthGroups.map((mg) => `
+                      <th colspan="${mg.dates.length}" class="px-2 py-1.5 text-center border-r border-line/80 text-brand-soft bg-canvas/60">
+                        ${escapeHtml(mg.label)}
+                      </th>
+                    `).join('')}
+                  </tr>
+                  <tr class="border-b border-line bg-canvas/60 text-[10px] font-bold text-slate-300">
+                    ${workDates.map((iso) => {
+                      const [y, m, d] = iso.split('-').map(Number);
+                      const dow = new Date(y, m - 1, d).getDay();
+                      return `
+                        <th class="px-1 py-1.5 text-center border-r border-line/50 min-w-[30px] sm:min-w-[34px]" title="${escapeHtml(formatDateReadable(iso))}">
+                          <div class="font-mono text-[11px] font-extrabold leading-none text-white">${d}</div>
+                          <div class="text-[9px] font-semibold text-slate-400 mt-0.5">${dayShorts[dow]}</div>
+                        </th>
+                      `;
+                    }).join('')}
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-line/60">
+                  ${rows.map((r, idx) => `
+                    <tr class="hover:bg-elevated/30">
+                      <td class="sticky left-0 z-10 bg-surface px-2 py-1.5 text-center font-mono text-[11px] font-bold text-slate-400 border-r border-line">${idx + 1}</td>
+                      <td class="sticky left-10 z-10 bg-surface px-3 py-1.5 font-bold text-white border-r border-line whitespace-nowrap max-w-[180px] sm:max-w-[220px] truncate" title="${escapeHtml(r.name)}">
+                        ${escapeHtml(r.name)}
+                      </td>
+                      ${workDates.map((iso) => {
+                        const sync = syncMap.get(`${iso}__${r.id}`);
+                        const manualAssign = regulerState.assignments?.[iso]?.[r.id] || '';
+                        const hasEvent = Boolean((sync && sync.events.length > 0) || manualAssign === 'event');
+                        const hasEdufair = Boolean((sync && sync.edufairs.length > 0) || manualAssign === 'edufair');
+                        const isNo = r.noSet.has(iso);
+
+                        let cellBg = '#22C55E'; // Hijau (Bisa)
+                        let statusText = 'Bisa';
+                        if (hasEvent && hasEdufair) {
+                          cellBg = 'linear-gradient(135deg, #2563EB 50%, #7C3AED 50%)';
+                          statusText = `Event (${sync?.events?.join(', ') || 'Event'}) & Edufair (${sync?.edufairs?.join(', ') || 'Edufair'})`;
+                        } else if (hasEdufair) {
+                          cellBg = '#7C3AED'; // Ungu (Edufair)
+                          statusText = sync?.edufairs?.length ? sync.edufairs.join(', ') : 'Edufair';
+                        } else if (hasEvent) {
+                          cellBg = '#2563EB'; // Biru (Event)
+                          statusText = sync?.events?.length ? `Event: ${sync.events.join(', ')}` : 'Event';
+                        } else if (isNo) {
+                          cellBg = '#EF4444'; // Merah (Tidak Bisa)
+                          statusText = 'Tidak Bisa';
+                        }
+
+                        const tip = `${r.name} • ${formatDateReadable(iso)} • ${statusText}`;
+                        return `
+                          <td class="p-0.5 border-r border-line/40 text-center" title="${escapeHtml(tip)}" aria-label="${escapeHtml(tip)}">
+                            <div class="w-full h-7 rounded-[5px]" style="background:${cellBg};"></div>
+                          </td>
+                        `;
+                      }).join('')}
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          `}
       </div>
     </div>
   `;
@@ -2740,7 +2894,7 @@ function renderMemberRegulerSectionHtml(pic) {
             </span>
           </div>
           <p class="text-xs sm:text-sm text-slate-400 mt-0.5">
-            Periode: <strong class="text-slate-200">${escapeHtml(rangeLabel)}</strong> (${summary.dates.length} hari). Default semua tanggal <span class="text-emerald-300 font-bold">Hijau (Yes)</span>; klik tanggal untuk menandai <span class="text-red-300 font-bold">Merah (No)</span>.
+            Periode: <strong class="text-slate-200">${escapeHtml(rangeLabel)}</strong> (${summary.workDates.length} hari aktif). Default <span class="text-emerald-300 font-bold">Hijau (Yes)</span>, klik untuk <span class="text-red-300 font-bold">Merah (No)</span>; <span class="text-rose-400 font-bold">Maroon (Minggu)</span> otomatis libur &amp; terkunci.
           </p>
         </div>
         <div class="flex items-center gap-2 shrink-0 text-xs">
@@ -3096,6 +3250,7 @@ async function handleRegulerAction(action, actionEl) {
       const cfg = regulerState.config || {};
       const picId = isManagerOverride ? explicitPicId : (state.linkedPicId || '');
       if (!picId || !cfg.startDate || !cfg.endDate || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return;
+      if (isIsoSunday(dateStr)) return;
 
       if (!isManagerOverride) {
         const effectiveGen = resolveRegulerActiveGen(cfg, { pics: state.pics, accounts: state.managedAccounts });
