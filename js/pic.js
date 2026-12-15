@@ -446,8 +446,9 @@ function enumerateIsoDatesInRange(startDate, endDate, maxDays = 31) {
   const [ey, em, ed] = safeEnd.split('-').map(Number);
   const startMs = Date.UTC(sy, sm - 1, sd);
   const endMs = Date.UTC(ey, em - 1, ed);
+  const limit = maxDays == null ? Infinity : maxDays;
   const dates = [];
-  for (let ms = startMs, count = 0; ms <= endMs && count < maxDays; ms += 86400000, count += 1) {
+  for (let ms = startMs, count = 0; ms <= endMs && count < limit; ms += 86400000, count += 1) {
     const dt = new Date(ms);
     dates.push(`${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth() + 1)}-${pad2(dt.getUTCDate())}`);
   }
@@ -2595,7 +2596,7 @@ function getPicRegulerSummary(noDatesObj = {}, startDate = '', endDate = '', pre
     validSet = precomputed.validSet || new Set(workDates);
   } else {
     dates = (startDate && endDate && endDate >= startDate)
-      ? enumerateIsoDatesInRange(startDate, endDate, 90)
+      ? enumerateIsoDatesInRange(startDate, endDate, Infinity)
       : [];
     workDates = dates.filter((d) => !isIsoSunday(d));
     validSet = new Set(workDates);
@@ -2888,7 +2889,7 @@ function renderRegulerMatrixTableHtml(ctx, query = '') {
 
 function renderJadwalRegulerSubViewHtml() {
   const cfg = regulerState.config || {};
-  const allDates = enumerateIsoDatesInRange(cfg.startDate, cfg.endDate, 90);
+  const allDates = enumerateIsoDatesInRange(cfg.startDate, cfg.endDate, Infinity);
   const workDates = allDates.filter((d) => !isIsoSunday(d));
   if (workDates.length === 0) return '';
 
@@ -3211,7 +3212,7 @@ function renderRegulerAdminView() {
   const effectiveGen = resolveRegulerActiveGen(cfg, { pics: state.pics, accounts: state.managedAccounts });
   const genOptions = getAvailableGenOptions({ pics: state.pics, accounts: state.managedAccounts });
   const allPics = getPicListSorted('', 'gen-desc').filter((p) => !effectiveGen || (Array.isArray(p.gens) && p.gens.includes(effectiveGen)));
-  const rangeDates = hasRange ? enumerateIsoDatesInRange(cfg.startDate, cfg.endDate, 90) : [];
+  const rangeDates = hasRange ? enumerateIsoDatesInRange(cfg.startDate, cfg.endDate, Infinity) : [];
   const workDates = rangeDates.filter((d) => !isIsoSunday(d));
   const precomputedRange = { dates: rangeDates, workDates, validSet: new Set(workDates) };
   const rangeLabel = hasRange ? formatOverrideRangeLabel(cfg.startDate, cfg.endDate) : 'Belum diatur';
@@ -3460,10 +3461,6 @@ async function handleRegulerAction(action, actionEl) {
       const endDate = String(document.getElementById('reguler-end-date')?.value || '').trim();
       if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate) || endDate < startDate) {
         showToast('Rentang tanggal tidak valid. Pastikan Tanggal Selesai >= Tanggal Mulai.', 'error');
-        return;
-      }
-      if (countIsoDateSpanDays(startDate, endDate) > 90) {
-        showToast('Rentang tanggal maksimal 90 hari.', 'error');
         return;
       }
       const targetGen = regulerState.config.targetGen || '';

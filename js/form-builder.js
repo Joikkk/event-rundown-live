@@ -97,7 +97,7 @@ function getDefaultSections() {
           showInCv: true
         },
         domicile: {
-          label: 'Domisili Saat Ini',
+          label: 'Alamat Tempat Tinggal Saat Ini',
           helpText: 'Contoh: Gading Serpong / Tangerang',
           type: 'short_text',
           order: 6,
@@ -371,7 +371,13 @@ function getSortedSections(sectionsObj, includeArchived = false) {
 function getSortedFields(sectionObj, includeArchived = false) {
   return Object.entries(sectionObj?.fields || {})
     .filter(([, f]) => f && typeof f === 'object' && (includeArchived || f.active !== false))
-    .map(([id, f]) => ({ id, ...f }))
+    .map(([id, f]) => {
+      const normalized = { id, ...f };
+      if (id === 'domicile' && /^domisili(\s+saat\s+ini)?$/i.test(String(normalized.label || '').trim())) {
+        normalized.label = 'Alamat Tempat Tinggal Saat Ini';
+      }
+      return normalized;
+    })
     .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
 }
 
