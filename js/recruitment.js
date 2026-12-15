@@ -245,6 +245,41 @@ function formatShortDate(ms) {
   }
 }
 
+const SHORT_MONTHS_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+function formatScheduleDateId(rawDate) {
+  const s = String(rawDate || '').trim();
+  if (!s) return '-';
+  const m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (m) {
+    const y = Number(m[1]);
+    const mo = Number(m[2]);
+    const d = Number(m[3]);
+    const dt = new Date(y, mo - 1, d);
+    if (dt.getFullYear() === y && dt.getMonth() === mo - 1 && dt.getDate() === d) {
+      return `${d} ${SHORT_MONTHS_ID[mo - 1]} ${y}`;
+    }
+  }
+  return s;
+}
+
+function formatScheduleTimePart(rawTime) {
+  const s = String(rawTime || '').trim();
+  if (!s) return '';
+  const m = s.match(/^(\d{1,2})[:.](\d{2})/);
+  if (!m) return s;
+  return `${String(Number(m[1])).padStart(2, '0')}:${m[2]}`;
+}
+
+function formatScheduleTimeRange(start, end) {
+  const st = formatScheduleTimePart(start);
+  const en = formatScheduleTimePart(end);
+  if (st && en) return `${st}–${en} WIB`;
+  if (st) return `${st} WIB`;
+  if (en) return `${en} WIB`;
+  return '-';
+}
+
 function getApplicantProgressStats(app, activeSections) {
   const completedMap = app?.progress?.completed || {};
   let done = 0;
@@ -2616,7 +2651,7 @@ function renderScheduleTab(periodId, isArchived, canWrite) {
             <div class="bg-surface border border-line rounded-2xl p-4 space-y-3">
               <div class="flex items-start justify-between gap-2">
                 <div>
-                  <div class="text-sm font-extrabold text-white">${escapeHtml(slot.date)} &bull; ${escapeHtml(slot.start)}&ndash;${escapeHtml(slot.end)}</div>
+                  <div class="text-sm font-extrabold text-white">${escapeHtml(formatScheduleDateId(slot.date))} &bull; ${escapeHtml(formatScheduleTimeRange(slot.start, slot.end))}</div>
                   <div class="text-xs text-slate-400 mt-0.5">Lokasi: <strong class="text-slate-200">${escapeHtml(slot.location)}</strong>${slot.evaluatorNames ? ` &bull; Penilai: ${escapeHtml(slot.evaluatorNames)}` : ''}</div>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
@@ -2684,7 +2719,7 @@ function renderScheduleTab(periodId, isArchived, canWrite) {
                       const filled = eligible.filter((elA) => assigns?.[elA.uid]?.[scheduleStage] === s.id).length;
                       const cap = Number(s.capacity) || 1;
                       const isFull = filled >= cap;
-                      return `<option value="${escapeHtml(s.id)}" ${isFull ? 'disabled' : ''}>${escapeHtml(s.date)} ${escapeHtml(s.start)}-${escapeHtml(s.end)} (${escapeHtml(s.location)}) [${filled}/${cap}${isFull ? ' Penuh' : ''}]</option>`;
+                      return `<option value="${escapeHtml(s.id)}" ${isFull ? 'disabled' : ''}>${escapeHtml(formatScheduleDateId(s.date))} &bull; ${escapeHtml(formatScheduleTimeRange(s.start, s.end))} (${escapeHtml(s.location)}) [${filled}/${cap}${isFull ? ' Penuh' : ''}]</option>`;
                     }).join('')}
                   </select>
                 ` : ''}
