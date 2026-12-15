@@ -2849,7 +2849,12 @@ function renderRegulerMatrixTableHtml(ctx, query = '') {
   const tableCls = ctx.viewMode === 'week' ? 'rmx-table is-week' : 'rmx-table';
 
   return `
-    <table class="${tableCls}">
+    <table class="${tableCls}" style="--rmx-cols:${ctx.visibleDates.length};">
+      <colgroup>
+        <col class="rmx-col-no" />
+        <col class="rmx-col-name" />
+        ${ctx.visibleDates.map(() => '<col class="rmx-col-date" />').join('')}
+      </colgroup>
       <thead>
         <tr>
           <th class="rmx-sticky-no">No</th>
@@ -2861,7 +2866,7 @@ function renderRegulerMatrixTableHtml(ctx, query = '') {
             const isToday = iso === today;
             return `
               <th class="rmx-date-th" data-d="${iso}">
-                <div style="font-family:ui-monospace,monospace;font-size:11px;font-weight:800;line-height:1.1;${isToday ? 'text-decoration:underline;text-underline-offset:2px;' : ''}">${Number(dStr)}</div>
+                <div style="font-family:ui-monospace,monospace;font-variant-numeric:tabular-nums;font-size:11px;font-weight:800;line-height:1.1;${isToday ? 'text-decoration:underline;text-underline-offset:2px;' : ''}">${Number(dStr)}</div>
                 <div style="font-size:9px;font-weight:600;opacity:0.75;margin-top:2px;">${MATRIX_DAY_SHORT[dow]}</div>
               </th>
             `;
