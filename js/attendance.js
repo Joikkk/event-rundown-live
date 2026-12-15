@@ -2273,7 +2273,8 @@ function renderAbsensiDateRangeBarHtml() {
 function renderDiluarInchargeBphTabHtml(canWrite) {
   ensureExtraAttendanceSubscribed({ all: true });
   const list = getNormalizedExtraAttendanceList().filter((r) => isDateInAbsensiRange(r.date));
-  const pendingCount = list.filter((r) => r.approvalStatus === 'pending').length;
+  const pendingExtraList = list.filter((r) => r.approvalStatus === 'pending');
+  const pendingCount = pendingExtraList.length;
   const approvedExtraList = list.filter((r) => r.approvalStatus === 'approved');
   const selfPicId = state.linkedPicId;
   const edufairAbsenHtml = renderAbsenEdufairSectionHtml({
@@ -2301,43 +2302,36 @@ function renderDiluarInchargeBphTabHtml(canWrite) {
 
       ${extraAttState.formOpen ? renderExtraAttendanceFormHtml() : ''}
 
-      <div class="bg-surface border border-line rounded-2xl overflow-hidden">
-        <div class="px-5 py-3.5 border-b border-line flex items-center justify-between gap-2">
-          <h3 class="text-sm font-extrabold text-white">Daftar Absensi Lainnya (${list.length})</h3>
-          <span class="text-[11px] text-slate-400">Urutan: Menunggu Approval di atas, Selesai di bawah</span>
-        </div>
-        ${list.length === 0
-          ? '<div class="p-8 text-center text-sm text-slate-400">Belum ada catatan Absensi Lainnya pada rentang tanggal ini.</div>'
-          : `<div class="divide-y divide-line/70">
-              ${list.map((r) => {
-                const badge = r.approvalStatus === 'approved'
-                  ? '<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold">Approved</span>'
-                  : (r.approvalStatus === 'declined'
-                      ? '<span class="px-2 py-0.5 rounded-full bg-red-500/15 border border-red-500/40 text-red-300 text-[10px] font-bold">Declined</span>'
-                      : '<span class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/45 text-amber-300 text-[10px] font-bold">Waiting Approval</span>');
-                return `
-                  <div class="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div class="min-w-0 space-y-1">
-                      <div class="flex items-center gap-2 flex-wrap">
-                        <span class="text-sm font-extrabold text-white">${escapeHtml(r.picName)}</span>
-                        ${badge}
-                        <span class="text-xs font-mono text-slate-400">${escapeHtml(r.date ? formatDateReadable(r.date) : '-')} &bull; ${escapeHtml(r.startTime)}&ndash;${escapeHtml(r.endTime)}</span>
-                      </div>
-                      <div class="text-xs text-slate-300">Pekerjaan: <strong class="text-white">${escapeHtml(r.jobDesc)}</strong></div>
-                    </div>
-                    ${canWrite && r.approvalStatus === 'pending' ? `
-                      <div class="flex items-center gap-1.5 shrink-0">
-                        <button type="button" data-action="extra-att-approve" data-pic-id="${escapeHtml(r.picId)}" data-entry-id="${escapeHtml(r.id)}"
-                          class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-extrabold">Approve</button>
-                        <button type="button" data-action="extra-att-decline" data-pic-id="${escapeHtml(r.picId)}" data-entry-id="${escapeHtml(r.id)}"
-                          class="px-3 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-red-300 text-[11px] font-bold">Decline</button>
-                      </div>
-                    ` : ''}
+      ${pendingExtraList.length > 0 ? `
+        <div class="bg-surface border border-line rounded-2xl overflow-hidden">
+          <div class="px-5 py-3.5 border-b border-line flex items-center justify-between gap-2">
+            <h3 class="text-sm font-extrabold text-white">Daftar Absensi Lainnya (${pendingExtraList.length})</h3>
+            <span class="text-[11px] text-slate-400">Menunggu Approval</span>
+          </div>
+          <div class="divide-y divide-line/70">
+            ${pendingExtraList.map((r) => `
+              <div class="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="min-w-0 space-y-1">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="text-sm font-extrabold text-white">${escapeHtml(r.picName)}</span>
+                    <span class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/45 text-amber-300 text-[10px] font-bold">Waiting Approval</span>
+                    <span class="text-xs font-mono text-slate-400">${escapeHtml(r.date ? formatDateReadable(r.date) : '-')} &bull; ${escapeHtml(r.startTime)}&ndash;${escapeHtml(r.endTime)}</span>
                   </div>
-                `;
-              }).join('')}
-            </div>`}
-      </div>
+                  <div class="text-xs text-slate-300">Pekerjaan: <strong class="text-white">${escapeHtml(r.jobDesc)}</strong></div>
+                </div>
+                ${canWrite ? `
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" data-action="extra-att-approve" data-pic-id="${escapeHtml(r.picId)}" data-entry-id="${escapeHtml(r.id)}"
+                      class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-extrabold">Approve</button>
+                    <button type="button" data-action="extra-att-decline" data-pic-id="${escapeHtml(r.picId)}" data-entry-id="${escapeHtml(r.id)}"
+                      class="px-3 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-red-300 text-[11px] font-bold">Decline</button>
+                  </div>
+                ` : ''}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
 
       ${edufairAbsenHtml}
     </div>
