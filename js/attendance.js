@@ -2274,10 +2274,12 @@ function renderDiluarInchargeBphTabHtml(canWrite) {
   ensureExtraAttendanceSubscribed({ all: true });
   const list = getNormalizedExtraAttendanceList().filter((r) => isDateInAbsensiRange(r.date));
   const pendingCount = list.filter((r) => r.approvalStatus === 'pending').length;
+  const approvedExtraList = list.filter((r) => r.approvalStatus === 'approved');
   const selfPicId = state.linkedPicId;
   const edufairAbsenHtml = renderAbsenEdufairSectionHtml({
     startDate: absensiDateRange.start,
-    endDate: absensiDateRange.end
+    endDate: absensiDateRange.end,
+    extraApprovedEntries: approvedExtraList
   });
 
   return `
@@ -2285,20 +2287,16 @@ function renderDiluarInchargeBphTabHtml(canWrite) {
       <div class="bg-surface border border-line rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 class="text-base font-extrabold text-white">Absensi Diluar Incharge (Edufair &amp; Absensi Lainnya)</h2>
-          <p class="text-xs text-slate-400 mt-0.5">Approval Absensi Lainnya (${pendingCount} menunggu approval) &amp; rekap Absensi Edufair terpadu.</p>
+          <p class="text-xs text-slate-400 mt-0.5">Approval Absensi Lainnya (${pendingCount} menunggu approval) &amp; rekap absensi per akun terpadu.</p>
         </div>
-        <div class="flex flex-wrap items-center gap-2">
-          ${selfPicId ? `
+        ${selfPicId ? `
+          <div class="flex flex-wrap items-center gap-2">
             <button type="button" data-action="extra-att-toggle-form"
               class="px-3.5 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold transition-colors">
               ${extraAttState.formOpen ? 'Tutup Form' : '+ Absensi Lainnya'}
             </button>
-          ` : ''}
-          <button type="button" data-action="workspace-open-edufair"
-            class="px-3.5 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 text-xs font-bold transition-colors">
-            Buka Modul Edufair
-          </button>
-        </div>
+          </div>
+        ` : ''}
       </div>
 
       ${extraAttState.formOpen ? renderExtraAttendanceFormHtml() : ''}

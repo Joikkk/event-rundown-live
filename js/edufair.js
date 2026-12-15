@@ -958,14 +958,42 @@ function renderBsEdufairTabHtml(sortedItems) {
   `;
 }
 
-// ==================== SUB-PAGE 3: ABSEN EDUFAIR (MERGED INTO ABSENSI > DILUAR INCHARGE — ADMIN & MASTER ONLY) ====================
-function renderAbsenEdufairTabHtml(allItems, { startDate: extStart = '', endDate: extEnd = '', embedded = false } = {}) {
+// ==================== SUB-PAGE 3: REKAP ABSENSI DILUAR INCHARGE (EDUFAIR + ABSENSI LAINNYA APPROVED — ADMIN & MASTER) ====================
+let cachedExtraApprovedEntries = [];
+
+function formatEdufairJobDesc(schoolName) {
+  const clean = String(schoolName || '').trim();
+  if (!clean) return 'Edufair';
+  return /^edufair\b/i.test(clean) ? clean : `Edufair ${clean}`;
+}
+
+function renderAbsenEdufairTabHtml(allItems, { startDate: extStart = '', endDate: extEnd = '', embedded = false, extraApprovedEntries = [] } = {}) {
   if (!canViewAbsenEdufair()) return '';
   const startDate = embedded ? (extStart || '') : (edufairState.absenStartDate || '');
   const endDate = embedded ? (extEnd || '') : (edufairState.absenEndDate || '');
 
   // Group submitted attendance records by PIC (hide PICs with zero attendance in range)
   const picMap = new Map();
+  const ensurePicBlock = (picId, fallbackName = '') => {
+    if (!picMap.has(picId)) {
+      const picObj = state.pics?.[picId] || { id: picId, name: fallbackName || picId, gens: [] };
+      const profile = state.picProfiles?.[picId] || state.picProfilesCache?.[picId] || {};
+      const bankName = String(profile.bankName || 'BCA').trim();
+      const bankAcc = String(profile.bankAccount || '').trim();
+      const holder = resolveDefaultBankAccountName(picObj, profile);
+      picMap.set(picId, {
+        picId,
+        name: String(picObj.name || fallbackName || picId).trim(),
+        bankName,
+        bankAcc,
+        bankHolder: holder,
+        rows: [],
+        totalNominal: 0
+      });
+    }
+    return picMap.get(picId);
+  };
+
   allItems.forEach((item) => {
     if (item.status === 'cancelled') return;
     if ((startDate || endDate) && !item.date) return;
@@ -974,27 +1002,12 @@ function renderAbsenEdufairTabHtml(allItems, { startDate: extStart = '', endDate
     Object.entries(item.attendance || {}).forEach(([picId, rec]) => {
       if (!rec || typeof rec !== 'object' || !rec.checkIn || !rec.checkOut) return;
       const calc = computeEdufairWage(rec.checkIn, rec.checkOut);
-      const picObj = state.pics?.[picId] || { id: picId, name: rec.picName || picId, gens: [] };
-      const profile = state.picProfiles?.[picId] || state.picProfilesCache?.[picId] || {};
-      if (!picMap.has(picId)) {
-        const bankName = String(profile.bankName || 'BCA').trim();
-        const bankAcc = String(profile.bankAccount || '').trim();
-        const holder = resolveDefaultBankAccountName(picObj, profile);
-        picMap.set(picId, {
-          picId,
-          name: String(picObj.name || picId).trim(),
-          bankName,
-          bankAcc,
-          bankHolder: holder,
-          rows: [],
-          totalNominal: 0
-        });
-      }
-      const entry = picMap.get(picId);
+      const entry = ensurePicBlock(picId, rec.picName || '');
       entry.rows.push({
+        source: 'edufair',
         edufairId: item.id,
         date: item.date,
-        schoolName: item.schoolName,
+        jobDesc: formatEdufairJobDesc(item.schoolName),
         checkIn: String(rec.checkIn),
         checkOut: String(rec.checkOut),
         billableMinutes: calc.billableMinutes,
@@ -1003,6 +1016,28 @@ function renderAbsenEdufairTabHtml(allItems, { startDate: extStart = '', endDate
       });
       entry.totalNominal += calc.nominal;
     });
+  });
+
+  // Merge Approved Absensi Lainnya into each PIC's attendance block
+  (Array.isArray(extraApprovedEntries) ? extraApprovedEntries : []).forEach((r) => {
+    if (!r || r.approvalStatus !== 'approved' || !r.picId || !r.startTime || !r.endTime) return;
+    if ((startDate || endDate) && !r.date) return;
+    if (startDate && r.date < startDate) return;
+    if (endDate && r.date > endDate) return;
+    const calc = computeEdufairWage(r.startTime, r.endTime);
+    const entry = ensurePicBlock(r.picId, r.picName || '');
+    entry.rows.push({
+      source: 'extra',
+      entryId: r.id,
+      date: r.date,
+      jobDesc: String(r.jobDesc || 'Absensi Lainnya').trim(),
+      checkIn: String(r.startTime),
+      checkOut: String(r.endTime),
+      billableMinutes: calc.billableMinutes,
+      breakDeductedMinutes: calc.breakDeductedMinutes,
+      nominal: calc.nominal
+    });
+    entry.totalNominal += calc.nominal;
   });
 
   const blocks = Array.from(picMap.values())
@@ -1018,8 +1053,8 @@ function renderAbsenEdufairTabHtml(allItems, { startDate: extStart = '', endDate
     <div class="space-y-4">
       <div class="bg-surface border border-line rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h3 class="text-sm sm:text-base font-extrabold text-white">Absensi Edufair (Admin &amp; Master)</h3>
-          <p class="text-xs text-slate-400 mt-0.5">Rekap kehadiran &amp; upah Edufair berdasarkan rentang tanggal aktif${(startDate || endDate) ? ` (${escapeHtml(startDate || '...')} s/d ${escapeHtml(endDate || '...')})` : ''}.</p>
+          <h3 class="text-sm sm:text-base font-extrabold text-white">Rekap Absensi Diluar Incharge (Edufair &amp; Absensi Lainnya)</h3>
+          <p class="text-xs text-slate-400 mt-0.5">Gabungan absen Edufair &amp; Absensi Lainnya (Approved) berdasarkan rentang tanggal aktif${(startDate || endDate) ? ` (${escapeHtml(startDate || '...')} s/d ${escapeHtml(endDate || '...')})` : ''}.</p>
         </div>
         <div class="text-left sm:text-right shrink-0">
           <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Grand Total Upah (${blocks.length} PIC)</div>
@@ -1028,7 +1063,7 @@ function renderAbsenEdufairTabHtml(allItems, { startDate: extStart = '', endDate
       </div>
 
       ${blocks.length === 0
-        ? '<div class="bg-surface border border-line rounded-2xl p-8 text-center text-sm text-slate-400">Belum ada PIC yang memiliki absen Edufair pada rentang tanggal ini.</div>'
+        ? '<div class="bg-surface border border-line rounded-2xl p-8 text-center text-sm text-slate-400">Belum ada PIC yang memiliki absen Diluar Incharge pada rentang tanggal ini.</div>'
         : blocks.map((blk) => {
           const rekLine = `${blk.bankAcc || '-'}${blk.bankHolder ? ` A/N ${blk.bankHolder}` : ''}`;
           return `
@@ -1051,18 +1086,19 @@ function renderAbsenEdufairTabHtml(allItems, { startDate: extStart = '', endDate
                 <table class="w-full text-left text-xs">
                   <thead class="text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-line">
                     <tr>
-                      <th class="px-4 py-2.5 whitespace-nowrap">Tanggal Berangkat</th>
+                      <th class="px-4 py-2.5 whitespace-nowrap">Tanggal</th>
                       <th class="px-3 py-2.5 whitespace-nowrap">Jam Masuk</th>
                       <th class="px-3 py-2.5 whitespace-nowrap">Jam Pulang</th>
-                      <th class="px-3 py-2.5">Tujuan Edufair</th>
+                      <th class="px-3 py-2.5">Deskripsi Pekerjaan</th>
                       <th class="px-4 py-2.5 text-right whitespace-nowrap">Nominal</th>
                       <th class="px-3 py-2.5 text-right whitespace-nowrap">Aksi</th>
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-line/70">
                     ${blk.rows.map((r) => {
-                      const editKey = `${r.edufairId}__${blk.picId}`;
-                      const isEditing = edufairState.editingAbsenKey === editKey;
+                      const isEdufair = r.source === 'edufair';
+                      const editKey = isEdufair ? `${r.edufairId}__${blk.picId}` : '';
+                      const isEditing = isEdufair && edufairState.editingAbsenKey === editKey;
                       return `
                         <tr class="hover:bg-elevated/40">
                           <td class="px-4 py-2.5 font-mono whitespace-nowrap text-slate-200">${escapeHtml(r.date ? formatDateReadable(r.date) : '-')}</td>
@@ -1077,12 +1113,14 @@ function renderAbsenEdufairTabHtml(allItems, { startDate: extStart = '', endDate
                               : escapeHtml(r.checkOut)}
                           </td>
                           <td class="px-3 py-2.5 font-semibold text-slate-200">
-                            <div>${escapeHtml(r.schoolName)}</div>
+                            <div>${escapeHtml(r.jobDesc)}</div>
                             <div class="text-[10px] text-slate-400 font-normal">${escapeHtml(formatDurationHours(r.billableMinutes))}${r.breakDeductedMinutes > 0 ? ` (istirahat -${r.breakDeductedMinutes} mnt)` : ''}</div>
                           </td>
                           <td class="px-4 py-2.5 text-right font-mono font-extrabold text-white whitespace-nowrap tabular-nums">${escapeHtml(formatRupiah(r.nominal))}</td>
                           <td class="px-3 py-2.5 text-right whitespace-nowrap">
-                            ${isEditing ? `
+                            ${!isEdufair ? `
+                              <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold">Approved</span>
+                            ` : (isEditing ? `
                               <div class="inline-flex items-center gap-1">
                                 <button type="button" data-action="edufair-adm-save-absen" data-edufair-id="${escapeHtml(r.edufairId)}" data-pic-id="${escapeHtml(blk.picId)}"
                                   class="px-2.5 py-1 rounded bg-brand text-slate-950 text-[11px] font-extrabold">Simpan</button>
@@ -1094,7 +1132,7 @@ function renderAbsenEdufairTabHtml(allItems, { startDate: extStart = '', endDate
                                 class="px-2.5 py-1 rounded bg-elevated hover:bg-slate-700 border border-line text-[11px] font-bold text-slate-200">
                                 Edit
                               </button>
-                            `}
+                            `)}
                           </td>
                         </tr>
                       `;
@@ -1109,16 +1147,24 @@ function renderAbsenEdufairTabHtml(allItems, { startDate: extStart = '', endDate
   `;
 }
 
-function renderAbsenEdufairSectionInnerHtml({ startDate = '', endDate = '' } = {}) {
+function renderAbsenEdufairSectionInnerHtml({ startDate = '', endDate = '', extraApprovedEntries = null } = {}) {
   if (!canViewAbsenEdufair()) return '';
+  if (Array.isArray(extraApprovedEntries)) {
+    cachedExtraApprovedEntries = extraApprovedEntries;
+  }
   const allItems = sortEdufairsByDate(getNormalizedEdufairs(), todayISO());
-  return renderAbsenEdufairTabHtml(allItems, { startDate, endDate, embedded: true });
+  return renderAbsenEdufairTabHtml(allItems, {
+    startDate,
+    endDate,
+    embedded: true,
+    extraApprovedEntries: cachedExtraApprovedEntries
+  });
 }
 
-function renderAbsenEdufairSectionHtml({ startDate = '', endDate = '' } = {}) {
+function renderAbsenEdufairSectionHtml({ startDate = '', endDate = '', extraApprovedEntries = [] } = {}) {
   if (!canViewAbsenEdufair()) return '';
   ensureEdufairSubscribed();
-  return `<div id="bph-edufair-att-root" data-start-date="${escapeHtml(startDate)}" data-end-date="${escapeHtml(endDate)}">${renderAbsenEdufairSectionInnerHtml({ startDate, endDate })}</div>`;
+  return `<div id="bph-edufair-att-root" data-start-date="${escapeHtml(startDate)}" data-end-date="${escapeHtml(endDate)}">${renderAbsenEdufairSectionInnerHtml({ startDate, endDate, extraApprovedEntries })}</div>`;
 }
 
 // ==================== MAIN EDUFAIR VIEW ====================
