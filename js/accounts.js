@@ -214,25 +214,11 @@ async function fetchStudentEmailToPicMap() {
   return { emailToPicId, picsObj, profilesObj };
 }
 
-// ==================== 1. MAIN VIEW: ACCOUNT MANAGEMENT (READ-ONLY LIST) ====================
-function renderAccountsView() {
-  const viewEl = document.getElementById('view-accounts');
-  if (!viewEl || !isMasterUser() || state.view !== 'accounts') {
-    if (viewEl && state.view !== 'account-detail' && state.view !== 'account-logs') {
-      unmountAccountsView();
-    }
-    return;
-  }
-
-  ensureMasterAccountsSubscribed();
-  unsubscribeMasterAccountLogs();
-  viewEl.classList.remove('d-none');
-
+function getFilteredManagedAccounts() {
   const allAccounts = getManagedAccountList();
   const roleFilter = state.accountRoleFilter || 'all';
   const genFilter = state.accountGenFilter || 'all';
   const sortMode = state.accountSort || 'role';
-  const availableGens = getAvailableGenOptions({ pics: state.pics, accounts: state.managedAccounts });
   const q = (state.accountSearch || '').trim().toLowerCase();
   const filtered = allAccounts.filter((acc) => {
     if (roleFilter !== 'all' && acc.role !== roleFilter) return false;
@@ -263,6 +249,124 @@ function renderAccountsView() {
     filtered.sort((a, b) => (a.label || a.email).localeCompare(b.label || b.email, 'id'));
   }
 
+  return { allAccounts, filtered };
+}
+
+function renderAccountsListSectionHtml(allAccounts, filtered) {
+  if (!state.managedAccountsLoaded) {
+    return `
+      <div class="bg-surface border border-line rounded-2xl p-10 text-center text-slate-400 text-sm">
+        Memuat daftar akun...
+      </div>
+    `;
+  }
+  if (filtered.length === 0) {
+    return `
+      <div class="bg-surface border border-line rounded-2xl p-10 text-center">
+        <p class="text-sm font-bold text-white">${allAccounts.length === 0 ? 'Belum Ada Akun Terdaftar' : 'Tidak Ada Akun yang Cocok'}</p>
+        <p class="text-xs text-slate-400 mt-1.5">
+          ${allAccounts.length === 0
+            ? 'Tambahkan akun baru menggunakan tombol "Tambah Akun Baru" atau "Bulk Create Akun".'
+            : 'Coba ubah filter role, filter Gen, atau kata kunci pencarian Anda.'}
+        </p>
+      </div>
+    `;
+  }
+
+  const visibleLimit = Math.max(40, Number(state.accountsVisibleLimit) || 40);
+  const visible = filtered.slice(0, visibleLimit);
+  const remaining = filtered.length - visible.length;
+
+  return `
+    <div class="space-y-3">
+      <div class="bg-surface border border-line rounded-2xl overflow-hidden">
+        <div class="hidden sm:grid grid-cols-12 gap-3 px-4 sm:px-5 py-2.5 bg-canvas/70 border-b border-line text-[11px] font-bold uppercase tracking-wider text-slate-400">
+          <div class="col-span-5">Nama, Email &amp; Tautan</div>
+          <div class="col-span-3">Role &amp; Gen</div>
+          <div class="col-span-2">Status</div>
+          <div class="col-span-2 text-right">Aksi</div>
+        </div>
+        <div class="divide-y divide-line/80">
+          ${visible.map((acc) => {
+            const isActive = acc.status === 'active';
+            const statusBadge = isActive
+              ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/40"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>Active</span>`
+              : `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-red-500/15 text-red-300 border border-red-500/40"><span class="w-1.5 h-1.5 rounded-full bg-red-400"></span>Deactive</span>`;
+            const linkedPicName = acc.linkedPicId ? (state.pics?.[acc.linkedPicId]?.name || '') : '';
+            const linkStatusHtml = acc.linkedPicId
+              ? `<span class="text-emerald-400 font-semibold shrink-0" title="${escapeHtml(linkedPicName ? `Terhubung PIC: ${linkedPicName}` : `PIC ID: ${acc.linkedPicId}`)}">&#10003; PIC Tertaut</span>`
+              : `<span class="text-slate-500 shrink-0">Belum Tertaut</span>`;
+            return `
+              <div class="px-4 sm:px-5 py-2.5 grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-3 items-center hover:bg-elevated/40 transition-colors" title="UID: ${escapeHtml(acc.uid)}">
+                <div class="sm:col-span-5 min-w-0">
+                  <div class="text-sm sm:text-[15px] font-bold text-white truncate leading-snug">${escapeHtml(acc.label || acc.email || '(Tanpa Nama)')}</div>
+                  <div class="flex items-center gap-1.5 mt-0.5 text-[11px] text-slate-400 min-w-0">
+                    <span class="truncate">${escapeHtml(acc.email || '(Email tidak tersedia)')}</span>
+                    <span class="text-slate-600 shrink-0">&bull;</span>
+                    ${linkStatusHtml}
+                  </div>
+                </div>
+                <div class="sm:col-span-3 min-w-0 flex items-center gap-1.5 flex-nowrap overflow-hidden">
+                  <span class="shrink-0">${renderRoleBadge(acc.role)}</span>
+                  ${acc.gens.length > 0 ? `<span class="flex items-center gap-1 flex-nowrap shrink-0">${renderGenBadgesHtml(acc.gens.slice(0, 3), { compact: true })}</span>` : ''}
+                </div>
+                <div class="sm:col-span-2 flex items-center gap-2">
+                  <span class="sm:hidden text-[11px] text-slate-400">Status:</span>
+                  ${statusBadge}
+                </div>
+                <div class="sm:col-span-2 flex sm:justify-end">
+                  <button type="button" data-action="open-account-detail" data-uid="${escapeHtml(acc.uid)}"
+                    class="w-full sm:w-auto px-3 py-1.5 rounded-lg bg-elevated hover:bg-amber-500/15 hover:border-amber-400/50 hover:text-amber-200 border border-line-strong text-xs font-bold text-slate-100 transition-colors flex items-center justify-center gap-1">
+                    <span>Detail Akun</span>
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+                      <polyline points="9 18 15 12 9 6"></polyline>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+      ${remaining > 0 ? `
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 pt-1">
+          <span>Menampilkan 1–${visible.length} dari ${filtered.length} akun</span>
+          <div class="flex items-center gap-2">
+            <button type="button" data-action="accounts-load-more"
+              class="px-3 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line text-xs font-bold text-slate-200 transition-colors">
+              Tampilkan +${Math.min(40, remaining)} (${remaining} tersisa)
+            </button>
+            <button type="button" data-action="accounts-load-more" data-all="1"
+              class="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-xs font-bold text-amber-200 transition-colors">
+              Lihat Semua (${filtered.length})
+            </button>
+          </div>
+        </div>
+      ` : ''}
+    </div>
+  `;
+}
+
+// ==================== 1. MAIN VIEW: ACCOUNT MANAGEMENT (READ-ONLY LIST) ====================
+function renderAccountsView() {
+  const viewEl = document.getElementById('view-accounts');
+  if (!viewEl || !isMasterUser() || state.view !== 'accounts') {
+    if (viewEl && state.view !== 'account-detail' && state.view !== 'account-logs') {
+      unmountAccountsView();
+    }
+    return;
+  }
+
+  ensureMasterAccountsSubscribed();
+  unsubscribeMasterAccountLogs();
+  viewEl.classList.remove('d-none');
+
+  const roleFilter = state.accountRoleFilter || 'all';
+  const genFilter = state.accountGenFilter || 'all';
+  const sortMode = state.accountSort || 'role';
+  const availableGens = getAvailableGenOptions({ pics: state.pics, accounts: state.managedAccounts });
+  const { allAccounts, filtered } = getFilteredManagedAccounts();
+
   const activeCount = allAccounts.filter((a) => a.status === 'active').length;
   const memberCount = allAccounts.filter((a) => a.role === 'Member').length;
   const exBphCount = allAccounts.filter((a) => a.role === 'Ex-BPH').length;
@@ -287,74 +391,7 @@ function renderAccountsView() {
     `
     : '';
 
-  const listHtml = !state.managedAccountsLoaded
-    ? `
-      <div class="bg-surface border border-line rounded-2xl p-10 text-center text-slate-400 text-sm">
-        Memuat daftar akun...
-      </div>
-    `
-    : filtered.length === 0
-      ? `
-        <div class="bg-surface border border-line rounded-2xl p-10 text-center">
-          <p class="text-sm font-bold text-white">${allAccounts.length === 0 ? 'Belum Ada Akun Terdaftar' : 'Tidak Ada Akun yang Cocok'}</p>
-          <p class="text-xs text-slate-400 mt-1.5">
-            ${allAccounts.length === 0
-              ? 'Tambahkan akun baru menggunakan tombol "Tambah Akun Baru" atau "Bulk Create Akun".'
-              : 'Coba ubah filter role, filter Gen, atau kata kunci pencarian Anda.'}
-          </p>
-        </div>
-      `
-      : `
-        <div class="bg-surface border border-line rounded-2xl overflow-hidden">
-          <div class="hidden sm:grid grid-cols-12 gap-3 px-4 sm:px-5 py-2.5 bg-canvas/70 border-b border-line text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            <div class="col-span-5">Nama, Email &amp; Tautan</div>
-            <div class="col-span-3">Role &amp; Gen</div>
-            <div class="col-span-2">Status</div>
-            <div class="col-span-2 text-right">Aksi</div>
-          </div>
-          <div class="divide-y divide-line/80">
-            ${filtered.map((acc) => {
-              const isActive = acc.status === 'active';
-              const statusBadge = isActive
-                ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/40"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>Active</span>`
-                : `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-red-500/15 text-red-300 border border-red-500/40"><span class="w-1.5 h-1.5 rounded-full bg-red-400"></span>Deactive</span>`;
-              const linkedPicName = acc.linkedPicId ? (state.pics?.[acc.linkedPicId]?.name || '') : '';
-              const linkStatusHtml = acc.linkedPicId
-                ? `<span class="text-emerald-400 font-semibold shrink-0" title="${escapeHtml(linkedPicName ? `Terhubung PIC: ${linkedPicName}` : `PIC ID: ${acc.linkedPicId}`)}">&#10003; PIC Tertaut</span>`
-                : `<span class="text-slate-500 shrink-0">Belum Tertaut</span>`;
-              return `
-                <div class="px-4 sm:px-5 py-2.5 grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-3 items-center hover:bg-elevated/40 transition-colors" title="UID: ${escapeHtml(acc.uid)}">
-                  <div class="sm:col-span-5 min-w-0">
-                    <div class="text-sm sm:text-[15px] font-bold text-white truncate leading-snug">${escapeHtml(acc.label || acc.email || '(Tanpa Nama)')}</div>
-                    <div class="flex items-center gap-1.5 mt-0.5 text-[11px] text-slate-400 min-w-0">
-                      <span class="truncate">${escapeHtml(acc.email || '(Email tidak tersedia)')}</span>
-                      <span class="text-slate-600 shrink-0">&bull;</span>
-                      ${linkStatusHtml}
-                    </div>
-                  </div>
-                  <div class="sm:col-span-3 min-w-0 flex items-center gap-1.5 flex-nowrap overflow-hidden">
-                    <span class="shrink-0">${renderRoleBadge(acc.role)}</span>
-                    ${acc.gens.length > 0 ? `<span class="flex items-center gap-1 flex-nowrap shrink-0">${renderGenBadgesHtml(acc.gens.slice(0, 3), { compact: true })}</span>` : ''}
-                  </div>
-                  <div class="sm:col-span-2 flex items-center gap-2">
-                    <span class="sm:hidden text-[11px] text-slate-400">Status:</span>
-                    ${statusBadge}
-                  </div>
-                  <div class="sm:col-span-2 flex sm:justify-end">
-                    <button type="button" data-action="open-account-detail" data-uid="${escapeHtml(acc.uid)}"
-                      class="w-full sm:w-auto px-3 py-1.5 rounded-lg bg-elevated hover:bg-amber-500/15 hover:border-amber-400/50 hover:text-amber-200 border border-line-strong text-xs font-bold text-slate-100 transition-colors flex items-center justify-center gap-1">
-                      <span>Detail Akun</span>
-                      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
-                        <polyline points="9 18 15 12 9 6"></polyline>
-                      </svg>
-                    </button>
-                  </div>
-                </div>
-              `;
-            }).join('')}
-          </div>
-        </div>
-      `;
+  const listHtml = renderAccountsListSectionHtml(allAccounts, filtered);
 
   viewEl.innerHTML = `
     <div class="space-y-6">
@@ -430,13 +467,13 @@ function renderAccountsView() {
       <!-- Search, Role, Gen & Sort Filters -->
       <div class="space-y-2.5">
         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div class="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1">
-            <div class="relative w-full sm:max-w-sm">
+          <div class="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1 min-w-0">
+            <div class="relative w-full sm:max-w-sm shrink-0">
               <input id="accounts-search-input" type="text" value="${escapeHtml(state.accountSearch || '')}"
                 placeholder="Cari email, nama/label, Gen, atau PIC..."
                 class="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-line focus:border-amber-400 focus:outline-none text-sm text-white placeholder-slate-500" />
             </div>
-            <div class="flex items-center gap-1.5 flex-wrap">
+            <div class="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 sm:flex-wrap">
               ${[
                 { key: 'all', label: `Semua (${allAccounts.length})` },
                 { key: 'Admin', label: `Admin (${adminCount})` },
@@ -446,7 +483,7 @@ function renderAccountsView() {
                 { key: 'Member', label: `Member (${memberCount})` }
               ].map((f) => `
                 <button type="button" data-action="accounts-role-filter" data-role="${f.key}"
-                  class="px-3 py-2 rounded-lg border text-xs font-bold transition-colors ${
+                  class="px-3 py-2 rounded-lg border text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
                     roleFilter === f.key
                       ? 'bg-amber-500/15 border-amber-400/60 text-amber-200'
                       : 'bg-surface border-line text-slate-400 hover:text-white hover:border-line-strong'
@@ -473,34 +510,57 @@ function renderAccountsView() {
             </select>
           </div>
         </div>
-        <p class="text-xs text-slate-500">
+        <p id="accounts-count-label" class="text-xs text-slate-400">
           Menampilkan ${filtered.length} dari ${allAccounts.length} akun &bull; Akun Master terlindungi permanen.
         </p>
       </div>
 
       ${legacyBannerHtml}
 
-      ${listHtml}
+      <div id="accounts-list-mount">
+        ${listHtml}
+      </div>
     </div>
   `;
+
+  const updateAccountsListOnly = () => {
+    const { allAccounts: curAll, filtered: curFiltered } = getFilteredManagedAccounts();
+    const countEl = document.getElementById('accounts-count-label');
+    if (countEl) {
+      countEl.textContent = `Menampilkan ${curFiltered.length} dari ${curAll.length} akun • Akun Master terlindungi permanen.`;
+    }
+    const mountEl = document.getElementById('accounts-list-mount');
+    if (mountEl) {
+      mountEl.innerHTML = renderAccountsListSectionHtml(curAll, curFiltered);
+    }
+  };
+
+  const listMountEl = document.getElementById('accounts-list-mount');
+  if (listMountEl) {
+    listMountEl.addEventListener('click', (e) => {
+      const btn = e.target?.closest?.('[data-action="accounts-load-more"]');
+      if (!btn) return;
+      const loadAll = btn.dataset.all === '1';
+      state.accountsVisibleLimit = loadAll
+        ? Math.max(40, getManagedAccountList().length)
+        : (Number(state.accountsVisibleLimit) || 40) + 40;
+      updateAccountsListOnly();
+    });
+  }
 
   const searchInput = document.getElementById('accounts-search-input');
   if (searchInput) {
     searchInput.addEventListener('input', (e) => {
       state.accountSearch = e.target.value;
-      const pos = e.target.selectionStart;
-      renderAccountsView();
-      const restored = document.getElementById('accounts-search-input');
-      if (restored) {
-        restored.focus();
-        if (typeof pos === 'number') restored.setSelectionRange(pos, pos);
-      }
+      state.accountsVisibleLimit = 40;
+      updateAccountsListOnly();
     });
   }
   const genSelect = document.getElementById('accounts-gen-filter');
   if (genSelect) {
     genSelect.addEventListener('change', (e) => {
       state.accountGenFilter = e.target.value || 'all';
+      state.accountsVisibleLimit = 40;
       renderAccountsView();
     });
   }
@@ -508,6 +568,7 @@ function renderAccountsView() {
   if (sortSelect) {
     sortSelect.addEventListener('change', (e) => {
       state.accountSort = e.target.value || 'role';
+      state.accountsVisibleLimit = 40;
       renderAccountsView();
     });
   }
@@ -897,7 +958,7 @@ function openAddAccountModal() {
               <p class="text-[11px] text-slate-400">Akun dibuat via secondary auth instance — sesi Master tetap aman &amp; auto-link Email Student ke Data PIC.</p>
             </div>
           </div>
-          <button type="button" data-action="close-add-account" class="text-slate-400 hover:text-white text-xl leading-none px-1">&times;</button>
+          <button type="button" data-action="close-add-account" aria-label="Tutup" class="camvis-modal-close text-slate-400 hover:text-white text-xl leading-none">&times;</button>
         </div>
 
         <form id="form-add-account" autocomplete="off" class="p-6 space-y-5 overflow-y-auto">
@@ -1433,7 +1494,7 @@ function renderBulkAccountsModal() {
               Format kolom: <span class="font-mono text-slate-300">[No (opsional)] | Nama Lengkap PIC | Email Student | Password Awal | Label (Member/Ca-BPH/BPH/Admin) | Status (active/deactive) | [Gen (opsional)]</span>. Header otomatis diabaikan.
             </p>
           </div>
-          <button type="button" data-action="close-bulk-accounts" ${state.bulkAccountRunning ? 'disabled' : ''} class="text-slate-400 hover:text-white disabled:opacity-40 text-2xl leading-none px-1">&times;</button>
+          <button type="button" data-action="close-bulk-accounts" ${state.bulkAccountRunning ? 'disabled' : ''} aria-label="Tutup" class="camvis-modal-close text-slate-400 hover:text-white disabled:opacity-40 text-2xl leading-none">&times;</button>
         </div>
 
         <div class="flex-1 overflow-y-auto p-5 sm:p-6 space-y-4">

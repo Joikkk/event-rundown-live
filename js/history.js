@@ -291,7 +291,7 @@ function renderHistoryDetailModal(roomId) {
     </div>
 
     <div class="border border-line rounded-xl overflow-hidden">
-      <div class="overflow-x-auto">
+      <div class="camvis-table-scroll">
         <table class="w-full text-left border-collapse min-w-[640px] text-xs sm:text-sm">
           <thead>
             <tr class="bg-elevated/80 border-b border-line text-[11px] font-bold uppercase tracking-wider text-slate-400">

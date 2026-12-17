@@ -269,7 +269,7 @@ function renderPicOverrideModal({ resetScroll = false, focusDateKey = '' } = {})
         <h3 class="text-base font-bold text-white">${isEdit ? 'Edit Override Jadwal Tanggal' : 'Tambah Override Jadwal Tanggal'}</h3>
         <p class="text-xs text-slate-400 mt-0.5">PIC: <strong class="text-slate-200">${escapeHtml(picName)}</strong> &bull; Tidak mengubah Jadwal Default mingguan.</p>
       </div>
-      <button type="button" data-close-modal="modal-pic-schedule-override" class="text-slate-400 hover:text-white text-2xl leading-none px-1">&times;</button>
+      <button type="button" data-close-modal="modal-pic-schedule-override" aria-label="Tutup" class="camvis-modal-close text-slate-400 hover:text-white text-2xl leading-none">&times;</button>
     </div>
 
     <form id="form-pic-schedule-override" class="flex-1 overflow-y-auto p-6 space-y-5">

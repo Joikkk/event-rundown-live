@@ -2,7 +2,7 @@
 <html lang="id" data-theme="light" data-ui-style="glassmorphism">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://cdn.sheetjs.com https://cdn.jsdelivr.net https://*.firebasedatabase.app https://*.firebaseio.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https: wss:; frame-src 'self' https://*.firebaseio.com https://*.firebasedatabase.app; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <title>Camvis — Real-Time Live Rundown Monitor</title>
@@ -87,9 +87,9 @@
         </div>
 
         <!-- Connection Indicator -->
-        <div id="sync-indicator" class="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-elevated border border-line text-xs font-medium text-slate-300" title="Status Koneksi Server Real-Time">
+        <div id="sync-indicator" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-elevated border border-line text-xs font-medium text-slate-300" title="Status Koneksi Server Real-Time">
           <span id="sync-dot" class="w-2 h-2 rounded-full bg-orange-400"></span>
-          <span id="sync-text" class="tracking-wide uppercase text-[11px]">CONNECTING</span>
+          <span id="sync-text" class="hidden sm:inline tracking-wide uppercase text-[11px]">CONNECTING</span>
         </div>
 
         <!-- Master Live Clock -->
@@ -127,12 +127,12 @@
     </div>
 
     <!-- Mobile Sub-Navigation Bar: Rundown Module (Admin Only — History stays here on Mobile) -->
-    <div id="mobile-sub-nav" class="d-none md:hidden border-t border-line bg-surface/90 px-3 py-2 flex items-center gap-2">
-      <button id="nav-monitor-mobile" type="button" class="nav-tab-mobile flex-1 py-2 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-colors">
+    <div id="mobile-sub-nav" class="d-none md:hidden border-t border-line bg-surface/90 px-3 py-1.5 flex items-center gap-2">
+      <button id="nav-monitor-mobile" type="button" class="nav-tab-mobile flex-1 py-1.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-colors">
         <span>Rundown Monitor</span>
         <span id="badge-active-count-mobile" class="font-mono text-[11px] px-1.5 py-0.5 rounded-md bg-canvas">0</span>
       </button>
-      <button id="nav-history-mobile" type="button" class="nav-tab-mobile flex-1 py-2 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-colors">
+      <button id="nav-history-mobile" type="button" class="nav-tab-mobile flex-1 py-1.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-colors">
         <span>History</span>
       </button>
     </div>
@@ -251,12 +251,12 @@
         <button id="nav-member-attendance" type="button" class="member-only d-none camvis-rail-item" title="Absensi &amp; Fee Saya">
           <span class="camvis-rail-icon-wrap">
             <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
-              <rect x="9" y="3" width="6" height="4" rx="1"></rect>
-              <polyline points="9 14 11 16 15 12"></polyline>
+              <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+              <circle cx="8.5" cy="7" r="4"></circle>
+              <polyline points="17 11 19 13 23 9"></polyline>
             </svg>
           </span>
-          <span class="camvis-rail-label">Absensi</span>
+          <span id="nav-member-attendance-label" class="camvis-rail-label">Absensi</span>
         </button>
 
         <button id="nav-member-uang-kas" type="button" class="member-only d-none camvis-rail-item" title="Uang Kas Saya">
@@ -311,7 +311,7 @@
         </svg>
         <div id="global-alert-text" class="leading-relaxed"></div>
       </div>
-      <button id="btn-close-alert" type="button" class="text-red-300 hover:text-white font-bold px-2 py-0.5">&times;</button>
+      <button id="btn-close-alert" type="button" aria-label="Tutup notifikasi" class="camvis-modal-close text-red-300 hover:text-white font-bold">&times;</button>
     </div>
   </div>
 
@@ -480,7 +480,7 @@
 
       <!-- Rundown Table Container -->
       <div class="bg-surface border border-line rounded-2xl overflow-hidden">
-        <div class="overflow-x-auto">
+        <div class="camvis-table-scroll">
           <table class="w-full text-left border-collapse min-w-[780px]">
             <thead>
               <tr class="border-b border-line bg-elevated/70 text-[11px] font-bold uppercase tracking-wider text-slate-400">
@@ -587,7 +587,7 @@
             </div>
 
             <div class="border border-line rounded-xl overflow-hidden bg-canvas/60">
-              <div class="overflow-x-auto">
+              <div class="camvis-table-scroll">
                 <table class="w-full text-left border-collapse min-w-[760px] text-xs">
                   <thead>
                     <tr class="bg-elevated/80 border-b border-line text-[10px] font-bold uppercase tracking-wider text-slate-400">
@@ -839,7 +839,7 @@
     <div class="bg-surface border border-line-strong rounded-2xl max-w-lg w-full max-h-[92vh] shadow-2xl flex flex-col overflow-hidden">
       <div class="px-6 py-4 border-b border-line flex items-center justify-between shrink-0">
         <h3 id="modal-item-title" class="text-base font-bold text-white">Tambah Item Rundown</h3>
-        <button type="button" data-close-modal="modal-item" class="text-slate-400 hover:text-white text-xl leading-none px-1">&times;</button>
+        <button type="button" data-close-modal="modal-item" aria-label="Tutup" class="camvis-modal-close text-slate-400 hover:text-white text-xl leading-none">&times;</button>
       </div>
 
       <form id="form-item" class="p-6 space-y-4 overflow-y-auto flex-1">
@@ -941,7 +941,7 @@
           <h3 id="history-modal-title" class="text-lg font-bold text-white truncate">Detail Riwayat Event</h3>
           <p id="history-modal-subtitle" class="text-xs text-slate-400 mt-0.5 truncate"></p>
         </div>
-        <button type="button" data-close-modal="modal-history-detail" class="text-slate-400 hover:text-white text-2xl leading-none px-1">&times;</button>
+        <button type="button" data-close-modal="modal-history-detail" aria-label="Tutup" class="camvis-modal-close text-slate-400 hover:text-white text-2xl leading-none">&times;</button>
       </div>
       <div id="history-modal-body" class="p-6 overflow-y-auto space-y-5 flex-1">
         <!-- Rendered dynamically -->
@@ -980,7 +980,7 @@
             </svg>
             <span>API Key AI</span>
           </button>
-          <button type="button" data-close-modal="modal-import" class="text-slate-400 hover:text-white text-2xl leading-none px-1">&times;</button>
+          <button type="button" data-close-modal="modal-import" aria-label="Tutup" class="camvis-modal-close text-slate-400 hover:text-white text-2xl leading-none">&times;</button>
         </div>
       </div>
 
@@ -1079,7 +1079,7 @@
           </div>
 
           <div class="border border-line rounded-xl overflow-hidden bg-canvas/60">
-            <div class="overflow-x-auto">
+            <div class="camvis-table-scroll">
               <table class="w-full text-left border-collapse min-w-[760px] text-xs">
                 <thead>
                   <tr class="bg-elevated/80 border-b border-line text-[10px] font-bold uppercase tracking-wider text-slate-400">
@@ -1153,7 +1153,7 @@
           <h3 class="text-base font-bold text-white">Tolak (Decline) Kehadiran PIC</h3>
           <p id="decline-attendance-subtitle" class="text-xs text-slate-400 mt-0.5"></p>
         </div>
-        <button type="button" data-close-modal="modal-decline-attendance" class="text-slate-400 hover:text-white text-xl leading-none px-1">&times;</button>
+        <button type="button" data-close-modal="modal-decline-attendance" aria-label="Tutup" class="camvis-modal-close text-slate-400 hover:text-white text-xl leading-none">&times;</button>
       </div>
       <form id="form-decline-attendance" class="p-6 space-y-4">
         <div id="decline-attendance-error" class="d-none p-3 rounded-lg bg-red-950/80 border border-red-700 text-xs font-medium text-red-200"></div>
@@ -1182,7 +1182,7 @@
           <h3 class="text-base font-bold text-white">Kelola Assign PIC &amp; BPH</h3>
           <p id="edit-event-assign-subtitle" class="text-xs text-slate-400 mt-0.5"></p>
         </div>
-        <button type="button" data-close-modal="modal-edit-event-assign" class="text-slate-400 hover:text-white text-xl leading-none px-1">&times;</button>
+        <button type="button" data-close-modal="modal-edit-event-assign" aria-label="Tutup" class="camvis-modal-close text-slate-400 hover:text-white text-xl leading-none">&times;</button>
       </div>
       <div class="p-6 overflow-y-auto flex-1">
         <div id="edit-event-assign-widget"></div>
@@ -1206,7 +1206,7 @@
           <h3 class="text-base font-bold text-white">Ubah Nama Event Group</h3>
           <p id="rename-evg-subtitle" class="text-xs text-slate-400 mt-0.5"></p>
         </div>
-        <button type="button" data-close-modal="modal-rename-event-group" class="text-slate-400 hover:text-white text-xl leading-none px-1">&times;</button>
+        <button type="button" data-close-modal="modal-rename-event-group" aria-label="Tutup" class="camvis-modal-close text-slate-400 hover:text-white text-xl leading-none">&times;</button>
       </div>
       <form id="form-rename-event-group" class="p-6 space-y-4">
         <div id="rename-evg-error" class="d-none p-3 rounded-lg bg-red-950/80 border border-red-700 text-xs font-medium text-red-200"></div>
@@ -1235,7 +1235,7 @@
           <h3 class="text-base font-bold text-white">Ubah Password Akun</h3>
           <p class="text-xs text-slate-400 mt-0.5">Masukkan password lama untuk verifikasi keamanan sebelum mengatur password baru.</p>
         </div>
-        <button type="button" data-close-modal="modal-change-password" class="text-slate-400 hover:text-white text-xl leading-none px-1">&times;</button>
+        <button type="button" data-close-modal="modal-change-password" aria-label="Tutup" class="camvis-modal-close text-slate-400 hover:text-white text-xl leading-none">&times;</button>
       </div>
       <form id="form-change-password" autocomplete="off" class="p-6 space-y-4">
         <div id="chgpass-error" class="d-none p-3 rounded-lg bg-red-950/80 border border-red-700 text-xs font-medium text-red-200"></div>
@@ -1280,7 +1280,7 @@
           <h3 class="text-base font-bold text-white">Edit Fee &amp; Keterlambatan</h3>
           <p id="edit-fee-late-subtitle" class="text-xs text-slate-400 mt-0.5"></p>
         </div>
-        <button type="button" data-close-modal="modal-edit-fee-late" class="text-slate-400 hover:text-white text-xl leading-none px-1">&times;</button>
+        <button type="button" data-close-modal="modal-edit-fee-late" aria-label="Tutup" class="camvis-modal-close text-slate-400 hover:text-white text-xl leading-none">&times;</button>
       </div>
       <form id="form-edit-fee-late" class="p-6 space-y-4">
         <div id="edit-fee-late-error" class="d-none p-3 rounded-lg bg-red-950/80 border border-red-700 text-xs font-medium text-red-200"></div>

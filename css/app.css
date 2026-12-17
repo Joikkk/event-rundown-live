@@ -250,12 +250,14 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 }
 
 .camvis-login-card {
-  background: transparent;
-  border: 0;
+  background: linear-gradient(180deg, rgba(8, 28, 46, 0.72) 0%, rgba(6, 15, 28, 0.86) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.26);
   border-radius: 1.25rem;
   corner-shape: squircle;
-  padding: 0.5rem 0.25rem 1.25rem;
-  box-shadow: none;
+  padding: 1.35rem 1.15rem 1.35rem;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(125, 211, 252, 0.22);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
 }
 
 .camvis-login-logo {
@@ -267,6 +269,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 }
 
 .camvis-login-field {
+  min-height: 46px;
   background: rgba(6, 14, 27, 0.78);
   border: 1px solid rgba(148, 163, 184, 0.28);
   transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
@@ -337,9 +340,9 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 .camvis-login-footer {
   margin-top: 2rem;
   text-align: center;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
-  color: rgba(148, 163, 184, 0.72);
+  color: #94A3B8;
   letter-spacing: 0.03em;
 }
 
@@ -405,6 +408,8 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     border-right: 1px solid #222A38;
     padding: 0.9rem 0.45rem;
     overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
   }
@@ -1075,7 +1080,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   border: 1px solid transparent;
   cursor: pointer;
   white-space: nowrap;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -3533,16 +3538,16 @@ html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="ligh
   html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .jtb-row {
     background: rgba(255, 255, 255, 0.065) !important;
     border-color: rgba(255, 255, 255, 0.14) !important;
-    backdrop-filter: blur(18px) saturate(135%);
-    -webkit-backdrop-filter: blur(18px) saturate(135%);
+    backdrop-filter: blur(14px) saturate(135%);
+    -webkit-backdrop-filter: blur(14px) saturate(135%);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.12);
   }
   html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] .bg-surface:not(input):not(select):not(textarea):not(button):not(span):not(#jadwal-mini-calendar):not(#camvis-custom-calendar):not(#pic-major-filter-menu),
   html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="light"] .jtb-row {
     background: rgba(255, 255, 255, 0.56) !important;
     border-color: rgba(42, 73, 88, 0.16) !important;
-    backdrop-filter: blur(18px) saturate(130%);
-    -webkit-backdrop-filter: blur(18px) saturate(130%);
+    backdrop-filter: blur(14px) saturate(130%);
+    -webkit-backdrop-filter: blur(14px) saturate(130%);
     box-shadow: 0 8px 22px rgba(42, 73, 88, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.88);
   }
   html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"]):not([data-theme="light"]) .modal-backdrop .bg-surface:not(input):not(select):not(textarea):not(button):not(span) {
@@ -3650,13 +3655,17 @@ html:is(:not([data-ui-style]), [data-ui-style="glassmorphism"])[data-theme="ligh
 
 /* Respect accessibility preference */
 @media (prefers-reduced-motion: reduce) {
-  *,
+  *:not(.animate-spin),
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+  .animate-spin {
+    animation-duration: 2.2s !important;
+    animation-iteration-count: infinite !important;
   }
 }
 
@@ -3798,7 +3807,8 @@ html[data-theme="light"] .rmx-card {
 }
 
 .rmx-scroll {
-  overflow-x: auto;
+  overflow: auto;
+  max-height: min(68vh, 620px);
   -webkit-overflow-scrolling: touch;
 }
 
@@ -3823,21 +3833,30 @@ html[data-theme="light"] .rmx-card {
 @media (max-width: 639px) {
   .rmx-table {
     --rmx-name-w: 144px;
-    --rmx-cell-w: 34px;
-    --rmx-cell-h: 26px;
+    --rmx-cell-w: 38px;
+    --rmx-cell-h: 32px;
   }
   .rmx-table.is-week {
-    --rmx-cell-w: 40px;
+    --rmx-cell-w: 44px;
   }
 }
 
 .rmx-table tbody tr {
   content-visibility: auto;
-  contain-intrinsic-size: auto 31px;
+  contain-intrinsic-size: auto 35px;
 }
 .rmx-table thead,
 .rmx-table th {
   background-color: transparent;
+}
+.rmx-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background-color: #0D1C26;
+}
+html[data-theme="light"] .rmx-table thead th {
+  background-color: #F5F2EB;
 }
 
 .rmx-sticky-name {
@@ -3864,11 +3883,11 @@ html[data-theme="light"] .rmx-card {
   -webkit-backdrop-filter: none !important;
   box-shadow: none !important;
 }
-thead .rmx-sticky-name {
-  z-index: 3;
+.rmx-table thead th.rmx-sticky-name {
+  z-index: 6;
   height: auto;
   color: #CBD5E1;
-  font-size: 10px;
+  font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
@@ -3877,7 +3896,7 @@ html[data-theme="light"] .rmx-sticky-name {
   color: #1D3540;
   border-right-color: rgba(42, 73, 88, 0.16);
 }
-html[data-theme="light"] thead .rmx-sticky-name {
+html[data-theme="light"] .rmx-table thead th.rmx-sticky-name {
   color: #2A4958;
 }
 
@@ -3919,9 +3938,17 @@ html[data-theme="light"] .rmx-date-th.is-sel {
   corner-shape: squircle;
   cursor: pointer;
   padding: 0;
+  text-align: center;
+  vertical-align: middle;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  color: #FFFFFF;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35);
+  user-select: none;
 }
-.rmx-y { background: #22C55E; }
-.rmx-n { background: #EF4444; }
+.rmx-y { background: #15803D; }
+.rmx-n { background: #DC2626; }
 .rmx-e { background: #2563EB; }
 .rmx-f { background: #7C3AED; }
 .rmx-ef { background: linear-gradient(135deg, #2563EB 50%, #7C3AED 50%); }
@@ -3950,5 +3977,144 @@ html[data-theme="light"] .rmx-detail-bar {
   border-bottom-color: rgba(42, 73, 88, 0.14);
   background-color: rgba(247, 244, 238, 0.65);
   color: #2A4958;
+}
+
+/* Shared scrollable table container with sticky header */
+.camvis-table-scroll {
+  overflow: auto;
+  max-height: min(68vh, 620px);
+  -webkit-overflow-scrolling: touch;
+}
+.camvis-table-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background-color: #0D1C26;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+html[data-theme="light"] .camvis-table-scroll thead th {
+  background-color: #F5F2EB;
+  color: #2A4958;
+}
+
+/* Standardized accessible modal close hit area */
+.camvis-modal-close {
+  min-width: 40px;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.camvis-modal-close:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+html[data-theme="light"] .camvis-modal-close:hover {
+  background-color: rgba(42, 73, 88, 0.08);
+}
+
+/* Fixed-viewport popover for table row and card action menus */
+details.camvis-row-menu > summary {
+  list-style: none;
+  cursor: pointer;
+}
+details.camvis-row-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.camvis-row-menu-pop {
+  position: fixed;
+  z-index: 90;
+  min-width: 170px;
+  max-width: calc(100vw - 24px);
+  padding: 0.375rem;
+  border-radius: 0.875rem;
+  background-color: rgba(13, 28, 38, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.48);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+html[data-theme="light"] .camvis-row-menu-pop {
+  background-color: rgba(255, 255, 255, 0.96);
+  border-color: rgba(42, 73, 88, 0.18);
+  box-shadow: 0 14px 32px rgba(42, 73, 88, 0.18);
+  color: #1D3540;
+}
+
+/* Micro-text legibility floor & cleaner wrapping */
+.text-\[9px\],
+.text-\[10px\] {
+  font-size: 0.6875rem;
+  line-height: 1.35;
+}
+h1, h2, h3, .camvis-page-title {
+  text-wrap: balance;
+}
+p {
+  text-wrap: pretty;
+}
+
+/* Compact desktop clearance for shorter laptop viewports */
+@media (min-width: 768px) and (max-height: 780px) {
+  body.has-desktop-rail {
+    padding-top: 122px;
+  }
+  .camvis-side-rail {
+    top: 66px;
+  }
+  body.has-desktop-rail main {
+    padding-top: 0.75rem;
+    padding-bottom: 1.5rem;
+  }
+}
+
+/* Tighter 5-tab Member mobile bottom navigation spacing on compact widths */
+@media (max-width: 390px) {
+  .camvis-compact-bnav-inner[data-cols="5"] {
+    gap: 0.125rem;
+    padding-left: 0.25rem;
+    padding-right: 0.25rem;
+  }
+  .camvis-compact-bnav-inner[data-cols="5"] .camvis-compact-bnav-btn {
+    padding: 0.35rem 0.125rem;
+  }
+  .camvis-compact-bnav-inner[data-cols="5"] .camvis-compact-bnav-label {
+    font-size: 9.5px;
+    letter-spacing: -0.01em;
+  }
+}
+
+/* Explicit utilities replacing Tailwind classes not present in prebuilt css/tailwind.css */
+.camvis-login-eye-btn {
+  min-width: 40px;
+  min-height: 40px;
+  margin: -0.5rem -0.5rem -0.5rem 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.5rem;
+}
+.camvis-login-forgot-btn {
+  min-height: 36px;
+  margin-right: -0.5rem;
+}
+.camvis-login-signup-btn {
+  min-height: 44px;
+}
+details.camvis-collapsible > summary::-webkit-details-marker {
+  display: none;
+}
+details.camvis-collapsible[open] > summary .camvis-chevron {
+  transform: rotate(180deg);
+}
+.camvis-row-menu-pop button:hover {
+  background-color: rgba(255, 255, 255, 0.10);
+}
+html[data-theme="light"] .camvis-row-menu-pop button:hover {
+  background-color: rgba(42, 73, 88, 0.08);
 }
 

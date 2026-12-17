@@ -462,7 +462,7 @@ function openMobileMenuSheet() {
   if (isMasterUser()) {
     menuItems.push({
       route: 'accounts',
-      label: 'Kelola Akun',
+      label: 'Accounts',
       active: state.view === 'accounts' || state.view === 'account-detail' || state.view === 'account-logs',
       icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
@@ -507,7 +507,7 @@ function openMobileMenuSheet() {
   }
 
   const rowsHtml = menuItems.map((item) => `
-    <button type="button" data-action="mobile-menu-sheet-nav" data-route="${item.route}"
+    <button type="button" data-action="mobile-menu-sheet-nav" data-route="${item.route}"${item.active ? ' aria-current="page"' : ''}
       class="camvis-sheet-row${item.active ? ' is-active' : ''}">
       <div class="camvis-sheet-row-left">
         <span class="camvis-sheet-icon-box">
@@ -670,7 +670,7 @@ function renderMobileBottomNav() {
   if (hasPermission('picAttendanceRead')) {
     compactTabs.push({
       action: 'bottom-nav-absensi',
-      label: 'Rekap',
+      label: 'Absensi',
       active: isAbsensiActive,
       icon: `<svg class="camvis-compact-bnav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <rect width="8" height="4" x="8" y="2" rx="1" ry="1"></rect>
@@ -696,7 +696,7 @@ function renderMobileBottomNav() {
   });
 
   const compactHtml = compactTabs.map((t) => `
-    <button type="button" data-action="${t.action}" class="camvis-compact-bnav-btn${t.active ? ' is-active' : ''}">
+    <button type="button" data-action="${t.action}"${t.active ? ' aria-current="page"' : ''} class="camvis-compact-bnav-btn${t.active ? ' is-active' : ''}">
       ${t.icon}
       <span class="camvis-compact-bnav-label">${t.label}</span>
       ${t.active ? '<span class="camvis-compact-bnav-bar"></span>' : ''}
@@ -728,7 +728,7 @@ function renderMemberMobileBottomNav() {
       action: 'bottom-nav-monitor',
       label: 'Monitor',
       active: state.view === 'monitor' || state.view === 'room',
-      icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      icon: `<svg class="camvis-compact-bnav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <rect x="2" y="3" width="20" height="14" rx="2"></rect>
         <line x1="8" y1="21" x2="16" y2="21"></line>
         <line x1="12" y1="17" x2="12" y2="21"></line>
@@ -738,7 +738,7 @@ function renderMemberMobileBottomNav() {
       action: 'member-open-edufair',
       label: 'Edufair',
       active: state.view === 'my-edufair',
-      icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      icon: `<svg class="camvis-compact-bnav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <path d="M14 22v-4a2 2 0 1 0-4 0v4"></path>
         <path d="m18 10 4 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-8l4-2"></path>
         <path d="M18 5v17"></path>
@@ -751,7 +751,7 @@ function renderMemberMobileBottomNav() {
       action: 'member-open-attendance',
       label: 'Absensi',
       active: state.view === 'my-attendance',
-      icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      icon: `<svg class="camvis-compact-bnav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
         <rect x="9" y="3" width="6" height="4" rx="1"></rect>
         <polyline points="9 14 11 16 15 12"></polyline>
@@ -761,7 +761,7 @@ function renderMemberMobileBottomNav() {
       action: 'member-open-uang-kas',
       label: 'Uang Kas',
       active: state.view === 'my-uang-kas',
-      icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      icon: `<svg class="camvis-compact-bnav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <rect x="2" y="6" width="20" height="12" rx="2"></rect>
         <circle cx="12" cy="12" r="2.5"></circle>
         <path d="M6 12h.01M18 12h.01"></path>
@@ -771,7 +771,7 @@ function renderMemberMobileBottomNav() {
       action: 'member-open-profile',
       label: 'Profile',
       active: state.view === 'my-profile',
-      icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      icon: `<svg class="camvis-compact-bnav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
         <circle cx="12" cy="7" r="4"></circle>
       </svg>`
@@ -780,10 +780,10 @@ function renderMemberMobileBottomNav() {
 
   root.innerHTML = `
     <nav aria-label="Navigasi Bawah Member" class="camvis-compact-bnav">
-      <div class="camvis-compact-bnav-inner" style="grid-template-columns:repeat(5,minmax(0,1fr));">
+      <div class="camvis-compact-bnav-inner" data-cols="5" style="grid-template-columns:repeat(5,minmax(0,1fr));">
         ${tabs.map((t) => `
-          <button type="button" data-action="${t.action}" class="camvis-compact-bnav-btn${t.active ? ' is-active' : ''}">
-            <span class="camvis-compact-bnav-icon">${t.icon}</span>
+          <button type="button" data-action="${t.action}"${t.active ? ' aria-current="page"' : ''} class="camvis-compact-bnav-btn${t.active ? ' is-active' : ''}">
+            ${t.icon}
             <span class="camvis-compact-bnav-label">${t.label}</span>
             ${t.active ? '<span class="camvis-compact-bnav-bar"></span>' : ''}
           </button>

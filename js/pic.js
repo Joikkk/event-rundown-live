@@ -1271,13 +1271,27 @@ function ensurePicDataViewMounted() {
         </div>
       </div>
 
-      <div id="pic-data-footer" class="text-xs text-slate-500"></div>
+      <div id="pic-data-footer" class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400"></div>
     `;
+
+    const footerEl = document.getElementById('pic-data-footer');
+    if (footerEl) {
+      footerEl.addEventListener('click', (e) => {
+        const btn = e.target?.closest?.('[data-action="pic-data-load-more"]');
+        if (!btn) return;
+        const loadAll = btn.dataset.all === '1';
+        state.picVisibleLimit = loadAll
+          ? Math.max(40, Object.keys(state.pics || {}).length)
+          : (Number(state.picVisibleLimit) || 40) + 40;
+        renderPicDataView();
+      });
+    }
 
     const searchEl = document.getElementById('pic-data-search');
     if (searchEl) {
       searchEl.addEventListener('input', (e) => {
         state.picSearch = e.target.value;
+        state.picVisibleLimit = 40;
         renderPicDataView();
       });
     }
@@ -1285,6 +1299,7 @@ function ensurePicDataViewMounted() {
     if (genFilterEl) {
       genFilterEl.addEventListener('change', (e) => {
         state.picGenFilter = e.target.value || 'all';
+        state.picVisibleLimit = 40;
         renderPicDataView();
       });
     }
@@ -1292,6 +1307,7 @@ function ensurePicDataViewMounted() {
     if (sortEl) {
       sortEl.addEventListener('change', (e) => {
         state.picSort = e.target.value;
+        state.picVisibleLimit = 40;
         renderPicDataView();
       });
     }
@@ -1490,7 +1506,9 @@ function renderPicDataView() {
   }
 
   emptyEl.classList.add('d-none');
-  rowsEl.innerHTML = filtered.map((pic) => {
+  const visibleLimit = Math.max(40, Number(state.picVisibleLimit) || 40);
+  const visibleItems = filtered.slice(0, visibleLimit);
+  rowsEl.innerHTML = visibleItems.map((pic) => {
     const cachedProf = state.picProfilesCache[pic.id];
     const photoUrl = getSafePhotoDataUrl(cachedProf?.photoDataUrl);
     const pendingAttr = !cachedProf ? ` data-pic-avatar-pending="1"` : '';
@@ -1499,7 +1517,7 @@ function renderPicDataView() {
       ? `<div class="text-xs text-slate-400 truncate">${escapeHtml(pic.majorName)}</div>`
       : `<div class="text-xs text-slate-500 italic">Jurusan belum diatur</div>`;
     return `
-    <div data-action="open-pic-detail" data-pic-id="${escapeHtml(pic.id)}" class="group px-5 py-3.5 hover:bg-elevated/55 flex items-center justify-between gap-4 cursor-pointer transition-colors">
+    <button type="button" data-action="open-pic-detail" data-pic-id="${escapeHtml(pic.id)}" class="w-full text-left group px-5 py-3.5 hover:bg-elevated/55 flex items-center justify-between gap-4 cursor-pointer transition-colors">
       <div class="flex items-center gap-3.5 min-w-0">
         ${avatarHtml}
         <div class="min-w-0">
@@ -1512,19 +1530,36 @@ function renderPicDataView() {
         </div>
       </div>
 
-      <button type="button" data-action="open-pic-detail" data-pic-id="${escapeHtml(pic.id)}" class="w-9 h-9 rounded-lg bg-brand/10 group-hover:bg-brand/20 border border-brand/25 text-brand flex items-center justify-center shrink-0 transition-colors" title="Lihat Detail &amp; Edit PIC">
+      <span aria-hidden="true" class="w-9 h-9 rounded-lg bg-brand/10 group-hover:bg-brand/20 border border-brand/25 text-brand flex items-center justify-center shrink-0 transition-colors" title="Lihat Detail &amp; Edit PIC">
         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
           <polyline points="9 18 15 12 9 6"></polyline>
         </svg>
-      </button>
-    </div>
+      </span>
+    </button>
   `;
   }).join('');
 
   observeVisiblePicAvatars(rowsEl);
 
   if (footerEl) {
-    footerEl.textContent = `Menampilkan 1–${filtered.length} dari ${totalAll} PIC`;
+    const remaining = filtered.length - visibleItems.length;
+    if (remaining > 0) {
+      footerEl.innerHTML = `
+        <span>Menampilkan 1–${visibleItems.length} dari ${filtered.length} PIC${filtered.length !== totalAll ? ` (total ${totalAll})` : ''}</span>
+        <div class="flex items-center gap-2">
+          <button type="button" data-action="pic-data-load-more"
+            class="px-3 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line text-xs font-bold text-slate-200 transition-colors">
+            Tampilkan +${Math.min(40, remaining)} (${remaining} tersisa)
+          </button>
+          <button type="button" data-action="pic-data-load-more" data-all="1"
+            class="px-3 py-1.5 rounded-lg bg-brand/15 hover:bg-brand/25 border border-brand/40 text-xs font-bold text-brand-soft transition-colors">
+            Lihat Semua (${filtered.length})
+          </button>
+        </div>
+      `;
+    } else {
+      footerEl.textContent = `Menampilkan 1–${visibleItems.length} dari ${filtered.length} PIC${filtered.length !== totalAll ? ` (total ${totalAll})` : ''}`;
+    }
   }
 }
 
@@ -1871,7 +1906,7 @@ function renderPicFormModal() {
         <h3 class="text-base font-bold text-white">${isEdit ? 'Edit Data &amp; Jadwal PIC' : 'Tambah PIC Baru'}</h3>
         <p class="text-xs text-slate-400 mt-0.5">Data profil, jadwal mingguan, dan data pelengkap disimpan terpisah namun terhubung otomatis.</p>
       </div>
-      <button type="button" data-close-modal="modal-pic-form" class="text-slate-400 hover:text-white text-2xl leading-none px-1">&times;</button>
+      <button type="button" data-close-modal="modal-pic-form" aria-label="Tutup" class="camvis-modal-close text-slate-400 hover:text-white text-2xl leading-none">&times;</button>
     </div>
 
     <form id="form-pic-editor" class="flex-1 overflow-y-auto p-6 space-y-6">
@@ -2822,18 +2857,18 @@ function getMatrixCellState(ctx, picRow, iso) {
   if (hasEvent && hasEdufair) {
     const ev = sync?.events?.length ? sync.events.join(', ') : 'Event';
     const ef = sync?.edufairs?.length ? sync.edufairs.join(', ') : 'Edufair';
-    return { cls: 'rmx-ef', badge: 'Event + Edufair', color: '#38BDF8', statusText: `${ev} & ${ef}` };
+    return { cls: 'rmx-ef', badge: 'Event + Edufair', color: '#38BDF8', glyph: 'E+', statusText: `${ev} & ${ef}` };
   }
   if (hasEdufair) {
-    return { cls: 'rmx-f', badge: 'Edufair', color: '#A78BFA', statusText: sync?.edufairs?.length ? sync.edufairs.join(', ') : 'Edufair' };
+    return { cls: 'rmx-f', badge: 'Edufair', color: '#A78BFA', glyph: 'F', statusText: sync?.edufairs?.length ? sync.edufairs.join(', ') : 'Edufair' };
   }
   if (hasEvent) {
-    return { cls: 'rmx-e', badge: 'Event', color: '#60A5FA', statusText: sync?.events?.length ? `Event: ${sync.events.join(', ')}` : 'Event' };
+    return { cls: 'rmx-e', badge: 'Event', color: '#60A5FA', glyph: 'E', statusText: sync?.events?.length ? `Event: ${sync.events.join(', ')}` : 'Event' };
   }
   if (isNo) {
-    return { cls: 'rmx-n', badge: 'Tidak Bisa', color: '#F87171', statusText: 'Tidak Bisa' };
+    return { cls: 'rmx-n', badge: 'Tidak Bisa', color: '#F87171', glyph: '✕', statusText: 'Tidak Bisa' };
   }
-  return { cls: 'rmx-y', badge: 'Bisa', color: '#4ADE80', statusText: 'Bisa' };
+  return { cls: 'rmx-y', badge: 'Bisa', color: '#4ADE80', glyph: '✓', statusText: 'Bisa' };
 }
 
 function renderRegulerMatrixTableHtml(ctx, query = '') {
@@ -2865,8 +2900,8 @@ function renderRegulerMatrixTableHtml(ctx, query = '') {
             const isToday = iso === today;
             return `
               <th class="rmx-date-th" data-d="${iso}">
-                <div style="font-family:ui-monospace,monospace;font-variant-numeric:tabular-nums;font-size:11px;font-weight:800;line-height:1.1;${isToday ? 'text-decoration:underline;text-underline-offset:2px;' : ''}">${Number(dStr)}</div>
-                <div style="font-size:9px;font-weight:600;opacity:0.75;margin-top:2px;">${MATRIX_DAY_SHORT[dow]}</div>
+                <div style="font-family:ui-monospace,monospace;font-variant-numeric:tabular-nums;font-size:12px;font-weight:800;line-height:1.1;${isToday ? 'text-decoration:underline;text-underline-offset:2px;' : ''}">${Number(dStr)}</div>
+                <div style="font-size:11px;font-weight:600;opacity:0.82;margin-top:2px;">${MATRIX_DAY_SHORT[dow]}</div>
               </th>
             `;
           }).join('')}
@@ -2878,7 +2913,8 @@ function renderRegulerMatrixTableHtml(ctx, query = '') {
             <td class="rmx-sticky-name">${escapeHtml(r.name)}</td>
             ${ctx.visibleDates.map((iso) => {
               const cell = getMatrixCellState(ctx, r, iso);
-              return `<td class="rmx-c ${cell.cls}" data-p="${escapeHtml(r.id)}" data-d="${iso}"></td>`;
+              const cellLabel = `${r.name} • ${iso}: ${cell.statusText}`;
+              return `<td class="rmx-c ${cell.cls}" data-p="${escapeHtml(r.id)}" data-d="${iso}" title="${escapeHtml(cellLabel)}" aria-label="${escapeHtml(cellLabel)}">${cell.glyph}</td>`;
             }).join('')}
           </tr>
         `).join('')}
@@ -2957,16 +2993,16 @@ function renderJadwalRegulerSubViewHtml() {
           </div>
           <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
             <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-canvas border border-line text-slate-200">
-              <span class="w-3 h-3 rounded-sm inline-block" style="background:#22C55E;"></span>Bisa
+              <span class="w-4 h-4 rounded-sm inline-flex items-center justify-center text-[10px] font-extrabold text-white leading-none" style="background:#15803D;">&#10003;</span>Bisa
             </span>
             <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-canvas border border-line text-slate-200">
-              <span class="w-3 h-3 rounded-sm inline-block" style="background:#EF4444;"></span>Tidak Bisa
+              <span class="w-4 h-4 rounded-sm inline-flex items-center justify-center text-[10px] font-extrabold text-white leading-none" style="background:#DC2626;">&#10005;</span>Tidak Bisa
             </span>
             <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-canvas border border-line text-slate-200">
-              <span class="w-3 h-3 rounded-sm inline-block" style="background:#2563EB;"></span>Event
+              <span class="w-4 h-4 rounded-sm inline-flex items-center justify-center text-[10px] font-extrabold text-white leading-none" style="background:#2563EB;">E</span>Event
             </span>
             <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-canvas border border-line text-slate-200">
-              <span class="w-3 h-3 rounded-sm inline-block" style="background:#7C3AED;"></span>Edufair
+              <span class="w-4 h-4 rounded-sm inline-flex items-center justify-center text-[10px] font-extrabold text-white leading-none" style="background:#7C3AED;">F</span>Edufair
             </span>
           </div>
         </div>
@@ -2974,7 +3010,7 @@ function renderJadwalRegulerSubViewHtml() {
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-2.5 pt-3 border-t border-line/70">
           <div class="flex flex-wrap items-center gap-1.5">
             <button type="button" data-action="reguler-matrix-view" data-view="week"
-              class="px-3 py-1.5 rounded-lg border text-xs font-bold transition-colors ${
+              class="px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors ${
                 viewMode === 'week'
                   ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
                   : 'bg-canvas border-line text-slate-300 hover:text-white'
@@ -2982,7 +3018,7 @@ function renderJadwalRegulerSubViewHtml() {
               Mingguan
             </button>
             <button type="button" data-action="reguler-matrix-view" data-view="month"
-              class="px-3 py-1.5 rounded-lg border text-xs font-bold transition-colors ${
+              class="px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors ${
                 viewMode === 'month'
                   ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
                   : 'bg-canvas border-line text-slate-300 hover:text-white'

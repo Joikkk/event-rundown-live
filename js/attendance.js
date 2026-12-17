@@ -3519,6 +3519,7 @@ const kasState = {
   payNoteInput: '',
   selectedPicId: '',
   editingBsReturnId: '',
+  editingTarget: false,
   bsOpen: false,
   manualLogOpen: false,
   unsubs: [],
@@ -3904,15 +3905,27 @@ function renderUangKasLedgerHtml({ readOnly = false } = {}) {
           <div class="text-[11px] text-slate-400 mt-1">Masuk ${escapeHtml(formatRupiah(summary.totalIn))} • Keluar ${escapeHtml(formatRupiah(summary.totalOut))}</div>
         </div>
         <div class="bg-surface border border-line rounded-2xl p-4">
-          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Target Uang Kas / PIC</div>
+          <div class="flex items-center justify-between gap-2">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Target Uang Kas / PIC</div>
+            ${canEditThisGen && !kasState.editingTarget ? `
+              <button type="button" data-action="kas-toggle-target-edit"
+                class="px-2 py-0.5 rounded-md bg-elevated hover:bg-slate-700 border border-line text-[11px] font-bold text-slate-200 transition-colors">
+                Ubah
+              </button>
+            ` : ''}
+          </div>
           <div class="font-mono text-xl font-extrabold text-white mt-1 tabular-nums">${escapeHtml(formatRupiah(summary.targetAmount))}</div>
-          ${canEditThisGen ? `
+          ${canEditThisGen && kasState.editingTarget ? `
             <div class="flex items-center gap-1.5 mt-2">
               <input id="kas-target-input" type="number" min="0" step="1000" value="${summary.targetAmount}"
                 class="flex-1 min-w-0 px-2 py-1 rounded-lg bg-canvas border border-line text-xs font-mono text-white focus:border-brand focus:outline-none" />
               <button type="button" data-action="kas-save-target" data-gen="${escapeHtml(selectedGen)}"
                 class="shrink-0 px-2.5 py-1 rounded-lg bg-brand/15 hover:bg-brand/25 border border-brand/40 text-brand-soft text-[11px] font-bold">
                 Simpan
+              </button>
+              <button type="button" data-action="kas-toggle-target-edit"
+                class="shrink-0 px-2 py-1 rounded-lg bg-elevated border border-line text-[11px] font-bold text-slate-300">
+                Batal
               </button>
             </div>
           ` : ''}
@@ -4451,6 +4464,14 @@ async function handleKasAction(action, actionEl) {
     if (action === 'kas-select-gen') {
       kasState.selectedGen = gen;
       kasState.selectedPicId = '';
+      kasState.editingTarget = false;
+      scheduleRender();
+      return;
+    }
+
+    if (action === 'kas-toggle-target-edit') {
+      if (!canManageUangKas()) return;
+      kasState.editingTarget = !kasState.editingTarget;
       scheduleRender();
       return;
     }
@@ -4553,7 +4574,9 @@ async function handleKasAction(action, actionEl) {
       const prevAmt = sanitizeFeeAmount(kasState.ledgers?.[gen]?.targetAmount ?? 0);
       const persistTarget = async () => {
         await update(ref(db, `uangKas/ledgers/${gen}`), { targetAmount: amt, updatedAt: serverNow(), updatedBy: actor });
+        kasState.editingTarget = false;
         showToast(`Target Uang Kas ${gen} disimpan: ${formatRupiah(amt)}.`, 'success');
+        scheduleRender();
       };
       if (prevAmt > 0 && amt !== prevAmt) {
         openConfirm({

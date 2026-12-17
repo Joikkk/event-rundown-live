@@ -779,7 +779,7 @@ function openSectionModal(secId = null) {
               <p class="text-[11px] text-slate-400 truncate">Kelompok pertanyaan untuk form pendaftar</p>
             </div>
           </div>
-          <button type="button" data-action="fb-close-modal" class="text-slate-400 hover:text-white text-xl leading-none px-1">&times;</button>
+          <button type="button" data-action="fb-close-modal" aria-label="Tutup" class="camvis-modal-close text-slate-400 hover:text-white text-xl leading-none">&times;</button>
         </div>
         <div class="p-6 space-y-4 overflow-y-auto">
           <div>
@@ -828,7 +828,7 @@ function openFieldModal(secId, fieldId = null) {
               <p class="text-[11px] text-slate-400 truncate">Sub-folder: ${escapeHtml(sec.title || '-')}</p>
             </div>
           </div>
-          <button type="button" data-action="fb-close-modal" class="text-slate-400 hover:text-white text-xl leading-none px-1">&times;</button>
+          <button type="button" data-action="fb-close-modal" aria-label="Tutup" class="camvis-modal-close text-slate-400 hover:text-white text-xl leading-none">&times;</button>
         </div>
         <div class="p-6 space-y-4 overflow-y-auto">
           <div>
@@ -1173,7 +1173,7 @@ async function handleFormBuilderAction(action, actionEl) {
                   <p class="text-[11px] text-slate-400 truncate">Skala penilaian 1&ndash;5 per tahap</p>
                 </div>
               </div>
-              <button type="button" data-action="fb-close-modal" class="text-slate-400 hover:text-white text-xl leading-none px-1">&times;</button>
+              <button type="button" data-action="fb-close-modal" aria-label="Tutup" class="camvis-modal-close text-slate-400 hover:text-white text-xl leading-none">&times;</button>
             </div>
             <div class="p-6 space-y-4 overflow-y-auto">
               <div>
@@ -1438,7 +1438,7 @@ function openStageModal(stageKey = null) {
               <p class="text-[11px] text-slate-400 truncate">Atur nama tahap, jadwal, absensi, dan jumlah penilai</p>
             </div>
           </div>
-          <button type="button" data-action="fb-close-modal" class="text-slate-400 hover:text-white text-xl leading-none px-1">&times;</button>
+          <button type="button" data-action="fb-close-modal" aria-label="Tutup" class="camvis-modal-close text-slate-400 hover:text-white text-xl leading-none">&times;</button>
         </div>
         <div class="p-6 space-y-4 overflow-y-auto">
           <div>

@@ -302,12 +302,12 @@ function renderLoginPaneHtml(oprecOpen, genLabel) {
             <input id="lp-login-password" type="password" required autocomplete="current-password"
               placeholder="Password"
               class="camvis-login-input text-sm" />
-            <button id="lp-toggle-pass" type="button" class="text-slate-400 hover:text-white transition-colors shrink-0 p-1" aria-label="Tampilkan atau sembunyikan password">
+            <button id="lp-toggle-pass" type="button" class="camvis-login-eye-btn text-slate-400 hover:text-white transition-colors shrink-0" aria-label="Tampilkan atau sembunyikan password">
               ${eyeToggleIconsHtml('lp')}
             </button>
           </div>
-          <div class="flex justify-end mt-2">
-            <button id="lp-btn-forgot" type="button" class="text-xs font-semibold text-brand-soft hover:text-white transition-colors">
+          <div class="flex justify-end mt-1">
+            <button id="lp-btn-forgot" type="button" class="camvis-login-forgot-btn inline-flex items-center py-1.5 px-2 rounded-lg text-xs font-semibold text-brand-soft hover:text-white transition-colors">
               Lupa Password?
             </button>
           </div>
@@ -328,7 +328,7 @@ function renderLoginPaneHtml(oprecOpen, genLabel) {
         <div class="mt-5 pt-4 border-t border-line/70 space-y-2.5 text-center">
           <p class="text-xs text-slate-400">Open Recruitment sedang dibuka!</p>
           <button id="lp-btn-open-signup" type="button"
-            class="w-full py-3 px-4 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/50 text-emerald-200 hover:text-white text-xs sm:text-sm font-bold transition-colors flex items-center justify-center gap-2">
+            class="camvis-login-signup-btn w-full py-3 px-4 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/50 text-emerald-200 hover:text-white text-xs sm:text-sm font-bold transition-colors flex items-center justify-center gap-2">
             <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
               <circle cx="8.5" cy="7" r="4"></circle>
@@ -439,7 +439,7 @@ function renderSignupPaneHtml(genLabel, deadlineText) {
             <input id="lp-signup-pass" type="password" required minlength="6" autocomplete="new-password"
               placeholder="Minimal 6 karakter"
               class="camvis-login-input text-sm" />
-            <button id="lp-toggle-signup-pass" type="button" class="text-slate-400 hover:text-white transition-colors shrink-0 p-1" aria-label="Tampilkan atau sembunyikan password">
+            <button id="lp-toggle-signup-pass" type="button" class="camvis-login-eye-btn text-slate-400 hover:text-white transition-colors shrink-0" aria-label="Tampilkan atau sembunyikan password">
               ${eyeToggleIconsHtml('lps')}
             </button>
           </div>
@@ -455,7 +455,7 @@ function renderSignupPaneHtml(genLabel, deadlineText) {
             <input id="lp-signup-pass2" type="password" required minlength="6" autocomplete="new-password"
               placeholder="Ulangi password"
               class="camvis-login-input text-sm" />
-            <button id="lp-toggle-signup-pass2" type="button" class="text-slate-400 hover:text-white transition-colors shrink-0 p-1" aria-label="Tampilkan atau sembunyikan konfirmasi password">
+            <button id="lp-toggle-signup-pass2" type="button" class="camvis-login-eye-btn text-slate-400 hover:text-white transition-colors shrink-0" aria-label="Tampilkan atau sembunyikan konfirmasi password">
               ${eyeToggleIconsHtml('lps2')}
             </button>
           </div>

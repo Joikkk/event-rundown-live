@@ -659,32 +659,42 @@ function renderListEdufairTabHtml(sortedItems, todayStr) {
                     ) : ''}
 
                     ${canEditItem ? `
-                      <button type="button" data-action="edufair-toggle-detail-edit" data-id="${escapeHtml(item.id)}"
-                        class="px-2.5 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-[11px] font-bold text-slate-200">
-                        ${isEditingDetail ? 'Tutup Edit' : 'Edit'}
-                      </button>
                       <button type="button" data-action="edufair-toggle-pic-edit" data-id="${escapeHtml(item.id)}"
                         class="px-2.5 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-[11px] font-bold text-slate-200">
                         ${isEditingPics ? 'Tutup PIC' : 'Atur PIC'}
                       </button>
                     ` : ''}
 
-                    ${canManage && !isClearLocked && !isReqPending && !isReqDeclined ? `
-                      <button type="button" data-action="edufair-toggle-cancel" data-id="${escapeHtml(item.id)}"
-                        class="px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors ${
-                          isCancelled
-                            ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-300'
-                            : 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-400/40 text-amber-300'
-                        }">
-                        ${isCancelled ? 'Aktifkan' : 'Cancel'}
-                      </button>
-                    ` : ''}
-
-                    ${canDelete ? `
-                      <button type="button" data-action="edufair-delete" data-id="${escapeHtml(item.id)}"
-                        class="px-2.5 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-[11px] font-bold text-red-300">
-                        Hapus
-                      </button>
+                    ${(canEditItem || (canManage && !isClearLocked && !isReqPending && !isReqDeclined) || canDelete) ? `
+                      <details class="camvis-row-menu relative inline-block text-left">
+                        <summary aria-label="Menu Aksi Edufair" class="px-2.5 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-[11px] font-bold text-slate-200 select-none inline-flex items-center gap-1">
+                          <span>&#8943;</span>
+                        </summary>
+                        <div class="camvis-row-menu-pop flex flex-col gap-1">
+                          ${canEditItem ? `
+                            <button type="button" data-action="edufair-toggle-detail-edit" data-id="${escapeHtml(item.id)}"
+                              class="w-full text-left px-2.5 py-2 rounded-lg text-xs font-bold text-slate-200 transition-colors">
+                              ${isEditingDetail ? 'Tutup Edit' : 'Edit Jadwal'}
+                            </button>
+                          ` : ''}
+                          ${canManage && !isClearLocked && !isReqPending && !isReqDeclined ? `
+                            <button type="button" data-action="edufair-toggle-cancel" data-id="${escapeHtml(item.id)}"
+                              class="w-full text-left px-2.5 py-2 rounded-lg text-xs font-bold transition-colors ${
+                                isCancelled
+                                  ? 'text-emerald-300 hover:bg-emerald-500/15'
+                                  : 'text-amber-300 hover:bg-amber-500/15'
+                              }">
+                              ${isCancelled ? 'Aktifkan' : 'Cancel'}
+                            </button>
+                          ` : ''}
+                          ${canDelete ? `
+                            <button type="button" data-action="edufair-delete" data-id="${escapeHtml(item.id)}"
+                              class="w-full text-left px-2.5 py-2 rounded-lg text-xs font-bold text-red-300 hover:bg-red-500/15 transition-colors">
+                              Hapus
+                            </button>
+                          ` : ''}
+                        </div>
+                      </details>
                     ` : ''}
                   </div>
                 </div>
@@ -1119,13 +1129,17 @@ function renderAbsenEdufairTabHtml(allItems, { startDate: extStart = '', endDate
 
       ${blocks.length === 0
         ? '<div class="bg-surface border border-line rounded-2xl p-8 text-center text-sm text-slate-400">Belum ada PIC yang memiliki absen Diluar Incharge pada rentang tanggal ini.</div>'
-        : blocks.map((blk) => {
+        : blocks.map((blk, idx) => {
           const rekLine = `${blk.bankAcc || '-'}${blk.bankHolder ? ` A/N ${blk.bankHolder}` : ''}`;
+          const defaultOpen = blocks.length <= 12 || idx < 5;
           return `
-            <div class="bg-surface border border-line rounded-2xl overflow-hidden">
-              <div class="px-4 sm:px-5 py-3.5 border-b border-line flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-canvas/50">
+            <details class="camvis-collapsible bg-surface border border-line rounded-2xl overflow-hidden" ${defaultOpen ? 'open' : ''}>
+              <summary class="px-4 sm:px-5 py-3.5 border-b border-line flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-canvas/50 cursor-pointer list-none select-none">
                 <div class="min-w-0">
-                  <h3 class="text-sm sm:text-base font-extrabold text-white">${escapeHtml(blk.name)}</h3>
+                  <div class="flex items-center gap-2">
+                    <h3 class="text-sm sm:text-base font-extrabold text-white truncate">${escapeHtml(blk.name)}</h3>
+                    <span class="camvis-chevron inline-block text-[11px] font-bold text-slate-400 transition-transform">&#9662;</span>
+                  </div>
                   <div class="text-xs text-slate-300 font-mono flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
                     <span class="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/35 text-sky-300 font-bold text-[10px] uppercase">${escapeHtml(blk.bankName || 'BANK')}</span>
                     <span>${escapeHtml(rekLine)}</span>
@@ -1135,10 +1149,10 @@ function renderAbsenEdufairTabHtml(allItems, { startDate: extStart = '', endDate
                   <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Subtotal (${blk.rows.length}x)</div>
                   <div class="font-mono text-base font-extrabold text-emerald-300 tabular-nums">${escapeHtml(formatRupiah(blk.totalNominal))}</div>
                 </div>
-              </div>
+              </summary>
 
-              <div class="overflow-x-auto">
-                <table class="w-full text-left text-xs">
+              <div class="camvis-table-scroll">
+                <table class="w-full text-left text-xs min-w-[640px]">
                   <thead class="text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-line">
                     <tr>
                       <th class="px-4 py-2.5 whitespace-nowrap">Tanggal</th>
@@ -1195,7 +1209,7 @@ function renderAbsenEdufairTabHtml(allItems, { startDate: extStart = '', endDate
                   </tbody>
                 </table>
               </div>
-            </div>
+            </details>
           `;
         }).join('')}
     </div>
@@ -1268,7 +1282,7 @@ function renderEdufairView({ force = false } = {}) {
         <div class="flex items-center gap-1.5 flex-wrap">
           ${tabs.map((t) => `
             <button type="button" data-action="edufair-tab" data-tab="${t.key}"
-              class="px-3.5 py-1.5 rounded-full border text-xs font-extrabold transition-colors ${
+              class="px-3.5 py-1.5 rounded-xl border text-xs font-extrabold transition-colors ${
                 edufairState.tab === t.key
                   ? 'bg-brand border-brand text-slate-950'
                   : 'bg-surface border-line text-slate-300 hover:text-white'

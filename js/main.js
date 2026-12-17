@@ -194,11 +194,11 @@ onValue(ref(db, '.info/connected'), (snap) => {
   if (state.connected) {
     dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-live-dot';
     txt.textContent = 'LIVE SYNC';
-    txt.className = 'tracking-wide uppercase text-[11px] text-emerald-300 font-bold';
+    txt.className = 'hidden sm:inline tracking-wide uppercase text-[11px] text-emerald-300 font-bold';
   } else {
     dot.className = 'w-2 h-2 rounded-full bg-orange-400';
     txt.textContent = 'OFFLINE';
-    txt.className = 'tracking-wide uppercase text-[11px] text-orange-300 font-bold';
+    txt.className = 'hidden sm:inline tracking-wide uppercase text-[11px] text-orange-300 font-bold';
   }
 });
 
@@ -1300,6 +1300,10 @@ function updateAuthUI() {
   const navMemberEdufair = document.getElementById('nav-member-edufair');
   if (navMemberEdufair) {
     navMemberEdufair.classList.toggle('d-none', !memberActive);
+  }
+  const navMemberAttLabel = document.getElementById('nav-member-attendance-label');
+  if (navMemberAttLabel) {
+    navMemberAttLabel.textContent = state.isAdmin ? 'Absen Saya' : 'Absensi';
   }
   const navMemberUangKas = document.getElementById('nav-member-uang-kas');
   if (navMemberUangKas) {
@@ -2505,11 +2509,17 @@ function unmountProtectedView(id) {
 function setNavBtnStyle(id, active) {
   const el = document.getElementById(id);
   if (!el) return;
+  const isActive = Boolean(active);
+  if (isActive) {
+    el.setAttribute('aria-current', 'page');
+  } else {
+    el.removeAttribute('aria-current');
+  }
   if (el.classList.contains('camvis-rail-item')) {
-    el.classList.toggle('is-active', Boolean(active));
+    el.classList.toggle('is-active', isActive);
     return;
   }
-  if (active) {
+  if (isActive) {
     el.classList.add('bg-elevated', 'text-white', 'border', 'border-line-strong');
     el.classList.remove('text-slate-400', 'hover:text-white', 'hover:bg-elevated/50', 'border-transparent');
   } else {
@@ -3492,6 +3502,7 @@ document.addEventListener('click', (e) => {
     case 'accounts-role-filter':
       if (isMasterUser()) {
         state.accountRoleFilter = actionEl.dataset.role || 'all';
+        state.accountsVisibleLimit = 40;
         loadMod('accounts').then((m) => m.renderAccountsView());
       }
       break;
@@ -4271,6 +4282,66 @@ document.addEventListener('keydown', (e) => {
   });
 
   window.addEventListener('hashchange', closeCustomCal);
+})();
+
+// Lightweight fixed-popover manager for row/card overflow menus (.camvis-row-menu)
+(() => {
+  const closeOtherMenus = (except = null) => {
+    document.querySelectorAll('details.camvis-row-menu[open]').forEach((el) => {
+      if (el !== except) el.open = false;
+    });
+  };
+
+  const positionMenu = (detailsEl) => {
+    const summary = detailsEl.querySelector('summary');
+    const pop = detailsEl.querySelector('.camvis-row-menu-pop');
+    if (!summary || !pop) return;
+    const rect = summary.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    pop.style.visibility = 'hidden';
+    pop.style.left = '0px';
+    pop.style.top = '0px';
+    const pw = Math.min(pop.offsetWidth || 180, vw - 24);
+    const ph = pop.offsetHeight || 120;
+    let left = rect.right - pw;
+    if (left < 12) left = 12;
+    if (left + pw > vw - 12) left = Math.max(12, vw - pw - 12);
+    let top = rect.bottom + 6;
+    if (top + ph > vh - 12 && rect.top - ph - 6 >= 12) {
+      top = rect.top - ph - 6;
+    }
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.top = `${Math.round(top)}px`;
+    pop.style.visibility = 'visible';
+  };
+
+  document.addEventListener('toggle', (e) => {
+    const target = e.target;
+    if (!(target instanceof HTMLDetailsElement) || !target.classList.contains('camvis-row-menu')) return;
+    if (target.open) {
+      closeOtherMenus(target);
+      requestAnimationFrame(() => positionMenu(target));
+    }
+  }, true);
+
+  document.addEventListener('click', (e) => {
+    const inside = e.target?.closest?.('details.camvis-row-menu');
+    if (!inside) {
+      closeOtherMenus();
+      return;
+    }
+    if (e.target?.closest?.('.camvis-row-menu-pop button, .camvis-row-menu-pop a')) {
+      inside.open = false;
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeOtherMenus();
+  });
+
+  window.addEventListener('scroll', () => closeOtherMenus(), { capture: true, passive: true });
+  window.addEventListener('resize', () => closeOtherMenus(), { passive: true });
 })();
 
 // Start live 1-second timer engine
