@@ -312,13 +312,13 @@ function resetLoginFormFields() {
   }
   if (form) form.reset();
   if (emailEl) {
-    emailEl.setAttribute('readonly', 'readonly');
+    emailEl.removeAttribute('readonly');
     emailEl.defaultValue = '';
     emailEl.value = '';
   }
   if (passEl) {
     passEl.type = 'password';
-    passEl.setAttribute('readonly', 'readonly');
+    passEl.removeAttribute('readonly');
     passEl.defaultValue = '';
     passEl.value = '';
   }
@@ -334,13 +334,6 @@ function resetLoginFormFields() {
 function openLoginModal() {
   resetLoginFormFields();
   openModal('modal-login');
-  // Secondary micro-clear to defeat delayed browser autofill injections
-  setTimeout(() => {
-    const emailEl = document.getElementById('login-email');
-    const passEl = document.getElementById('login-password');
-    if (emailEl && emailEl.hasAttribute('readonly')) emailEl.value = '';
-    if (passEl && passEl.hasAttribute('readonly')) passEl.value = '';
-  }, 120);
 }
 
 // Physically wipe all protected DOM containers when unauthorized or logged out
@@ -1300,21 +1293,17 @@ function updateAuthUI() {
   ['theme-seg-desktop', 'btn-theme-toggle', 'sync-indicator', 'header-clock-box'].forEach((id) => {
     const node = document.getElementById(id);
     if (!node) return;
-    if (id === 'theme-seg-desktop') {
-      node.classList.toggle('md:inline-flex', !applicantActive);
-      node.classList.toggle('d-none', applicantActive);
-    } else if (id === 'header-clock-box') {
-      node.classList.toggle('sm:flex', !applicantActive);
-      node.classList.toggle('d-none', applicantActive);
-    } else {
-      node.classList.toggle('d-none', applicantActive);
-    }
+    node.classList.toggle('d-none', applicantActive);
   });
 
-  // Show Personal sidebar group & Workspace footer link cleanly per role
+  // Show Personal sidebar group & Workspace top group cleanly per role
   const personalGroup = document.getElementById('rail-group-personal');
   if (personalGroup) personalGroup.classList.toggle('d-none', !selfPortalActive);
 
+  const wsGroup = document.getElementById('rail-group-workspace');
+  if (wsGroup) {
+    wsGroup.classList.toggle('d-none', !(state.isAdmin && !isCaBphUser()));
+  }
   const backWsBtn = document.getElementById('nav-back-workspace');
   if (backWsBtn) {
     backWsBtn.classList.toggle('d-none', !(state.isAdmin && !isCaBphUser()));
@@ -2340,27 +2329,31 @@ function renderAll() {
     ? getHistoryRoomList()
     : [];
 
-  // Desktop Left Icon Rail Visibility (hidden on Workspace, Mobile, Login Page, and Applicant Mode)
+  // Desktop Left Sidebar Visibility (kept on Workspace; hidden on Mobile, Login Page, and Applicant Mode)
   const desktopNav = document.getElementById('desktop-main-nav');
-  const showDesktopRail = !mobileMode && !isWorkspaceActive && !isLoginView && !applicantActive && (state.isAdmin || memberActive);
+  const showDesktopRail = !mobileMode && !isLoginView && !applicantActive && (state.isAdmin || memberActive);
   if (desktopNav) {
     desktopNav.classList.toggle('d-none', !showDesktopRail);
   }
   document.body.classList.toggle('has-desktop-rail', showDesktopRail);
 
-  // Mobile Contextual Sub-Navs (Admin Only)
+  // Mobile Contextual Sub-Navs (Admin Only — Rundown Monitor / Riwayat)
+  const showMobileSubNav = Boolean(mobileMode && state.isAdmin && isRundownModule && hasPermission('historyRead'));
   const mobileSubNav = document.getElementById('mobile-sub-nav');
   if (mobileSubNav) {
-    mobileSubNav.classList.toggle('d-none', !(state.isAdmin && isRundownModule && hasPermission('historyRead')));
+    mobileSubNav.classList.toggle('d-none', !showMobileSubNav);
   }
+  document.body.classList.toggle('has-mobile-subnav', showMobileSubNav);
 
   // Update Nav Badges
   const activeBadge = document.getElementById('badge-active-count');
   if (activeBadge) activeBadge.textContent = visibleActiveRooms.length;
-  document.getElementById('badge-active-count-mobile').textContent = visibleActiveRooms.length;
+  const mobileActiveBadge = document.getElementById('badge-active-count-mobile');
+  if (mobileActiveBadge) mobileActiveBadge.textContent = visibleActiveRooms.length;
 
   // Update Nav Active Styling
   const isMonitorTab = state.view === 'monitor' || state.view === 'room';
+  setNavBtnStyle('nav-workspace', isWorkspaceActive);
   setNavBtnStyle('nav-monitor', isMonitorTab);
   setNavBtnStyle('nav-monitor-mobile', isMonitorTab);
   setNavBtnStyle('nav-history-mobile', isHistoryActive);
@@ -2371,6 +2364,7 @@ function renderAll() {
   setNavBtnStyle('nav-bs-edufair', isBsEdufairActive);
   setNavBtnStyle('nav-reguler', isRegulerActive);
   setNavBtnStyle('nav-recruitment', isRecruitmentActive);
+  setNavBtnStyle('nav-accounts', isAccountsModule);
   setNavBtnStyle('nav-member-edufair', isMemberEdufairActive);
   setNavBtnStyle('nav-member-profile', isMemberProfileActive);
   setNavBtnStyle('nav-member-attendance', isMemberAttendanceActive);
@@ -2545,7 +2539,7 @@ function setNavBtnStyle(id, active) {
   } else {
     el.removeAttribute('aria-current');
   }
-  if (el.classList.contains('cv-nav-item') || el.classList.contains('camvis-rail-item')) {
+  if (el.classList.contains('cv-nav-item') || el.classList.contains('camvis-rail-item') || el.classList.contains('nav-tab-mobile')) {
     el.classList.toggle('is-active', isActive);
     return;
   }
@@ -2601,10 +2595,11 @@ function applyTheme(mode, { persist = true, animate = false } = {}) {
   const label = document.getElementById('theme-toggle-label');
   if (sunIcon) sunIcon.classList.toggle('d-none', isLight);
   if (moonIcon) moonIcon.classList.toggle('d-none', !isLight);
-  if (label) label.textContent = isLight ? 'Dark' : 'White';
+  if (label) label.textContent = isLight ? 'Gelap' : 'Terang';
   if (btn) {
     btn.setAttribute('aria-pressed', isLight ? 'true' : 'false');
-    btn.setAttribute('title', isLight ? 'Beralih ke Dark Mode' : 'Beralih ke White Mode');
+    btn.setAttribute('title', isLight ? 'Beralih ke Mode Gelap' : 'Beralih ke Mode Terang');
+    btn.setAttribute('aria-label', isLight ? 'Beralih ke Mode Gelap' : 'Beralih ke Mode Terang');
   }
 
   document.querySelectorAll('[data-set-theme]').forEach((segBtn) => {
@@ -2663,6 +2658,7 @@ document.getElementById('btn-brand-home').addEventListener('click', () => {
     navigateTo('monitor');
   }
 });
+document.getElementById('nav-workspace')?.addEventListener('click', () => navigateTo('workspace'));
 document.getElementById('nav-monitor').addEventListener('click', () => navigateTo('monitor'));
 document.getElementById('btn-monitor-history').addEventListener('click', () => navigateTo('history'));
 document.getElementById('nav-jadwal').addEventListener('click', () => navigateTo('jadwal'));
@@ -2672,6 +2668,9 @@ document.getElementById('nav-uang-kas')?.addEventListener('click', () => navigat
 document.getElementById('nav-bs-edufair')?.addEventListener('click', () => navigateTo('bs-edufair'));
 document.getElementById('nav-reguler')?.addEventListener('click', () => navigateTo('reguler'));
 document.getElementById('nav-recruitment')?.addEventListener('click', () => navigateTo('recruitment'));
+document.getElementById('nav-accounts')?.addEventListener('click', () => {
+  if (isMasterUser()) navigateTo('accounts');
+});
 document.getElementById('nav-member-edufair')?.addEventListener('click', () => navigateTo('my-edufair'));
 document.getElementById('nav-member-profile')?.addEventListener('click', () => navigateTo('my-profile'));
 document.getElementById('nav-member-attendance')?.addEventListener('click', () => navigateTo('my-attendance'));
@@ -2684,7 +2683,7 @@ const retryLoadBtn = document.getElementById('btn-loading-retry');
 if (retryLoadBtn) {
   retryLoadBtn.addEventListener('click', () => window.location.reload());
 }
-document.getElementById('btn-master-accounts').addEventListener('click', () => {
+document.getElementById('btn-master-accounts')?.addEventListener('click', () => {
   if (isMasterUser()) navigateTo('accounts');
 });
 document.getElementById('nav-back-workspace')?.addEventListener('click', () => navigateTo('workspace'));
@@ -2737,21 +2736,6 @@ document.getElementById('room-draft-tbody').addEventListener('change', (e) => {
     // Sync downstream rows in-place without rebuilding tbody so <input type="time"> keeps focus for 2-digit minute input
     syncDraftCascadeDom(idx);
   }
-});
-
-// Unlock login fields only on real user interaction (blocks silent browser autofill after logout)
-['login-email', 'login-password'].forEach((id) => {
-  const el = document.getElementById(id);
-  if (!el) return;
-  const unlockField = () => {
-    if (el.hasAttribute('readonly')) {
-      el.removeAttribute('readonly');
-    }
-  };
-  el.addEventListener('pointerdown', unlockField);
-  el.addEventListener('touchstart', unlockField, { passive: true });
-  el.addEventListener('focus', unlockField);
-  el.addEventListener('keydown', unlockField);
 });
 
 // Auth buttons
@@ -2924,8 +2908,8 @@ document.getElementById('form-login').addEventListener('submit', async (e) => {
     showToast(msg, 'error');
   } finally {
     submitBtn.disabled = false;
-    if (submitLabel) submitLabel.textContent = 'Login';
-    else submitBtn.textContent = 'Login';
+    if (submitLabel) submitLabel.textContent = 'Masuk';
+    else submitBtn.textContent = 'Masuk';
   }
 });
 
@@ -3332,9 +3316,11 @@ document.getElementById('btn-export-history-csv').addEventListener('click', () =
 });
 
 document.getElementById('btn-scroll-active').addEventListener('click', () => {
-  const activeRow = document.getElementById('active-cue-row');
-  if (activeRow) {
-    activeRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const desktopRow = document.getElementById('active-cue-row');
+  const mobileCard = document.querySelector('#room-rundown-cards-mobile [data-active-cue="1"]');
+  const target = (desktopRow && desktopRow.offsetParent !== null) ? desktopRow : (mobileCard || desktopRow);
+  if (target) {
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
   } else {
     showToast('Belum ada sesi aktif di ruangan ini.', 'info');
   }
@@ -3982,9 +3968,14 @@ document.addEventListener('click', (e) => {
   }
 });
 
-// Keyboard Shortcuts: ESC closes top-most modal, Shift + ArrowRight triggers NEXT CUE for Admin in Room View
+// Keyboard Shortcuts: ESC closes top-most modal/sheet, Shift + ArrowLeft/ArrowRight triggers Prev/Next Cue, / focuses search, ? shows help
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
+    const mobileSheetRoot = document.getElementById('mobile-menu-sheet-root');
+    if (mobileSheetRoot && mobileSheetRoot.firstElementChild) {
+      closeMobileMenuSheet();
+      return;
+    }
     if (state.jadwalCalendarOpen) {
       state.jadwalCalendarOpen = false;
       loadMod('pic').then((m) => m.renderJadwalPicView());
@@ -4063,39 +4054,47 @@ document.addEventListener('keydown', (e) => {
     STATIC_MODAL_IDS.filter((id) => id !== 'modal-login' && id !== 'modal-confirm').forEach(closeModal);
     return;
   }
-  const isInputFocused = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
-  const anyModalOpen = Boolean(document.getElementById('modal-add-account') || document.getElementById('modal-bulk-accounts')) ||
+  const isInputFocused = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
+  const anyDynamicModalOpen = ['mobile-menu-sheet-root', 'rec-modal-root', 'fb-editor-modal-root', 'apply-modal-root'].some((rid) => {
+    const r = document.getElementById(rid);
+    return Boolean(r && r.firstElementChild);
+  });
+  const anyModalOpen = anyDynamicModalOpen ||
+    Boolean(document.getElementById('modal-add-account') || document.getElementById('modal-bulk-accounts') || document.getElementById('cv-preview-modal-root')) ||
     STATIC_MODAL_IDS.some((id) => {
       const el = document.getElementById(id);
       return el && !el.classList.contains('d-none');
     });
 
-  if (e.shiftKey && e.key === 'ArrowRight' && !isInputFocused && !anyModalOpen && hasPermission('roomsWrite') && state.view === 'room' && state.selectedRoomId) {
+  if (isInputFocused || anyModalOpen) return;
+
+  if (e.shiftKey && e.key === 'ArrowRight' && hasPermission('roomsWrite') && state.view === 'room' && state.selectedRoomId) {
     e.preventDefault();
     triggerNextCue(state.selectedRoomId);
+    return;
+  }
+  if (e.shiftKey && e.key === 'ArrowLeft' && hasPermission('roomsWrite') && state.view === 'room' && state.selectedRoomId) {
+    e.preventDefault();
+    triggerPrevCue(state.selectedRoomId);
+    return;
+  }
+  if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    const candidates = ['rec-search', 'rec-search-mobile', 'rec-sel-search', 'history-search', 'pic-search', 'accounts-search'];
+    const targetInput = candidates
+      .map((id) => document.getElementById(id))
+      .find((el) => el && el.offsetParent !== null);
+    if (targetInput) {
+      e.preventDefault();
+      targetInput.focus();
+      targetInput.select?.();
+    }
+    return;
+  }
+  if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey && state.view !== 'login' && state.view !== 'daftar') {
+    e.preventDefault();
+    showToast('Shortcut: Shift + ← / → (Prev/Next Cue), / (Cari), Esc (Tutup modal)', 'info', 5000);
   }
 });
-
-
-// Lock viewport zoom on Mobile / PWA / iOS Safari (Safari ignores user-scalable=no in viewport meta)
-(() => {
-  const isCropModalOpen = () => {
-    const cropModal = document.getElementById('modal-pic-crop');
-    return Boolean(cropModal && !cropModal.classList.contains('d-none'));
-  };
-  const preventPinchZoom = (e) => {
-    if (isCropModalOpen()) return;
-    e.preventDefault();
-  };
-  document.addEventListener('gesturestart', preventPinchZoom, { passive: false });
-  document.addEventListener('gesturechange', preventPinchZoom, { passive: false });
-  document.addEventListener('gestureend', preventPinchZoom, { passive: false });
-  document.addEventListener('touchmove', (e) => {
-    if (e.touches && e.touches.length > 1 && !isCropModalOpen()) {
-      e.preventDefault();
-    }
-  }, { passive: false });
-})();
 
 // ==================== 12B. UNIVERSAL CUSTOM CALENDAR FOR ALL <input type="date"> ====================
 (() => {

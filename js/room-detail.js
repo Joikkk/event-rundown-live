@@ -256,7 +256,7 @@ function renderRoomDetail(activeRooms) {
                 class="flex-1 py-2 px-3 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-xs font-semibold text-slate-200 transition-colors">
                 &larr; Prev Cue
               </button>` : `<div class="flex-1"></div>`}
-            <span class="text-[11px] font-mono text-slate-500 hidden sm:inline">Shortcut: Shift + &rarr;</span>
+            <span class="text-[11px] font-mono text-slate-500 hidden sm:inline">Shortcut: Shift + &larr; / &rarr;</span>
           </div>
         </div>
       `;
@@ -296,7 +296,7 @@ function renderRoomDetail(activeRooms) {
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-line/80">
         <div>
           <div class="flex items-center gap-2.5 flex-wrap">
-            <h1 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">${escapeHtml(room.eventTitle || room.name)}</h1>
+            <h1 class="font-display text-2xl sm:text-3xl font-extrabold text-white tracking-tight">${escapeHtml(room.eventTitle || room.name)}</h1>
             ${isLive
               ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-extrabold uppercase tracking-wider ${isDelayed ? 'bg-red-600 text-white' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'}"><span class="w-2 h-2 rounded-full ${isDelayed ? 'bg-white' : 'bg-emerald-400'} animate-live-dot"></span>ON AIR</span>`
               : `<span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-bold uppercase tracking-wider bg-elevated text-slate-400 border border-line">STANDBY</span>`
@@ -403,18 +403,22 @@ function renderRoomDetail(activeRooms) {
     consoleAddBtn.addEventListener('click', () => openItemModal(null));
   }
 
-  // Render Rundown Table Rows
+  // Render Rundown Table Rows (Desktop) & Cue Cards (Mobile)
   const tbody = document.getElementById('room-rundown-tbody');
+  const mobileCardsEl = document.getElementById('room-rundown-cards-mobile');
   const emptyEl = document.getElementById('room-items-empty');
 
   if (stats.totalItems === 0) {
-    tbody.innerHTML = '';
+    if (tbody) tbody.innerHTML = '';
+    if (mobileCardsEl) mobileCardsEl.innerHTML = '';
     emptyEl.classList.remove('d-none');
     return;
   }
 
   emptyEl.classList.add('d-none');
   const currentRoomDelay = isLive ? delayMin : 0;
+  const canWriteRooms = hasPermission('roomsWrite');
+  const mobileCardsHtml = [];
 
   tbody.innerHTML = stats.items.map((item, idx) => {
     const isActive = item.id === room.activeItemId && room.showState === 'live';
@@ -428,18 +432,29 @@ function renderRoomDetail(activeRooms) {
     const projectedStart = showProjected ? addMinutesToHHMM(item.startTime, currentRoomDelay) : '';
 
     let rowClass = 'hover:bg-elevated/40 transition-colors';
+    let mobileCardTone = 'border-line bg-canvas/70';
     if (isActive) {
       rowClass = evalInfo.rowTone === 'green'
         ? 'cue-row-active-ok'
         : evalInfo.rowTone === 'red'
           ? 'cue-row-active-delay'
           : 'cue-row-active-mixed';
+      mobileCardTone = evalInfo.rowTone === 'green'
+        ? 'border-emerald-500/60 bg-emerald-500/10'
+        : evalInfo.rowTone === 'red'
+          ? 'border-red-500/60 bg-red-950/40'
+          : 'border-brand/60 bg-amber-500/10';
     } else if (isCompleted) {
       rowClass = evalInfo.rowTone === 'green'
         ? 'cue-row-eval-green hover:bg-emerald-950/40 transition-colors'
         : evalInfo.rowTone === 'red'
           ? 'cue-row-eval-red hover:bg-red-950/45 transition-colors'
           : 'hover:bg-elevated/40 transition-colors';
+      mobileCardTone = evalInfo.rowTone === 'green'
+        ? 'border-emerald-500/40 bg-emerald-950/20'
+        : evalInfo.rowTone === 'red'
+          ? 'border-red-500/40 bg-red-950/25'
+          : 'border-line bg-canvas/60';
     }
 
     const numCell = isActive
@@ -454,7 +469,6 @@ function renderRoomDetail(activeRooms) {
            </div>`
         : `<span class="font-mono text-xs font-bold text-slate-400">${idx + 1}</span>`;
 
-    const canWriteRooms = hasPermission('roomsWrite');
     const canEditActual = canWriteRooms && (isActive || isCompleted);
     const actualEndDisplay = item.actualEndTime ? escapeHtml(item.actualEndTime.slice(0, 5)) : '';
     const actualCell = (isActive || isCompleted) && item.actualStartTime
@@ -493,6 +507,65 @@ function renderRoomDetail(activeRooms) {
          </td>`
       : '';
 
+    const mobileStatusPill = isActive
+      ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold font-mono ${hasAnyAlert ? 'bg-red-600 text-white' : 'bg-emerald-500 text-slate-950'}">LIVE #${idx + 1}</span>`
+      : isCompleted
+        ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold font-mono bg-elevated text-slate-300 border border-line">#${idx + 1} Selesai</span>`
+        : `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold font-mono bg-elevated text-slate-400 border border-line">#${idx + 1}</span>`;
+
+    mobileCardsHtml.push(`
+      <article ${isActive ? 'data-active-cue="1"' : ''} class="rounded-xl border p-3.5 space-y-2.5 ${mobileCardTone}">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-2 flex-wrap">
+            ${mobileStatusPill}
+            <span class="font-mono text-xs font-bold text-white">${escapeHtml(item.startTime)} &ndash; ${escapeHtml(plannedEnd)}</span>
+            <span class="px-2 py-0.5 rounded bg-elevated border border-line font-mono text-xs font-bold text-slate-200">${item.duration} mnt</span>
+          </div>
+          ${showProjected ? `<span class="px-2 py-0.5 rounded bg-red-950/90 border border-red-700/70 font-mono text-[11px] font-bold text-red-300">Est. ${escapeHtml(projectedStart)}</span>` : ''}
+        </div>
+
+        <div class="space-y-1">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h3 class="text-sm font-extrabold text-white leading-snug">${escapeHtml(item.title)}</h3>
+            ${item.hardTime ? renderFixedTimeBadge() : ''}
+          </div>
+          ${item.notes ? `<p class="text-xs text-slate-400 leading-relaxed">${escapeHtml(item.notes)}</p>` : ''}
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-line/70 text-xs">
+          <div class="text-slate-400">PIC: <strong class="text-slate-100">${escapeHtml(item.pic || '-')}</strong></div>
+          ${(isActive || isCompleted) && item.actualStartTime ? `
+            <div class="font-mono ${evalInfo.rowTone === 'red' ? 'text-red-300 font-bold' : 'text-slate-200'}">
+              Aktual ${escapeHtml(item.actualStartTime.slice(0, 5))}${actualEndDisplay ? ` &ndash; ${actualEndDisplay}` : ''}
+            </div>
+          ` : ''}
+        </div>
+
+        ${(isActive || isCompleted) && item.actualStartTime ? `
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            ${renderDualStatusBadges(evalInfo, 'left')}
+            ${canEditActual ? `
+              <button type="button" data-action="edit-actual-end" data-item-id="${escapeHtml(item.id)}" class="cv-btn cv-btn-secondary cv-btn-xs">
+                Edit Aktual
+              </button>` : ''}
+          </div>
+        ` : ''}
+
+        ${canWriteRooms ? `
+          <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-line/70">
+            ${!isActive ? `
+              <button type="button" data-action="jump-cue" data-item-id="${escapeHtml(item.id)}" class="cv-btn cv-btn-gold cv-btn-xs">
+                Mulai Cue
+              </button>` : ''}
+            <button type="button" data-action="move-item-up" data-item-id="${escapeHtml(item.id)}" ${idx === 0 ? 'disabled' : ''} class="cv-btn cv-btn-secondary cv-btn-xs" aria-label="Geser Naik">Naik</button>
+            <button type="button" data-action="move-item-down" data-item-id="${escapeHtml(item.id)}" ${idx === stats.totalItems - 1 ? 'disabled' : ''} class="cv-btn cv-btn-secondary cv-btn-xs" aria-label="Geser Turun">Turun</button>
+            <button type="button" data-action="edit-item" data-item-id="${escapeHtml(item.id)}" class="cv-btn cv-btn-secondary cv-btn-xs">Edit</button>
+            <button type="button" data-action="delete-item" data-item-id="${escapeHtml(item.id)}" class="cv-btn cv-btn-danger-outline cv-btn-xs">Hapus</button>
+          </div>
+        ` : ''}
+      </article>
+    `);
+
     return `
       <tr ${isActive ? 'id="active-cue-row"' : ''} class="${rowClass}">
         <td class="py-3.5 pl-4 pr-2 text-center align-top">${numCell}</td>
@@ -523,6 +596,10 @@ function renderRoomDetail(activeRooms) {
       </tr>
     `;
   }).join('');
+
+  if (mobileCardsEl) {
+    mobileCardsEl.innerHTML = mobileCardsHtml.join('');
+  }
 }
 
 

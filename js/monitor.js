@@ -146,7 +146,7 @@ function renderWorkspaceView(shouldRender) {
           <button type="button" data-action="workspace-open-monitor" class="cv-ws-card is-wide">
             <div class="flex items-start justify-between gap-4">
               <div class="flex items-start gap-3.5 min-w-0">
-                <span class="cv-ws-icon">${cvIcon('radio', 20)}</span>
+                <span class="cv-ws-icon">${cvIcon('monitorPulse', 20)}</span>
                 <div class="min-w-0 space-y-1">
                   <div class="text-base font-extrabold text-white">Rundown Monitor</div>
                   <p class="text-xs sm:text-sm text-slate-400 leading-relaxed">
@@ -167,7 +167,7 @@ function renderWorkspaceView(shouldRender) {
             <button type="button" data-action="workspace-open-jadwal" class="cv-ws-card">
               <div class="flex items-start justify-between gap-3">
                 <div class="flex items-start gap-3 min-w-0">
-                  <span class="cv-ws-icon">${cvIcon('calendar', 20)}</span>
+                  <span class="cv-ws-icon">${cvIcon('calendarDots', 20)}</span>
                   <div class="min-w-0 space-y-1">
                     <div class="text-base font-bold text-white">Jadwal PIC</div>
                     <p class="text-xs text-slate-400 leading-relaxed">Cek ketersediaan jadwal PIC berdasarkan tanggal &amp; jam acara.</p>
@@ -182,7 +182,7 @@ function renderWorkspaceView(shouldRender) {
             <button type="button" data-action="workspace-open-absensi" class="cv-ws-card">
               <div class="flex items-start justify-between gap-3">
                 <div class="flex items-start gap-3 min-w-0">
-                  <span class="cv-ws-icon">${cvIcon('clipboard', 20)}</span>
+                  <span class="cv-ws-icon">${cvIcon('clipboardCheck', 20)}</span>
                   <div class="min-w-0 space-y-1">
                     <div class="text-base font-bold text-white">${escapeHtml(recapTitle)}</div>
                     <p class="text-xs text-slate-400 leading-relaxed">${escapeHtml(recapDesc)}</p>
@@ -197,7 +197,7 @@ function renderWorkspaceView(shouldRender) {
             <button type="button" data-action="workspace-open-edufair" class="cv-ws-card">
               <div class="flex items-start justify-between gap-3">
                 <div class="flex items-start gap-3 min-w-0">
-                  <span class="cv-ws-icon">${cvIcon('school', 20)}</span>
+                  <span class="cv-ws-icon">${cvIcon('schoolBuilding', 20)}</span>
                   <div class="min-w-0 space-y-1">
                     <div class="text-base font-bold text-white">Edufair</div>
                     <p class="text-xs text-slate-400 leading-relaxed">List Edufair, BS Transport &amp; rekap absensi sekolah.</p>
@@ -254,7 +254,7 @@ function renderWorkspaceView(shouldRender) {
             <button type="button" data-action="member-open-attendance" class="cv-ws-card">
               <div class="flex items-start justify-between gap-3">
                 <div class="flex items-start gap-3 min-w-0">
-                  <span class="cv-ws-icon">${cvIcon('checkCircle', 20)}</span>
+                  <span class="cv-ws-icon">${cvIcon('userCheck', 20)}</span>
                   <div class="min-w-0 space-y-1">
                     <div class="text-base font-bold text-white">Absensi</div>
                     <p class="text-xs text-slate-400 leading-relaxed">Catat kehadiran &amp; pantau fee pribadi kamu.</p>
@@ -330,16 +330,16 @@ function openMobileMenuSheet() {
   const personalItems = [];
 
   if (canViewKas) {
-    operationalItems.push({ route: 'uang-kas', label: 'Uang Kas', active: state.view === 'uang-kas', icon: cvIcon('dollar', 18) });
+    operationalItems.push({ route: 'uang-kas', label: 'Uang Kas', active: state.view === 'uang-kas', icon: cvIcon('banknote', 18) });
   }
   if (canAccessEdufair()) {
-    operationalItems.push({ route: 'bs-edufair', label: 'Edufair', active: state.view === 'bs-edufair', icon: cvIcon('school', 18) });
+    operationalItems.push({ route: 'bs-edufair', label: 'Edufair', active: state.view === 'bs-edufair', icon: cvIcon('schoolBuilding', 18) });
   }
   if (canAccessRecruitment()) {
     operationalItems.push({ route: 'recruitment', label: 'Recruitment', active: state.view === 'recruitment', icon: cvIcon('userPlus', 18) });
   }
   if (canViewRegulerRecap()) {
-    operationalItems.push({ route: 'reguler', label: 'Reguler', active: state.view === 'reguler', icon: cvIcon('calendar', 18) });
+    operationalItems.push({ route: 'reguler', label: 'Reguler', active: state.view === 'reguler', icon: cvIcon('calendarCheck', 18) });
   }
   if (hasPermission('picsRead')) {
     operationalItems.push({ route: 'pic-data', label: 'Data PIC', active: state.view === 'pic-data' || state.view === 'pic-detail', icon: cvIcon('users', 18) });
@@ -347,16 +347,16 @@ function openMobileMenuSheet() {
   if (isMasterUser()) {
     operationalItems.push({
       route: 'accounts',
-      label: 'Account Management',
+      label: 'Kelola Akun',
       active: state.view === 'accounts' || state.view === 'account-detail' || state.view === 'account-logs',
       icon: cvIcon('shield', 18)
     });
   }
 
   if (hasSelfPortal) {
-    personalItems.push({ route: 'my-attendance', label: 'Absensi Saya', active: state.view === 'my-attendance', icon: cvIcon('clipboard', 18) });
+    personalItems.push({ route: 'my-attendance', label: 'Absensi Saya', active: state.view === 'my-attendance', icon: cvIcon('userCheck', 18) });
     if (canSubmitOwnUangKasPayment()) {
-      personalItems.push({ route: 'my-uang-kas', label: 'Uang Kas Saya', active: state.view === 'my-uang-kas', icon: cvIcon('dollar', 18) });
+      personalItems.push({ route: 'my-uang-kas', label: 'Uang Kas Saya', active: state.view === 'my-uang-kas', icon: cvIcon('banknote', 18) });
     }
     personalItems.push({ route: 'my-profile', label: 'Profil Saya', active: state.view === 'my-profile', icon: cvIcon('user', 18) });
   }
@@ -498,7 +498,7 @@ function renderMobileBottomNav() {
       label: 'Monitor',
       active: isMonitorActive,
       badge: activeRoomCount,
-      icon: cvIcon('radio', 20)
+      icon: cvIcon('monitorLive', 20)
     }
   ];
 
@@ -507,7 +507,7 @@ function renderMobileBottomNav() {
       action: 'bottom-nav-jadwal',
       label: 'Jadwal',
       active: isJadwalActive,
-      icon: cvIcon('calendar', 20)
+      icon: cvIcon('calendarDots', 20)
     });
   }
 
@@ -516,7 +516,7 @@ function renderMobileBottomNav() {
       action: 'bottom-nav-absensi',
       label: canAccessSelfPortal() ? 'Rekap' : 'Absensi',
       active: isAbsensiActive,
-      icon: cvIcon('clipboard', 20)
+      icon: cvIcon('clipboardList', 20)
     });
   }
 
@@ -524,7 +524,7 @@ function renderMobileBottomNav() {
     action: 'mobile-menu-sheet-open',
     label: 'Menu',
     active: isMenuActive,
-    icon: cvIcon('menu', 20)
+    icon: cvIcon('layoutGrid', 20)
   });
 
   const compactHtml = compactTabs.map((t) => `
@@ -558,11 +558,11 @@ function renderMemberMobileBottomNav() {
   }
 
   const tabs = [
-    { action: 'bottom-nav-monitor', label: 'Monitor', active: state.view === 'monitor' || state.view === 'room', icon: cvIcon('radio', 20) },
-    { action: 'member-open-edufair', label: 'Edufair', active: state.view === 'my-edufair', icon: cvIcon('school', 20) },
-    { action: 'member-open-attendance', label: 'Absensi', active: state.view === 'my-attendance', icon: cvIcon('clipboard', 20) },
-    { action: 'member-open-uang-kas', label: 'Uang Kas', active: state.view === 'my-uang-kas', icon: cvIcon('dollar', 20) },
-    { action: 'member-open-profile', label: 'Profile', active: state.view === 'my-profile', icon: cvIcon('user', 20) }
+    { action: 'bottom-nav-monitor', label: 'Monitor', active: state.view === 'monitor' || state.view === 'room', icon: cvIcon('monitor', 20) },
+    { action: 'member-open-edufair', label: 'Edufair', active: state.view === 'my-edufair', icon: cvIcon('schoolBuilding', 20) },
+    { action: 'member-open-attendance', label: 'Absensi', active: state.view === 'my-attendance', icon: cvIcon('clipboardCheck', 20) },
+    { action: 'member-open-uang-kas', label: 'Uang Kas', active: state.view === 'my-uang-kas', icon: cvIcon('banknote', 20) },
+    { action: 'member-open-profile', label: 'Profil', active: state.view === 'my-profile', icon: cvIcon('user', 20) }
   ];
 
   root.innerHTML = `
@@ -599,18 +599,28 @@ function renderMasterMonitor(activeRooms, historyRooms) {
     }
   });
 
-  document.getElementById('stat-total-rooms').textContent = effectiveRooms.length;
-  document.getElementById('stat-live-rooms').textContent = liveRooms.length;
+  const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+  setTxt('stat-total-rooms', effectiveRooms.length);
+  setTxt('stat-live-rooms', liveRooms.length);
+  setTxt('stat-total-rooms-m', effectiveRooms.length);
+  setTxt('stat-live-rooms-m', liveRooms.length);
 
   const delayValEl = document.getElementById('stat-delayed-rooms');
   const delayCardEl = document.getElementById('stat-delay-card');
-  delayValEl.textContent = delayedRooms.length;
+  const delayValMobEl = document.getElementById('stat-delayed-rooms-m');
+  const delayCardMobEl = document.getElementById('stat-delay-card-m');
+  if (delayValEl) delayValEl.textContent = delayedRooms.length;
+  if (delayValMobEl) delayValMobEl.textContent = delayedRooms.length;
   if (delayedRooms.length > 0) {
-    delayValEl.className = 'font-mono text-2xl sm:text-3xl font-extrabold text-red-400 mt-1 tabular-nums';
-    delayCardEl.className = 'bg-red-950/40 border border-red-700/80 rounded-xl p-4 transition-colors';
+    if (delayValEl) delayValEl.className = 'font-mono text-2xl sm:text-3xl font-extrabold text-red-400 mt-1 tabular-nums';
+    if (delayCardEl) delayCardEl.className = 'bg-red-950/40 border border-red-700/80 rounded-xl p-4 transition-colors';
+    if (delayValMobEl) delayValMobEl.className = 'font-mono text-lg font-extrabold text-red-400 mt-0.5 tabular-nums';
+    if (delayCardMobEl) delayCardMobEl.className = 'bg-red-950/40 border border-red-700/80 rounded-xl px-3 py-2 text-center transition-colors';
   } else {
-    delayValEl.className = 'font-mono text-2xl sm:text-3xl font-extrabold text-slate-300 mt-1 tabular-nums';
-    delayCardEl.className = 'bg-surface border border-line rounded-xl p-4 transition-colors';
+    if (delayValEl) delayValEl.className = 'font-mono text-2xl sm:text-3xl font-extrabold text-slate-300 mt-1 tabular-nums';
+    if (delayCardEl) delayCardEl.className = 'bg-surface border border-line rounded-xl p-4 transition-colors';
+    if (delayValMobEl) delayValMobEl.className = 'font-mono text-lg font-extrabold text-slate-300 mt-0.5 tabular-nums';
+    if (delayCardMobEl) delayCardMobEl.className = 'bg-surface border border-line rounded-xl px-3 py-2 text-center transition-colors';
   }
 
   const grid = document.getElementById('monitor-rooms-grid');
@@ -743,7 +753,7 @@ function renderMasterMonitor(activeRooms, historyRooms) {
     const quickCueBtn = canWriteRooms && stats.totalItems > 0
       ? isLastCue
         ? `<button type="button" data-action="finish-room" data-room-id="${escapeHtml(room.id)}" class="px-3.5 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold uppercase tracking-wide transition-colors shrink-0">
-             Selesai &rarr; History
+             Selesai &rarr; Riwayat
            </button>`
         : `<button type="button" data-action="next-cue" data-room-id="${escapeHtml(room.id)}" class="px-3.5 py-2.5 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-xs font-extrabold uppercase tracking-wide transition-colors shrink-0">
              ${isLive ? 'NEXT CUE &rarr;' : 'MULAI SHOW'}

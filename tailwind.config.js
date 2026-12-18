@@ -8,8 +8,9 @@ module.exports = {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
-        mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace']
+        sans: ['Plus Jakarta Sans', 'system-ui', '-apple-system', 'sans-serif'],
+        display: ['Unbounded', 'Plus Jakarta Sans', 'system-ui', 'sans-serif'],
+        mono: ['Plus Jakarta Sans', 'ui-monospace', 'SFMono-Regular', 'monospace']
       },
       colors: {
         canvas: '#090B0E',

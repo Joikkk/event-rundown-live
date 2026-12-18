@@ -40,20 +40,20 @@
     <div class="cv-topbar-inner max-w-[1440px] mx-auto">
 
       <!-- Left: Official Logo + Brand Wordmark + Mode Pill -->
-      <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
-        <button id="btn-brand-home" type="button" class="flex items-center gap-2 text-left group focus:outline-none min-w-0" title="Beranda Camvis">
+      <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+        <button id="btn-brand-home" type="button" class="flex items-center gap-2 text-left group focus:outline-none shrink-0" title="Beranda Camvis">
           <img src="./icon-512.png" alt="Logo Camvis" class="w-8 h-8 object-contain shrink-0 rounded-lg" />
           <span class="font-display font-bold text-sm sm:text-base tracking-tight text-white whitespace-nowrap">Camvis</span>
         </button>
 
         <!-- Mode Status Pill (Viewer / Admin / Master / BPH / Pendaftar) -->
-        <div id="header-mode-pill" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 border border-white/25 text-[11px] font-bold tracking-wide uppercase text-white" title="Mode Akses Saat Ini">
+        <div id="header-mode-pill" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 border border-white/25 text-[11px] font-bold tracking-wide uppercase text-white shrink-0 whitespace-nowrap" title="Mode Akses Saat Ini">
           <span class="w-2 h-2 rounded-full bg-[#5FD3A0]"></span>
           <span>Mode Viewer</span>
         </div>
       </div>
 
-      <!-- Right: Live Sync, Server Clock, Segmented Theme Switch, Master Accounts, Identity & Auth -->
+      <!-- Right: Live Sync, Server Clock, Segmented Theme Switch, Identity & Auth -->
       <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
 
         <!-- Connection Indicator (Mobile icon + sr-only; Desktop icon + text) -->
@@ -67,78 +67,70 @@
           <span id="sync-text" class="sr-only sm:not-sr-only tracking-wide uppercase text-[11px] font-bold">CONNECTING</span>
         </div>
 
-        <!-- Master Live Clock (Desktop) -->
-        <div id="header-clock-box" class="hidden sm:flex cv-clock-pill" title="Waktu Aktual Lokal">
+        <!-- Master Live Clock (Desktop / >=640px) -->
+        <div id="header-clock-box" class="cv-clock-pill" title="Waktu Aktual Lokal">
           <span id="header-clock" class="tnum text-xs sm:text-[13px] font-bold text-white tracking-tight">--:--:--</span>
         </div>
 
-        <!-- Desktop Segmented Theme Switch (White / Dark) -->
-        <div id="theme-seg-desktop" class="hidden md:inline-flex cv-theme-seg" role="group" aria-label="Pilih tema tampilan">
+        <!-- Desktop Segmented Theme Switch (Terang / Gelap, >=768px) -->
+        <div id="theme-seg-desktop" class="cv-theme-seg" role="group" aria-label="Pilih tema tampilan">
           <button type="button" data-set-theme="light" aria-pressed="true" class="cv-theme-seg-btn is-active">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/>
-              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
-              <line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/>
-              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2"></path><path d="M12 20v2"></path>
+              <path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path>
+              <path d="M2 12h2"></path><path d="M20 12h2"></path>
+              <path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path>
             </svg>
-            <span>White</span>
+            <span>Terang</span>
           </button>
           <button type="button" data-set-theme="dark" aria-pressed="false" class="cv-theme-seg-btn">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
             </svg>
-            <span>Dark</span>
+            <span>Gelap</span>
           </button>
         </div>
 
-        <!-- Mobile Single-Icon Theme Toggle Button -->
-        <button id="btn-theme-toggle" type="button" class="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-white transition-colors" title="Ganti Tema (Dark / White Mode)" aria-label="Ganti Tema (Dark / White Mode)" aria-pressed="false">
-          <svg id="theme-icon-sun" class="w-4 h-4 text-[#F2C94C] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <!-- Mobile Single-Icon Theme Toggle Button (<768px) -->
+        <button id="btn-theme-toggle" type="button" class="md:hidden inline-flex items-center justify-center w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-white transition-colors shrink-0" title="Ganti Tema (Gelap / Terang)" aria-label="Ganti Tema (Gelap / Terang)" aria-pressed="false">
+          <svg id="theme-icon-sun" width="16" height="16" class="w-4 h-4 text-[#F2C94C] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="4"></circle>
             <path d="M12 2v2"></path><path d="M12 20v2"></path>
             <path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path>
             <path d="M2 12h2"></path><path d="M20 12h2"></path>
             <path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path>
           </svg>
-          <svg id="theme-icon-moon" class="w-4 h-4 text-white shrink-0 d-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg id="theme-icon-moon" width="16" height="16" class="w-4 h-4 text-white shrink-0 d-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
           </svg>
-          <span id="theme-toggle-label" class="sr-only">White</span>
-        </button>
-
-        <!-- Master-Only Account Management Gold Pill -->
-        <button id="btn-master-accounts" type="button" class="master-only d-none hidden sm:inline-flex cv-master-pill" title="Account Management (Mode Master)">
-          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-          </svg>
-          <span class="hidden lg:inline">Account Management</span>
-          <span class="hidden sm:inline lg:hidden">Accounts</span>
+          <span id="theme-toggle-label" class="sr-only">Terang</span>
         </button>
 
         <!-- Auth Controls -->
-        <div id="auth-controls" class="flex items-center gap-1.5 sm:gap-2">
+        <div id="auth-controls" class="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <!-- Public state: Login Button -->
-          <button id="btn-open-login" type="button" class="cv-btn cv-btn-gold cv-btn-xs sm:cv-btn-sm">
-            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <button id="btn-open-login" type="button" class="cv-btn cv-btn-gold cv-btn-sm">
+            <svg width="14" height="14" class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
               <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
             </svg>
-            <span>Login</span>
+            <span>Masuk</span>
           </button>
 
           <!-- Logged-in State: Initials Avatar + Name + Logout -->
-          <div id="admin-user-bar" class="d-none flex items-center gap-2">
-            <div class="hidden sm:flex items-center gap-2 px-2 py-1 rounded-full bg-white/10 border border-white/15">
-              <span id="admin-avatar-initials" class="w-6 h-6 rounded-full bg-[#F2C94C] text-[#012750] text-[10.5px] font-extrabold inline-flex items-center justify-center shrink-0">CV</span>
-              <span id="admin-email-label" class="text-xs font-semibold text-white max-w-[140px] truncate hidden lg:inline"></span>
+          <div id="admin-user-bar" class="d-none flex items-center gap-1.5 sm:gap-2">
+            <div class="hidden sm:flex cv-topbar-user">
+              <span id="admin-avatar-initials" class="cv-topbar-avatar">CV</span>
+              <span id="admin-email-label" class="text-xs font-semibold text-white max-w-[140px] truncate hidden xl:inline"></span>
             </div>
-            <button id="btn-logout" type="button" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 min-h-[36px] rounded-xl bg-white/10 hover:bg-[#B42318] border border-white/20 text-xs font-bold text-white transition-colors" title="Keluar dari Camvis" aria-label="Logout">
-              <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <button id="btn-logout" type="button" class="cv-topbar-logout" title="Keluar dari Camvis" aria-label="Keluar">
+              <svg width="15" height="15" class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
                 <polyline points="16 17 21 12 16 7"></polyline>
                 <line x1="21" y1="12" x2="9" y2="12"></line>
               </svg>
-              <span class="hidden sm:inline">Logout</span>
+              <span class="hidden sm:inline">Keluar</span>
             </button>
           </div>
         </div>
@@ -146,28 +138,43 @@
     </div>
 
     <!-- Mobile Sub-Navigation Bar: Rundown Module (Admin Only — History stays here on Mobile) -->
-    <div id="mobile-sub-nav" class="d-none md:hidden border-t border-white/15 bg-black/20 px-3 py-1.5 flex items-center gap-2">
-      <button id="nav-monitor-mobile" type="button" class="nav-tab-mobile flex-1 min-h-[36px] py-1.5 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-colors">
+    <div id="mobile-sub-nav" class="d-none md:hidden cv-mobile-subnav">
+      <button id="nav-monitor-mobile" type="button" class="nav-tab-mobile">
         <span>Rundown Monitor</span>
         <span id="badge-active-count-mobile" class="tnum text-[11px] font-bold px-1.5 py-0.5 rounded-md bg-white/15 text-white">0</span>
       </button>
-      <button id="nav-history-mobile" type="button" class="nav-tab-mobile flex-1 min-h-[36px] py-1.5 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-colors">
-        <span>History</span>
+      <button id="nav-history-mobile" type="button" class="nav-tab-mobile">
+        <span>Riwayat</span>
       </button>
     </div>
 
   </header>
 
-  <!-- ==================== DESKTOP GROUPED SIDEBAR (232PX) ==================== -->
+  <!-- ==================== DESKTOP GROUPED SIDEBAR (232PX, 3752aa8 ICONS) ==================== -->
   <aside id="desktop-main-nav" class="cv-sidebar d-none" aria-label="Navigasi Utama">
     <nav class="flex flex-col flex-1 min-h-0 gap-1">
+      <!-- Top Workspace Link (Admin / BPH / Master) -->
+      <div id="rail-group-workspace" class="admin-only d-none pb-1">
+        <button id="nav-workspace" type="button" class="cv-nav-item" title="Workspace Utama">
+          <span class="flex items-center gap-2.5 min-w-0">
+            <svg width="18" height="18" class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect width="7" height="7" x="3" y="3" rx="1"></rect>
+              <rect width="7" height="7" x="14" y="3" rx="1"></rect>
+              <rect width="7" height="7" x="14" y="14" rx="1"></rect>
+              <rect width="7" height="7" x="3" y="14" rx="1"></rect>
+            </svg>
+            <span class="truncate">Workspace</span>
+          </span>
+        </button>
+      </div>
+
       <!-- Group 1: Operasional -->
       <div id="rail-group-operational" class="space-y-0.5">
         <div class="cv-nav-group-label">Operasional</div>
 
         <button id="nav-monitor" type="button" class="cv-nav-item" title="Rundown Monitor">
           <span class="flex items-center gap-2.5 min-w-0">
-            <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg width="18" height="18" class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="2" y="3" width="20" height="14" rx="2"></rect>
               <line x1="8" y1="21" x2="16" y2="21"></line>
               <line x1="12" y1="17" x2="12" y2="21"></line>
@@ -179,11 +186,17 @@
 
         <button id="nav-jadwal" type="button" class="admin-only d-none cv-nav-item" title="Jadwal PIC">
           <span class="flex items-center gap-2.5 min-w-0">
-            <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-              <line x1="16" y1="2" x2="16" y2="6"></line>
-              <line x1="8" y1="2" x2="8" y2="6"></line>
-              <line x1="3" y1="10" x2="21" y2="10"></line>
+            <svg width="18" height="18" class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M8 2v4"></path>
+              <path d="M16 2v4"></path>
+              <rect width="18" height="18" x="3" y="4" rx="2"></rect>
+              <path d="M3 10h18"></path>
+              <path d="M8 14h.01"></path>
+              <path d="M12 14h.01"></path>
+              <path d="M16 14h.01"></path>
+              <path d="M8 18h.01"></path>
+              <path d="M12 18h.01"></path>
+              <path d="M16 18h.01"></path>
             </svg>
             <span class="truncate">Jadwal PIC</span>
           </span>
@@ -191,7 +204,7 @@
 
         <button id="nav-absensi" type="button" class="admin-only d-none cv-nav-item" title="Absensi PIC &amp; Budget">
           <span class="flex items-center gap-2.5 min-w-0">
-            <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg width="18" height="18" class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
               <rect x="9" y="3" width="6" height="4" rx="1"></rect>
               <polyline points="9 14 11 16 15 12"></polyline>
@@ -202,7 +215,7 @@
 
         <button id="nav-uang-kas" type="button" class="admin-only d-none cv-nav-item" title="Uang Kas PIC">
           <span class="flex items-center gap-2.5 min-w-0">
-            <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg width="18" height="18" class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="2" y="6" width="20" height="12" rx="2"></rect>
               <circle cx="12" cy="12" r="2.5"></circle>
               <path d="M6 12h.01M18 12h.01"></path>
@@ -213,7 +226,7 @@
 
         <button id="nav-bs-edufair" type="button" class="admin-only d-none cv-nav-item" title="Edufair">
           <span class="flex items-center gap-2.5 min-w-0">
-            <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg width="18" height="18" class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M14 22v-4a2 2 0 1 0-4 0v4"></path>
               <path d="m18 10 4 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-8l4-2"></path>
               <path d="M18 5v17"></path>
@@ -227,7 +240,7 @@
 
         <button id="nav-reguler" type="button" class="admin-only d-none cv-nav-item" title="Jadwal Reguler PIC">
           <span class="flex items-center gap-2.5 min-w-0">
-            <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg width="18" height="18" class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
               <line x1="16" y1="2" x2="16" y2="6"></line>
               <line x1="8" y1="2" x2="8" y2="6"></line>
@@ -240,7 +253,7 @@
 
         <button id="nav-recruitment" type="button" class="admin-only d-none cv-nav-item" title="Open Recruitment">
           <span class="flex items-center gap-2.5 min-w-0">
-            <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg width="18" height="18" class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
               <circle cx="8.5" cy="7" r="4"></circle>
               <line x1="20" y1="8" x2="20" y2="14"></line>
@@ -257,7 +270,7 @@
 
         <button id="nav-member-edufair" type="button" class="member-only d-none cv-nav-item" title="Edufair Saya">
           <span class="flex items-center gap-2.5 min-w-0">
-            <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg width="18" height="18" class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M14 22v-4a2 2 0 1 0-4 0v4"></path>
               <path d="m18 10 4 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-8l4-2"></path>
               <path d="M18 5v17"></path>
@@ -271,7 +284,7 @@
 
         <button id="nav-member-attendance" type="button" class="member-only d-none cv-nav-item" title="Absensi &amp; Fee Saya">
           <span class="flex items-center gap-2.5 min-w-0">
-            <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg width="18" height="18" class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
               <circle cx="8.5" cy="7" r="4"></circle>
               <polyline points="17 11 19 13 23 9"></polyline>
@@ -282,7 +295,7 @@
 
         <button id="nav-member-uang-kas" type="button" class="member-only d-none cv-nav-item" title="Uang Kas Saya">
           <span class="flex items-center gap-2.5 min-w-0">
-            <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg width="18" height="18" class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="2" y="6" width="20" height="12" rx="2"></rect>
               <circle cx="12" cy="12" r="2.5"></circle>
               <path d="M6 12h.01M18 12h.01"></path>
@@ -293,11 +306,11 @@
 
         <button id="nav-member-profile" type="button" class="member-only d-none cv-nav-item" title="Profil &amp; Jadwal Saya">
           <span class="flex items-center gap-2.5 min-w-0">
-            <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg width="18" height="18" class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
               <circle cx="12" cy="7" r="4"></circle>
             </svg>
-            <span class="truncate">Profile</span>
+            <span class="truncate">Profil</span>
           </span>
         </button>
       </div>
@@ -308,7 +321,7 @@
 
         <button id="nav-pic-data" type="button" class="admin-only d-none cv-nav-item" title="Data PIC">
           <span class="flex items-center gap-2.5 min-w-0">
-            <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg width="18" height="18" class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
               <circle cx="9" cy="7" r="4"></circle>
               <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
@@ -319,14 +332,16 @@
         </button>
       </div>
 
-      <div class="cv-sidebar-footer">
-        <button id="nav-back-workspace" type="button" class="cv-nav-item" title="Kembali ke Workspace">
+      <!-- Group 4: Sistem (Master Only — Account Management moved from Topbar) -->
+      <div id="rail-group-system" class="master-only d-none space-y-0.5 pt-2">
+        <div class="cv-nav-group-label">Sistem</div>
+
+        <button id="nav-accounts" type="button" class="master-only d-none cv-nav-item" title="Account Management (Mode Master)">
           <span class="flex items-center gap-2.5 min-w-0">
-            <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <line x1="19" y1="12" x2="5" y2="12"></line>
-              <polyline points="12 19 5 12 12 5"></polyline>
+            <svg width="18" height="18" class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
             </svg>
-            <span class="truncate">Kembali ke Workspace</span>
+            <span class="truncate">Kelola Akun</span>
           </span>
         </button>
       </div>
@@ -369,13 +384,13 @@
     <!-- ==================== VIEW 1: RUNDOWN MONITOR ==================== -->
     <section id="view-monitor" class="d-none space-y-6">
       <!-- Top Action & Stats Bar -->
-      <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div>
-          <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">Rundown Monitor</h1>
+      <div class="flex flex-col xl:flex-row xl:items-end justify-between gap-4">
+        <div class="min-w-0">
+          <h1 class="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-white">Rundown Monitor</h1>
           <p class="text-sm text-slate-400 mt-1">Pantau seluruh ruangan dan status cue secara real-time. Klik ruangan untuk melihat rundown lengkap.</p>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2.5">
+        <div class="flex flex-wrap items-center gap-2.5 shrink-0">
           <!-- Admin-Only Controls -->
           <button id="btn-add-room" type="button" class="admin-only d-none px-4 py-2.5 rounded-lg bg-brand hover:bg-brand-hover border border-brand hover:border-brand-hover text-slate-950 text-sm font-bold transition-colors flex items-center gap-2 shadow-sm">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
@@ -391,12 +406,28 @@
               <circle cx="12" cy="12" r="10"></circle>
               <polyline points="12 6 12 12 16 14"></polyline>
             </svg>
-            <span>History</span>
+            <span>Riwayat</span>
           </button>
         </div>
       </div>
 
-      <!-- Summary Telemetry Strip (Desktop Only — Hidden on Mobile/APK for all users) -->
+      <!-- Compact Mobile Telemetry Strip (<768px) -->
+      <div id="monitor-stats-mobile" class="grid md:hidden grid-cols-3 gap-2">
+        <div class="cv-card px-3 py-2 text-center">
+          <div class="text-[11px] font-bold uppercase tracking-wide text-slate-400">Aktif</div>
+          <div id="stat-total-rooms-m" class="tnum text-lg font-extrabold text-white mt-0.5">0</div>
+        </div>
+        <div class="cv-card px-3 py-2 text-center">
+          <div class="text-[11px] font-bold uppercase tracking-wide text-slate-400">Live</div>
+          <div id="stat-live-rooms-m" class="tnum text-lg font-extrabold text-emerald-400 mt-0.5">0</div>
+        </div>
+        <div id="stat-delay-card-m" class="cv-card px-3 py-2 text-center transition-colors">
+          <div class="text-[11px] font-bold uppercase tracking-wide text-slate-400">Delay</div>
+          <div id="stat-delayed-rooms-m" class="tnum text-lg font-extrabold text-slate-300 mt-0.5">0</div>
+        </div>
+      </div>
+
+      <!-- Summary Telemetry Strip (Desktop >=768px) -->
       <div id="monitor-stats" class="hidden md:grid grid-cols-3 gap-3 sm:gap-4">
         <div class="bg-surface border border-line rounded-xl p-4">
           <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Ruangan Aktif</div>
@@ -428,14 +459,14 @@
         </div>
         <h2 class="text-lg font-bold text-white">Belum Ada Ruangan Aktif</h2>
         <p class="text-sm text-slate-400 max-w-md mx-auto mt-1.5">
-          Saat ini belum ada rundown ruangan yang berjalan. Login sebagai Admin untuk menambahkan ruangan baru atau cek tab History untuk melihat event sebelumnya.
+          Saat ini belum ada rundown ruangan yang berjalan. Masuk sebagai Admin untuk menambahkan ruangan baru atau cek tab Riwayat untuk melihat event sebelumnya.
         </p>
         <div class="mt-6 flex flex-wrap items-center justify-center gap-3">
           <button id="btn-empty-add-room" type="button" class="admin-only d-none px-4 py-2.5 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-sm font-bold transition-colors">
             + Buat Ruangan Pertama
           </button>
           <button id="btn-empty-login" type="button" class="public-only px-4 py-2.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-slate-100 text-sm font-semibold transition-colors">
-            Login Admin
+            Masuk Admin
           </button>
         </div>
       </div>
@@ -511,25 +542,31 @@
         </div>
       </div>
 
-      <!-- Rundown Table Container -->
+      <!-- Rundown Table Container (Desktop Table + Mobile Cue Cards) -->
       <div class="bg-surface border border-line rounded-2xl overflow-hidden">
-        <div class="camvis-table-scroll">
-          <table class="w-full text-left border-collapse min-w-[780px]">
-            <thead>
-              <tr class="border-b border-line bg-elevated/70 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                <th class="py-3.5 pl-4 pr-2 w-14 text-center">#</th>
-                <th class="py-3.5 px-3 w-32">Jam Mulai</th>
-                <th class="py-3.5 px-3 w-24">Durasi</th>
-                <th class="py-3.5 px-3">Nama Sesi & Catatan</th>
-                <th class="py-3.5 px-3 w-44">PIC</th>
-                <th class="py-3.5 px-3 w-48">Aktual & Status</th>
-                <th id="th-admin-actions" class="admin-only d-none py-3.5 pl-2 pr-4 w-44 text-right">Kontrol Admin</th>
-              </tr>
-            </thead>
-            <tbody id="room-rundown-tbody" class="divide-y divide-line/80 text-sm">
-              <!-- Rendered dynamically -->
-            </tbody>
-          </table>
+        <div class="cv-table-desktop">
+          <div class="camvis-table-scroll">
+            <table class="w-full text-left border-collapse min-w-[780px]">
+              <thead>
+                <tr class="border-b border-line bg-elevated/70 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  <th class="py-3.5 pl-4 pr-2 w-14 text-center">#</th>
+                  <th class="py-3.5 px-3 w-32">Jam Mulai</th>
+                  <th class="py-3.5 px-3 w-24">Durasi</th>
+                  <th class="py-3.5 px-3">Nama Sesi & Catatan</th>
+                  <th class="py-3.5 px-3 w-44">PIC</th>
+                  <th class="py-3.5 px-3 w-48">Aktual & Status</th>
+                  <th id="th-admin-actions" class="admin-only d-none py-3.5 pl-2 pr-4 w-44 text-right">Kontrol Admin</th>
+                </tr>
+              </thead>
+              <tbody id="room-rundown-tbody" class="divide-y divide-line/80 text-sm">
+                <!-- Rendered dynamically -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="room-rundown-cards-mobile" class="cv-cards-mobile p-3">
+          <!-- Rendered dynamically for <768px -->
         </div>
 
         <div id="room-items-empty" class="d-none py-12 px-6 text-center">
@@ -548,7 +585,7 @@
             <span>Kembali</span>
           </button>
           <div class="min-w-0">
-            <h1 id="modal-room-title" class="text-xl sm:text-2xl font-extrabold tracking-tight text-white truncate">Tambah Ruangan Baru</h1>
+            <h2 id="modal-room-title" class="font-display text-xl sm:text-2xl font-extrabold tracking-tight text-white truncate">Tambah Ruangan Baru</h2>
             <p class="text-xs text-slate-400">Halaman penuh pengisian ruangan, assign PIC/BPH, dan daftar rundown awal.</p>
           </div>
         </div>
@@ -601,8 +638,8 @@
           <div id="room-draft-rundown-section" class="d-none space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h4 class="text-xs font-bold uppercase tracking-wider text-slate-300">Daftar Rundown Awal</h4>
-                <p class="text-[11px] text-slate-400">Jam sesi berikutnya otomatis mengikuti jam selesai sesi di atasnya (kecuali yang dicentang Fixed Time).</p>
+                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300">Daftar Rundown Awal</h3>
+                <p class="text-xs text-slate-400 leading-relaxed">Jam sesi berikutnya otomatis mengikuti jam selesai sesi di atasnya (kecuali yang dicentang Fixed Time).</p>
               </div>
               <div class="flex flex-wrap items-center gap-2">
                 <button id="btn-import-draft" type="button" class="px-3 py-1.5 rounded-lg bg-surface hover:bg-elevated border border-brand/50 hover:border-brand text-xs font-bold text-brand-soft transition-colors flex items-center gap-1.5" title="Upload Foto, Paste Screenshot, atau File Excel/CSV">
@@ -726,22 +763,22 @@
 
       <div class="cv-modal-body">
         <div id="login-form-pane">
-          <form id="form-login" autocomplete="off" class="space-y-4">
+          <form id="form-login" autocomplete="on" class="space-y-4">
             <div id="login-error" role="alert" class="d-none p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700 text-center"></div>
 
             <div>
               <label for="login-email" class="cv-label">Email</label>
-              <input id="login-email" name="camvis_admin_email" type="email" required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" readonly
+              <input id="login-email" name="email" type="email" required autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false"
                 placeholder="nama@umn.ac.id" class="cv-input cv-input-lg" />
             </div>
 
             <div>
               <div class="flex items-center justify-between mb-1.5">
                 <label for="login-password" class="cv-label !mb-0">Password</label>
-                <button id="btn-open-forgot-password" type="button" class="text-xs font-bold text-brand hover:underline">Lupa Password?</button>
+                <button id="btn-open-forgot-password" type="button" class="inline-flex items-center min-h-[36px] px-1 text-xs font-bold text-brand hover:underline">Lupa Password?</button>
               </div>
               <div class="relative flex items-center">
-                <input id="login-password" name="camvis_admin_secret" type="password" required autocomplete="new-password" readonly
+                <input id="login-password" name="password" type="password" required autocomplete="current-password"
                   placeholder="Masukkan password" class="cv-input cv-input-lg pr-12" />
                 <button id="btn-toggle-login-password" type="button" class="cv-btn-icon absolute right-1" title="Tampilkan / Sembunyikan Password" aria-label="Tampilkan atau sembunyikan password">
                   <svg id="icon-login-eye-off" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -771,7 +808,7 @@
 
             <div>
               <label for="forgot-email" class="cv-label">Email Akun Terdaftar</label>
-              <input id="forgot-email" type="email" required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+              <input id="forgot-email" type="email" required autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false"
                 placeholder="nama@umn.ac.id" class="cv-input cv-input-lg" />
             </div>
 
@@ -791,7 +828,7 @@
 
   <!-- Modal 2: Add / Edit Room -->
   <!-- Modal 2: Add / Edit Rundown Item -->
-  <div id="modal-item" class="d-none fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+  <div id="modal-item" class="d-none fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="modal-item-title">
     <div class="bg-surface border border-line-strong rounded-2xl max-w-lg w-full max-h-[92vh] shadow-2xl flex flex-col overflow-hidden">
       <div class="px-6 py-4 border-b border-line flex items-center justify-between shrink-0">
         <h3 id="modal-item-title" class="text-base font-bold text-white">Tambah Item Rundown</h3>
@@ -831,7 +868,7 @@
                 <span class="text-xs font-bold text-slate-100">Hard Time (Jam Tetap)</span>
                 <span class="px-1.5 py-0.5 rounded bg-orange-500/20 text-orange-300 border border-orange-500/40 text-[10px] font-bold uppercase tracking-wide">FIXED TIME</span>
               </div>
-              <p class="text-[11px] text-slate-400 mt-1">Jam mulai bebas diubah tanpa peringatan gap dan tidak akan ikut tergeser oleh sesi di atasnya.</p>
+              <p class="text-xs leading-relaxed text-slate-400 mt-1">Jam mulai bebas diubah tanpa peringatan gap dan tidak akan ikut tergeser oleh sesi di atasnya.</p>
             </div>
           </label>
 
@@ -840,7 +877,7 @@
               <input id="item-input-cascade" type="checkbox" checked class="mt-0.5 w-4 h-4 rounded border-line-strong bg-canvas accent-brand cursor-pointer" />
               <div class="leading-tight">
                 <span class="text-xs font-bold text-slate-100">Otomatis update jam mulai sesi di bawahnya</span>
-                <p class="text-[11px] text-slate-400 mt-0.5">Sesi berikutnya akan menyesuaikan jam selesai sesi ini (berhenti jika bertemu sesi Fixed Time).</p>
+                <p class="text-xs leading-relaxed text-slate-400 mt-0.5">Sesi berikutnya akan menyesuaikan jam selesai sesi ini (berhenti jika bertemu sesi Fixed Time).</p>
               </div>
             </label>
           </div>
@@ -866,15 +903,15 @@
           <div class="text-xs font-bold uppercase tracking-wider text-brand-soft">Koreksi Waktu Aktual</div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label for="item-input-actual-start" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-300 mb-1">Jam Mulai Aktual</label>
+              <label for="item-input-actual-start" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1">Jam Mulai Aktual</label>
               <input id="item-input-actual-start" type="time" class="w-full px-3 py-2 rounded-lg bg-canvas border border-line-strong focus:border-brand focus:outline-none text-sm text-white font-mono" />
             </div>
             <div id="item-actual-end-col" class="d-none">
-              <label for="item-input-actual-end" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-300 mb-1">Jam Selesai Aktual</label>
+              <label for="item-input-actual-end" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1">Jam Selesai Aktual</label>
               <input id="item-input-actual-end" type="time" class="w-full px-3 py-2 rounded-lg bg-canvas border border-line-strong focus:border-brand focus:outline-none text-sm text-white font-mono" />
             </div>
           </div>
-          <p id="item-actual-time-hint" class="text-[11px] text-slate-400">Status On Time / Delay otomatis dihitung ulang berdasarkan Jam Mulai Aktual.</p>
+          <p id="item-actual-time-hint" class="text-xs leading-relaxed text-slate-400">Status On Time / Delay otomatis dihitung ulang berdasarkan Jam Mulai Aktual.</p>
         </div>
 
         <div class="pt-2 flex items-center justify-end gap-2.5">
@@ -890,7 +927,7 @@
   </div>
 
   <!-- Modal 4: History Detail / Delay Report -->
-  <div id="modal-history-detail" class="d-none fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+  <div id="modal-history-detail" class="d-none fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="history-modal-title">
     <div class="bg-surface border border-line-strong rounded-2xl max-w-4xl w-full max-h-[90vh] shadow-2xl flex flex-col overflow-hidden">
       <div class="px-6 py-4 border-b border-line flex items-center justify-between gap-4 shrink-0">
         <div class="min-w-0">
@@ -917,13 +954,13 @@
   </div>
 
   <!-- Modal 5: Import Rundown (Foto / Paste Screenshot / PDF / Excel / CSV) -->
-  <div id="modal-import" class="d-none fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+  <div id="modal-import" class="d-none fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="modal-import-title">
     <div class="bg-surface border border-line-strong rounded-2xl max-w-5xl w-full max-h-[92vh] shadow-2xl flex flex-col overflow-hidden">
       <!-- Header -->
       <div class="px-6 py-4 border-b border-line flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div class="min-w-0">
           <div class="flex items-center gap-2.5 flex-wrap">
-            <h3 class="text-base font-bold text-white">Import Rundown Otomatis</h3>
+            <h3 id="modal-import-title" class="text-base font-bold text-white">Import Rundown Otomatis</h3>
             <span id="import-ai-status-pill" class="px-2 py-0.5 rounded font-mono text-[10px] font-bold uppercase tracking-wide bg-elevated text-slate-400 border border-line">CEK AI KEY...</span>
           </div>
           <p class="text-xs text-slate-400 mt-0.5">Upload foto/PDF, tekan <strong class="text-slate-200 font-mono">Ctrl+V</strong> untuk paste screenshot, atau upload file Excel/CSV.</p>
@@ -948,7 +985,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h4 class="text-xs font-bold uppercase tracking-wider text-brand-soft">Pengaturan API Key (Untuk Scan Foto / PDF)</h4>
-              <p class="text-[11px] text-slate-400 mt-0.5">
+              <p class="text-xs leading-relaxed text-slate-400 mt-0.5">
                 Mendukung Google AI Studio dan Helipod AI Gateway. File Excel/CSV tetap bisa dibaca instan tanpa API Key.
               </p>
             </div>
@@ -974,7 +1011,7 @@
               Hapus Key
             </button>
           </div>
-          <p id="import-apikey-hint" class="text-[11px] text-slate-500"></p>
+          <p id="import-apikey-hint" class="text-xs leading-relaxed text-slate-500"></p>
         </div>
 
         <!-- Upload / Drag & Drop / Paste Zone -->
@@ -997,7 +1034,7 @@
 
           <!-- Selected File / Image Preview -->
           <div id="import-selected-preview" class="d-none space-y-3">
-            <img id="import-image-thumb" src="" alt="Preview Rundown" class="d-none max-h-56 mx-auto rounded-xl border border-line-strong object-contain bg-black/40" />
+            <img id="import-image-thumb" alt="Preview Rundown" class="d-none max-h-56 mx-auto rounded-xl border border-line-strong object-contain bg-black/40" />
             <div id="import-file-badge" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-elevated border border-line text-xs font-mono text-slate-200"></div>
             <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
               <button id="btn-run-ai-parse" type="button" class="px-5 py-2.5 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-xs sm:text-sm font-extrabold transition-colors flex items-center gap-2">
@@ -1027,7 +1064,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
               <h4 class="text-xs font-bold uppercase tracking-wider text-emerald-300">Hasil Pembacaan (Bisa Diedit Sebelum Disimpan)</h4>
-              <span id="import-preview-count" class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-mono text-[11px] font-bold">0 sesi</span>
+              <span id="import-preview-count" class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-mono text-xs font-bold">0 sesi</span>
             </div>
             <button id="btn-import-add-row" type="button" class="px-3 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-xs font-semibold text-slate-200 transition-colors">
               + Tambah Baris
@@ -1061,7 +1098,7 @@
 
       <!-- Footer -->
       <div class="px-6 py-3.5 border-t border-line bg-elevated/50 flex flex-wrap items-center justify-between gap-3 shrink-0">
-        <div class="text-[11px] text-slate-400">
+        <div class="text-xs leading-relaxed text-slate-400">
           Tips: Pastikan kolom <strong class="text-slate-200">Jam Mulai</strong>, <strong class="text-slate-200">Durasi</strong>, dan <strong class="text-slate-200">Nama Sesi</strong> sudah sesuai sebelum disimpan.
         </div>
         <div class="flex items-center gap-2.5">
@@ -1077,17 +1114,17 @@
   </div>
 
   <!-- Modal 5C: Add / Edit PIC (Admin Only, Dynamic Body) -->
-  <div id="modal-pic-form" class="d-none fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-4">
+  <div id="modal-pic-form" class="d-none fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-4" role="dialog" aria-modal="true" aria-label="Form Data PIC">
     <div id="pic-form-mount" class="bg-surface border border-line-strong rounded-2xl max-w-3xl w-full max-h-[92vh] shadow-2xl flex flex-col overflow-hidden"></div>
   </div>
 
   <!-- Modal 5D: 1:1 Profile Photo Cropper Editor (Admin Only, Dynamic Body) -->
-  <div id="modal-pic-crop" class="d-none fixed inset-0 z-[60] modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4">
+  <div id="modal-pic-crop" class="d-none fixed inset-0 z-[60] modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true" aria-label="Crop Foto Profil">
     <div id="pic-crop-mount" class="cv-modal-card max-w-md w-full max-h-[94vh] overflow-hidden"></div>
   </div>
 
   <!-- Modal 5E: Bulk Import PIC (Admin Only, Dynamic Body) -->
-  <div id="modal-pic-bulk" class="d-none fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-4">
+  <div id="modal-pic-bulk" class="d-none fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-4" role="dialog" aria-modal="true" aria-label="Import Massal PIC">
     <div id="pic-bulk-mount" class="bg-surface border border-line-strong rounded-2xl max-w-5xl w-full max-h-[92vh] shadow-2xl flex flex-col overflow-hidden"></div>
   </div>
 
@@ -1103,11 +1140,11 @@
   <div id="apply-modal-root"></div>
 
   <!-- Modal 5H: Decline Attendance Reason (Koor / Admin) -->
-  <div id="modal-decline-attendance" class="d-none fixed inset-0 z-[65] modal-backdrop flex items-center justify-center p-4">
+  <div id="modal-decline-attendance" class="d-none fixed inset-0 z-[65] modal-backdrop flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="modal-decline-title">
     <div class="bg-surface border border-red-700/60 rounded-2xl max-w-md w-full shadow-2xl overflow-hidden">
       <div class="px-6 py-4 border-b border-line flex items-center justify-between">
         <div>
-          <h3 class="text-base font-bold text-white">Tolak (Decline) Kehadiran PIC</h3>
+          <h3 id="modal-decline-title" class="text-base font-bold text-white">Tolak (Decline) Kehadiran PIC</h3>
           <p id="decline-attendance-subtitle" class="text-xs text-slate-400 mt-0.5"></p>
         </div>
         <button type="button" data-close-modal="modal-decline-attendance" aria-label="Tutup" class="camvis-modal-close text-slate-400 hover:text-white text-xl leading-none">&times;</button>
@@ -1123,7 +1160,7 @@
           <button type="button" data-close-modal="modal-decline-attendance" class="px-4 py-2 rounded-lg bg-elevated hover:bg-slate-700 text-sm font-semibold text-slate-200 transition-colors">
             Batal
           </button>
-          <button type="submit" class="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-sm font-bold transition-colors">
+          <button type="submit" class="px-4 py-2 rounded-lg bg-red-700 hover:bg-red-800 text-white text-sm font-bold transition-colors">
             Simpan Decline
           </button>
         </div>
@@ -1132,11 +1169,11 @@
   </div>
 
   <!-- Modal 5I: Quick Edit Event Group Assign PIC (BPH / Admin) -->
-  <div id="modal-edit-event-assign" class="d-none fixed inset-0 z-[60] modal-backdrop flex items-center justify-center p-4">
+  <div id="modal-edit-event-assign" class="d-none fixed inset-0 z-[60] modal-backdrop flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="modal-edit-event-assign-title">
     <div class="bg-surface border border-line-strong rounded-2xl max-w-3xl w-full max-h-[92vh] shadow-2xl flex flex-col overflow-hidden">
       <div class="px-6 py-4 border-b border-line flex items-center justify-between shrink-0">
         <div>
-          <h3 class="text-base font-bold text-white">Kelola Assign PIC &amp; BPH</h3>
+          <h3 id="modal-edit-event-assign-title" class="text-base font-bold text-white">Kelola Assign PIC &amp; BPH</h3>
           <p id="edit-event-assign-subtitle" class="text-xs text-slate-400 mt-0.5"></p>
         </div>
         <button type="button" data-close-modal="modal-edit-event-assign" aria-label="Tutup" class="camvis-modal-close text-slate-400 hover:text-white text-xl leading-none">&times;</button>
@@ -1156,11 +1193,11 @@
   </div>
 
   <!-- Modal 5J: Rename Event Group (BPH / Admin / Master) -->
-  <div id="modal-rename-event-group" class="d-none fixed inset-0 z-[65] modal-backdrop flex items-center justify-center p-4">
+  <div id="modal-rename-event-group" class="d-none fixed inset-0 z-[65] modal-backdrop flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="modal-rename-evg-title">
     <div class="bg-surface border border-line-strong rounded-2xl max-w-md w-full shadow-2xl overflow-hidden">
       <div class="px-6 py-4 border-b border-line flex items-center justify-between">
         <div>
-          <h3 class="text-base font-bold text-white">Ubah Nama Event Group</h3>
+          <h3 id="modal-rename-evg-title" class="text-base font-bold text-white">Ubah Nama Event Group</h3>
           <p id="rename-evg-subtitle" class="text-xs text-slate-400 mt-0.5"></p>
         </div>
         <button type="button" data-close-modal="modal-rename-event-group" aria-label="Tutup" class="camvis-modal-close text-slate-400 hover:text-white text-xl leading-none">&times;</button>
@@ -1170,7 +1207,7 @@
         <div>
           <label for="rename-evg-input" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">Nama Event Group Baru *</label>
           <input id="rename-evg-input" type="text" required maxlength="160" placeholder="Contoh: Open House UMN Batch 1" class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line-strong focus:border-brand focus:outline-none text-sm text-white placeholder-slate-500" />
-          <p class="text-[11px] text-slate-400 mt-1.5">Perubahan nama grup langsung tersinkron ke daftar Absensi, Budget, dan dashboard PIC.</p>
+          <p class="text-xs leading-relaxed text-slate-400 mt-1.5">Perubahan nama grup langsung tersinkron ke daftar Absensi, Budget, dan dashboard PIC.</p>
         </div>
         <div class="pt-1 flex items-center justify-end gap-2.5">
           <button type="button" data-close-modal="modal-rename-event-group" class="px-4 py-2 rounded-lg bg-elevated hover:bg-slate-700 text-sm font-semibold text-slate-200 transition-colors">
@@ -1185,11 +1222,11 @@
   </div>
 
   <!-- Modal 5K: Ubah Password (Member / PIC / Ca-BPH Self-Portal) -->
-  <div id="modal-change-password" class="d-none fixed inset-0 z-[65] modal-backdrop flex items-center justify-center p-4">
+  <div id="modal-change-password" class="d-none fixed inset-0 z-[65] modal-backdrop flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="modal-change-password-title">
     <div class="bg-surface border border-line-strong rounded-2xl max-w-md w-full shadow-2xl overflow-hidden">
       <div class="px-6 py-4 border-b border-line flex items-center justify-between">
         <div>
-          <h3 class="text-base font-bold text-white">Ubah Password Akun</h3>
+          <h3 id="modal-change-password-title" class="text-base font-bold text-white">Ubah Password Akun</h3>
           <p class="text-xs text-slate-400 mt-0.5">Masukkan password lama untuk verifikasi keamanan sebelum mengatur password baru.</p>
         </div>
         <button type="button" data-close-modal="modal-change-password" aria-label="Tutup" class="camvis-modal-close text-slate-400 hover:text-white text-xl leading-none">&times;</button>
@@ -1199,7 +1236,7 @@
 
         <div>
           <label for="chgpass-old" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">Password Lama *</label>
-          <input id="chgpass-old" type="password" required autocomplete="new-password" placeholder="Masukkan password saat ini" class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line-strong focus:border-brand focus:outline-none text-sm text-white placeholder-slate-500" />
+          <input id="chgpass-old" type="password" required autocomplete="current-password" placeholder="Masukkan password saat ini" class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line-strong focus:border-brand focus:outline-none text-sm text-white placeholder-slate-500" />
         </div>
 
         <div>
@@ -1225,16 +1262,16 @@
   </div>
 
   <!-- Modal 5L: Jadwal Khusus PIC (Override Tanggal / Rentang Tanggal) -->
-  <div id="modal-pic-schedule-override" class="d-none fixed inset-0 z-[65] modal-backdrop flex items-center justify-center p-4">
+  <div id="modal-pic-schedule-override" class="d-none fixed inset-0 z-[65] modal-backdrop flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Jadwal Khusus PIC">
     <div id="pic-override-modal-mount" class="bg-surface border border-line-strong rounded-2xl max-w-xl w-full max-h-[90vh] shadow-2xl flex flex-col overflow-hidden"></div>
   </div>
 
   <!-- Modal 5M: Edit Fee (Sebelum Approve) & Input Menit Keterlambatan (Master / Admin / BPH) -->
-  <div id="modal-edit-fee-late" class="d-none fixed inset-0 z-[65] modal-backdrop flex items-center justify-center p-4">
+  <div id="modal-edit-fee-late" class="d-none fixed inset-0 z-[65] modal-backdrop flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="modal-edit-fee-late-title">
     <div class="bg-surface border border-line-strong rounded-2xl max-w-md w-full shadow-2xl overflow-hidden">
       <div class="px-6 py-4 border-b border-line flex items-center justify-between">
         <div>
-          <h3 class="text-base font-bold text-white">Edit Fee &amp; Keterlambatan</h3>
+          <h3 id="modal-edit-fee-late-title" class="text-base font-bold text-white">Edit Fee &amp; Keterlambatan</h3>
           <p id="edit-fee-late-subtitle" class="text-xs text-slate-400 mt-0.5"></p>
         </div>
         <button type="button" data-close-modal="modal-edit-fee-late" aria-label="Tutup" class="camvis-modal-close text-slate-400 hover:text-white text-xl leading-none">&times;</button>
@@ -1246,7 +1283,7 @@
           <label for="edit-fee-late-fee" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">Nominal Fee Event (Rp)</label>
           <input id="edit-fee-late-fee" type="number" min="0" max="100000000" step="1000" required
             class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line-strong focus:border-brand focus:outline-none text-sm font-mono font-bold text-white disabled:opacity-50 disabled:cursor-not-allowed" />
-          <p id="edit-fee-late-fee-lock" class="d-none text-[11px] text-amber-300 mt-1.5">
+          <p id="edit-fee-late-fee-lock" class="d-none text-xs leading-relaxed text-amber-300 mt-1.5">
             Nominal fee terkunci karena absensi sudah di-Approve atau berstatus Paid.
           </p>
         </div>
@@ -1255,7 +1292,7 @@
           <label for="edit-fee-late-minutes" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">Menit Keterlambatan</label>
           <input id="edit-fee-late-minutes" type="number" min="0" max="1440" step="1" required
             class="w-full px-3.5 py-2.5 rounded-lg bg-canvas border border-line-strong focus:border-brand focus:outline-none text-sm font-mono font-bold text-white disabled:opacity-50 disabled:cursor-not-allowed" />
-          <p class="text-[11px] text-slate-400 mt-1.5">
+          <p class="text-xs leading-relaxed text-slate-400 mt-1.5">
             Potongan Rp 1.000 per menit (hanya mengurangi transfer ke PIC, tidak mengurangi total budget event ke BPH).
           </p>
         </div>

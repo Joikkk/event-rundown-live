@@ -215,7 +215,8 @@ function renderLoginPageView({ isDaftarRoute = false, keepPane = false, force = 
 
   const oprecOpen = isPublicOprecOpen();
   const s = state.publicOprecStatus || {};
-  const genLabel = s.gen ? `Gen ${s.gen}` : 'Baru';
+  const rawGen = String(s.gen || '').trim();
+  const genLabel = rawGen ? (/^gen\s+/i.test(rawGen) ? rawGen : `Gen ${rawGen}`) : 'Baru';
 
   if (!keepPane) {
     if (isDaftarRoute) {
@@ -310,7 +311,7 @@ function renderLoginPageView({ isDaftarRoute = false, keepPane = false, force = 
                 <div class="cv-countdown-cell"><div class="cv-countdown-num" data-cd="m">--</div><div class="cv-countdown-unit">Menit</div></div>
                 <div class="cv-countdown-cell"><div class="cv-countdown-num" data-cd="s">--</div><div class="cv-countdown-unit">Detik</div></div>
               </div>
-            ` : '<p class="text-xs text-white/80">Pendaftaran sedang berlangsung. Silakan masuk atau daftar di formulir samping.</p>'}
+            ` : '<p class="text-xs text-white/80">Pendaftaran sedang berlangsung. Silakan masuk atau daftar pada formulir berikut.</p>'}
           </div>
 
           <div data-oprec="closed" class="${oprecOpen ? 'd-none' : ''} rounded-2xl bg-white/10 border border-white/15 p-4 max-w-md">
@@ -323,7 +324,7 @@ function renderLoginPageView({ isDaftarRoute = false, keepPane = false, force = 
       </aside>
 
       <!-- Right White Form Pane (Light-Only) -->
-      <main class="cv-auth-form-pane">
+      <div class="cv-auth-form-pane">
         <div class="cv-auth-form-inner space-y-6">
           ${showClosedNotice ? `
             <div data-oprec="closed" class="rounded-xl bg-[#FEF9E7] border border-[#D4AF37]/50 p-4 flex items-start gap-3">
@@ -352,7 +353,7 @@ function renderLoginPageView({ isDaftarRoute = false, keepPane = false, force = 
             &copy; ${new Date().getFullYear()} Campus Visit UMN &middot; Camvis
           </p>
         </div>
-      </main>
+      </div>
     </div>
   `;
 
@@ -422,7 +423,7 @@ function renderLoginPaneHtml(oprecOpen, genLabel) {
         <div>
           <div class="flex items-center justify-between gap-2 mb-1.5">
             <label for="lp-login-password" class="cv-label !mb-0">Password</label>
-            <button id="lp-btn-forgot" type="button" class="text-xs font-bold text-[#013266] hover:underline py-1 px-1">
+            <button id="lp-btn-forgot" type="button" class="inline-flex items-center min-h-[44px] sm:min-h-[32px] px-2 -mr-2 text-xs font-bold text-[#013266] hover:underline">
               Lupa Password?
             </button>
           </div>
@@ -438,7 +439,7 @@ function renderLoginPaneHtml(oprecOpen, genLabel) {
         </div>
 
         <button id="lp-btn-submit-login" type="submit" class="cv-btn cv-btn-primary w-full !min-h-[48px]">
-          <span id="lp-btn-submit-login-text">Login</span>
+          <span id="lp-btn-submit-login-text">Masuk</span>
           ${cvIcon('chevronRight', 18)}
         </button>
       </form>
@@ -676,7 +677,7 @@ function bindLoginPageEvents() {
       showLoginPageError(msg);
       showToast(msg, 'error');
       if (btn) btn.disabled = false;
-      if (btnLabel) btnLabel.textContent = 'Login';
+      if (btnLabel) btnLabel.textContent = 'Masuk';
     }
   });
 
@@ -918,7 +919,7 @@ function showLoginPageError(msg, { scroll = true } = {}) {
   const btn = document.getElementById('lp-btn-submit-login');
   const btnLabel = document.getElementById('lp-btn-submit-login-text');
   if (btn) btn.disabled = false;
-  if (btnLabel) btnLabel.textContent = 'Login';
+  if (btnLabel) btnLabel.textContent = 'Masuk';
 }
 
 export {

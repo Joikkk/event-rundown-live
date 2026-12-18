@@ -459,15 +459,42 @@ function computeFormPreviewText(tpl, genText = 'Gen 15') {
 
 let lastTemplateFocusId = 'fb-tpl-wa';
 let fbListenersAttached = false;
+let fbConfigDirty = false;
+let fbTplDirty = false;
+
+function syncFbDirtyBadges() {
+  document.getElementById('fb-cfg-dirty-badge')?.classList.toggle('d-none', !fbConfigDirty);
+  document.getElementById('fb-tpl-dirty-badge')?.classList.toggle('d-none', !fbTplDirty);
+}
+
+function hasUnsavedFormBuilderChanges() {
+  return Boolean(fbConfigDirty || fbTplDirty);
+}
+
+function resetFormBuilderDirty() {
+  fbConfigDirty = false;
+  fbTplDirty = false;
+  syncFbDirtyBadges();
+}
 
 function refreshFormTemplatePreview() {
-  const prevEl = document.getElementById('fb-tpl-preview');
+  const waPrevEl = document.getElementById('fb-tpl-preview');
   const waEl = document.getElementById('fb-tpl-wa');
-  if (!prevEl || !waEl) return;
+  const subjPrevEl = document.getElementById('fb-tpl-email-subj-preview');
+  const bodyPrevEl = document.getElementById('fb-tpl-email-body-preview');
+  const subjEl = document.getElementById('fb-tpl-email-subj');
+  const bodyEl = document.getElementById('fb-tpl-email-body');
   const periodMeta = state.recruitmentPeriodList?.[state.recruitmentSelectedPeriodId] || {};
   const genText = periodMeta.gen || 'Gen 15';
-  const rendered = computeFormPreviewText(waEl.value, genText);
-  prevEl.textContent = rendered || '(Template masih kosong)';
+  if (waPrevEl && waEl) {
+    waPrevEl.textContent = computeFormPreviewText(waEl.value, genText) || '(Template WhatsApp masih kosong)';
+  }
+  if (subjPrevEl && subjEl) {
+    subjPrevEl.textContent = computeFormPreviewText(subjEl.value, genText) || '(Subjek email kosong)';
+  }
+  if (bodyPrevEl && bodyEl) {
+    bodyPrevEl.textContent = computeFormPreviewText(bodyEl.value, genText) || '(Isi email masih kosong)';
+  }
 }
 
 function bindFormBuilderLiveEvents() {
@@ -482,12 +509,29 @@ function bindFormBuilderLiveEvents() {
   });
 
   document.addEventListener('input', (e) => {
-    if (e.target?.id === 'fb-tpl-wa') {
+    const id = e.target?.id;
+    if (id === 'fb-tpl-wa' || id === 'fb-tpl-email-subj' || id === 'fb-tpl-email-body') {
+      fbTplDirty = true;
+      syncFbDirtyBadges();
       refreshFormTemplatePreview();
     }
-    if (e.target?.id === 'fb-cfg-closeat') {
+    if (id === 'fb-cfg-closeat' || id === 'fb-cfg-link' || id === 'fb-cfg-final-pass-msg') {
+      fbConfigDirty = true;
+      syncFbDirtyBadges();
+    }
+    if (id === 'fb-cfg-closeat') {
       document.getElementById('fb-cfg-closeat-err')?.classList.add('d-none');
       e.target.classList.remove('cv-input-err');
+    }
+  });
+
+  document.addEventListener('change', (e) => {
+    if (e.target?.id === 'fb-f-type') {
+      const val = e.target.value;
+      const isText = val === 'short_text' || val === 'long_text';
+      const isChoice = val === 'select' || val === 'multi_select';
+      document.getElementById('fb-f-len-wrap')?.classList.toggle('d-none', !isText);
+      document.getElementById('fb-f-opts-wrap')?.classList.toggle('d-none', !isChoice);
     }
   });
 
@@ -515,7 +559,10 @@ function renderFormBuilderTab({ periodId, config, sections, isArchived, hasAppli
   const stages = getSelectionStages(cfg);
   const movableStages = stages.filter((s) => !s.system && !s.isFinal);
   const periodMeta = state.recruitmentPeriodList?.[periodId] || {};
-  const previewText = computeFormPreviewText(waTpl, periodMeta.gen || 'Gen 15');
+  const genText = periodMeta.gen || 'Gen 15';
+  const previewText = computeFormPreviewText(waTpl, genText);
+  const previewEmailSubj = computeFormPreviewText(emailSubj, genText);
+  const previewEmailBody = computeFormPreviewText(emailBody, genText);
   const varChips = ['{nama}', '{gen}', '{progres}', '{daftar_belum}', '{deadline}', '{link}', '{tahap}', '{jadwal}'];
 
   return `
@@ -583,7 +630,8 @@ function renderFormBuilderTab({ periodId, config, sections, isArchived, hasAppli
           </div>
 
           ${editable ? `
-            <div class="flex justify-end pt-1">
+            <div class="flex flex-wrap items-center justify-end gap-3 pt-1">
+              <span id="fb-cfg-dirty-badge" class="${fbConfigDirty ? '' : 'd-none'} cv-badge cv-badge-warning">Belum disimpan</span>
               <button type="button" data-action="fb-save-config" data-period-id="${escapeHtml(periodId)}" class="cv-btn cv-btn-primary">
                 <span>Simpan Pengaturan</span>
               </button>
@@ -650,16 +698,16 @@ function renderFormBuilderTab({ periodId, config, sections, isArchived, hasAppli
                     <div class="pt-2 border-t border-line/60 space-y-2.5">
                       <div class="flex flex-wrap items-center gap-1.5">
                         ${aspects.length === 0 ? `<span class="text-xs text-slate-500">Belum ada aspek rubrik.</span>` : aspects.map((a) => `
-                          <span class="inline-flex items-center gap-1 pl-2.5 pr-1.5 py-1 rounded-full border text-xs font-semibold ${a.active === false ? 'border-line bg-surface text-slate-400 line-through' : 'border-line-strong bg-surface text-slate-200'}">
+                          <span class="inline-flex items-center gap-1 pl-3 pr-1 py-0.5 rounded-full border text-xs font-semibold ${a.active === false ? 'border-line bg-surface text-slate-400 line-through' : 'border-line-strong bg-surface text-slate-200'}">
                             <span>${escapeHtml(a.label)}</span>
                             ${editable ? `
                               <button type="button" data-action="fb-edit-rubric" data-stage="${escapeHtml(st.key)}" data-aspect-id="${escapeHtml(a.id)}"
-                                class="p-1 rounded-full hover:bg-elevated text-slate-400 hover:text-white" aria-label="Edit aspek ${escapeHtml(a.label)}" title="Edit aspek">
-                                ${cvIcon('edit', 11)}
+                                class="w-8 h-8 sm:w-7 sm:h-7 inline-flex items-center justify-center rounded-full hover:bg-elevated text-slate-400 hover:text-white" aria-label="Edit aspek ${escapeHtml(a.label)}" title="Edit aspek">
+                                ${cvIcon('edit', 12)}
                               </button>
                               <button type="button" data-action="fb-toggle-rubric" data-stage="${escapeHtml(st.key)}" data-aspect-id="${escapeHtml(a.id)}"
-                                class="p-1 rounded-full hover:bg-elevated ${a.active === false ? 'text-emerald-400' : 'text-red-400'}" aria-label="${a.active === false ? 'Aktifkan' : 'Arsipkan'} aspek ${escapeHtml(a.label)}" title="${a.active === false ? 'Aktifkan' : 'Arsipkan'}">
-                                ${a.active === false ? cvIcon('rotateCcw', 11) : cvIcon('x', 11)}
+                                class="w-8 h-8 sm:w-7 sm:h-7 inline-flex items-center justify-center rounded-full hover:bg-elevated ${a.active === false ? 'text-emerald-400' : 'text-red-400'}" aria-label="${a.active === false ? 'Aktifkan' : 'Arsipkan'} aspek ${escapeHtml(a.label)}" title="${a.active === false ? 'Aktifkan' : 'Arsipkan'}">
+                                ${a.active === false ? cvIcon('rotateCcw', 12) : cvIcon('x', 12)}
                               </button>
                             ` : ''}
                           </span>
@@ -686,7 +734,7 @@ function renderFormBuilderTab({ periodId, config, sections, isArchived, hasAppli
 
       <!-- 3. Sub-folder & Field -->
       <section class="cv-card p-5 space-y-5">
-        <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
           <div class="min-w-0 flex-1 space-y-1">
             <h2 class="text-base font-extrabold text-white">Sub-folder &amp; field</h2>
             <p class="text-xs text-slate-400">Setiap perubahan struktur menaikkan versi form. Pendaftar yang mengisi versi lama ditandai <strong>Form lawas</strong>. 5 field sistem dilindungi.</p>
@@ -791,7 +839,7 @@ function renderFormBuilderTab({ periodId, config, sections, isArchived, hasAppli
               </div>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2 border-t border-line/60">
+            <div class="space-y-3.5 pt-3 border-t border-line/60">
               <div>
                 <label for="fb-tpl-email-subj" class="cv-label">Subjek Email</label>
                 <input id="fb-tpl-email-subj" type="text" value="${escapeHtml(emailSubj)}" ${editable ? '' : 'disabled'}
@@ -799,13 +847,14 @@ function renderFormBuilderTab({ periodId, config, sections, isArchived, hasAppli
               </div>
               <div>
                 <label for="fb-tpl-email-body" class="cv-label">Isi Email</label>
-                <textarea id="fb-tpl-email-body" rows="3" ${editable ? '' : 'disabled'}
+                <textarea id="fb-tpl-email-body" rows="4" ${editable ? '' : 'disabled'}
                   class="cv-textarea${editable ? '' : ' cv-input-readonly'}">${escapeHtml(emailBody)}</textarea>
               </div>
             </div>
 
             ${editable ? `
-              <div class="flex justify-end">
+              <div class="flex flex-wrap items-center justify-end gap-3">
+                <span id="fb-tpl-dirty-badge" class="${fbTplDirty ? '' : 'd-none'} cv-badge cv-badge-warning">Belum disimpan</span>
                 <button type="button" data-action="fb-save-templates" data-period-id="${escapeHtml(periodId)}" class="cv-btn cv-btn-primary">
                   <span>Simpan Template</span>
                 </button>
@@ -813,9 +862,21 @@ function renderFormBuilderTab({ periodId, config, sections, isArchived, hasAppli
             ` : ''}
           </div>
 
-          <div class="lg:col-span-5 space-y-2">
-            <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Pratinjau dengan data contoh</div>
-            <div id="fb-tpl-preview" class="rounded-xl bg-canvas border border-line p-4 text-xs sm:text-sm text-slate-200 leading-relaxed whitespace-pre-wrap">${escapeHtml(previewText)}</div>
+          <div class="lg:col-span-5 space-y-3.5">
+            <div class="space-y-1.5">
+              <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Pratinjau WhatsApp</div>
+              <div id="fb-tpl-preview" class="rounded-xl bg-canvas border border-line p-4 text-xs sm:text-sm text-slate-200 leading-relaxed whitespace-pre-wrap">${escapeHtml(previewText)}</div>
+            </div>
+            <div class="space-y-1.5">
+              <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Pratinjau Email</div>
+              <div class="rounded-xl bg-canvas border border-line p-4 space-y-2 text-xs sm:text-sm">
+                <div class="pb-2 border-b border-line/70">
+                  <span class="text-xs font-bold text-slate-400">Subjek: </span>
+                  <span id="fb-tpl-email-subj-preview" class="font-bold text-white">${escapeHtml(previewEmailSubj)}</span>
+                </div>
+                <div id="fb-tpl-email-body-preview" class="text-slate-200 leading-relaxed whitespace-pre-wrap">${escapeHtml(previewEmailBody)}</div>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -895,6 +956,8 @@ function openFieldModal(secId, fieldId = null) {
   const existing = fieldId ? sec.fields?.[fieldId] : null;
   const isSys = Boolean(existing?.systemKey);
   const curType = existing?.type || 'short_text';
+  const showLenWrap = curType === 'short_text' || curType === 'long_text';
+  const showOptsWrap = curType === 'select' || curType === 'multi_select';
   const root = document.getElementById('fb-editor-modal-root');
   if (!root) return;
 
@@ -925,17 +988,17 @@ function openFieldModal(secId, fieldId = null) {
               </select>
             </div>
             <div class="flex items-end gap-4 pb-2">
-              <label class="flex items-center gap-2 text-xs font-semibold text-slate-200 cursor-pointer">
+              <label class="flex items-center gap-2 text-xs font-semibold text-slate-200 cursor-pointer min-h-[36px]">
                 <input id="fb-f-req" type="checkbox" ${existing?.required ? 'checked' : ''} ${isSys ? 'disabled' : ''} class="w-4 h-4 accent-[#012750]" />
                 <span>Wajib diisi</span>
               </label>
-              <label class="flex items-center gap-2 text-xs font-semibold text-slate-200 cursor-pointer">
+              <label class="flex items-center gap-2 text-xs font-semibold text-slate-200 cursor-pointer min-h-[36px]">
                 <input id="fb-f-cv" type="checkbox" ${existing?.showInCv ? 'checked' : ''} class="w-4 h-4 accent-[#012750]" />
                 <span>Tampil di CV</span>
               </label>
             </div>
           </div>
-          <div class="grid grid-cols-2 gap-3.5">
+          <div id="fb-f-len-wrap" class="grid grid-cols-2 gap-3.5 ${showLenWrap ? '' : 'd-none'}">
             <div>
               <label for="fb-f-min" class="cv-label">Min Karakter</label>
               <input id="fb-f-min" type="number" min="0" value="${existing?.minChars || ''}" class="cv-input" />
@@ -945,7 +1008,7 @@ function openFieldModal(secId, fieldId = null) {
               <input id="fb-f-max" type="number" min="0" value="${existing?.maxChars || ''}" class="cv-input" />
             </div>
           </div>
-          <div>
+          <div id="fb-f-opts-wrap" class="${showOptsWrap ? '' : 'd-none'}">
             <label for="fb-f-opts" class="cv-label">Pilihan (1 baris = 1 opsi)</label>
             <textarea id="fb-f-opts" rows="3" ${isSys && existing?.systemKey === 'major' ? 'disabled' : ''}
               placeholder="Opsi 1&#10;Opsi 2" class="cv-textarea${isSys && existing?.systemKey === 'major' ? ' cv-input-readonly' : ''}">${escapeHtml((existing?.options || []).join('\n'))}</textarea>
@@ -994,6 +1057,8 @@ async function handleFormBuilderAction(action, actionEl) {
         document.getElementById('fb-cfg-closeat-err')?.classList.add('d-none');
         document.getElementById('fb-cfg-closeat')?.classList.remove('cv-input-err');
       }
+      fbConfigDirty = true;
+      syncFbDirtyBadges();
       return;
     }
 
@@ -1020,6 +1085,8 @@ async function handleFormBuilderAction(action, actionEl) {
       if (typeof targetEl.setSelectionRange === 'function') {
         targetEl.setSelectionRange(start + token.length, start + token.length);
       }
+      fbTplDirty = true;
+      syncFbDirtyBadges();
       refreshFormTemplatePreview();
       return;
     }
@@ -1057,6 +1124,8 @@ async function handleFormBuilderAction(action, actionEl) {
           target: ctx.periodId,
           detail: `${isOpen ? 'Membuka' : 'Menutup'} form Oprec`
         });
+        fbConfigDirty = false;
+        syncFbDirtyBadges();
         showToast('Pengaturan pendaftaran disimpan.', 'success');
       };
 
@@ -1092,6 +1161,8 @@ async function handleFormBuilderAction(action, actionEl) {
         updatedAt: now,
         updatedBy: getActorLabel()
       });
+      fbTplDirty = false;
+      syncFbDirtyBadges();
       refreshFormTemplatePreview();
       showToast('Template WA & Email disimpan.', 'success');
       return;
@@ -1619,14 +1690,14 @@ function openStageModal(stageKey = null) {
               <label class="cv-opt-row justify-between">
                 <div>
                   <div class="text-xs font-bold text-white">Butuh Jadwal / Ruangan</div>
-                  <div class="text-[11px] text-slate-400">Muncul di tab Jadwal agar bisa atur slot &amp; ruangan</div>
+                  <div class="text-xs leading-relaxed text-slate-400">Muncul di tab Jadwal agar bisa atur slot &amp; ruangan</div>
                 </div>
                 <input id="fb-st-schedule" type="checkbox" ${existing ? (existing.hasSchedule ? 'checked' : '') : 'checked'} class="w-4 h-4 accent-[#012750]" />
               </label>
               <label class="cv-opt-row justify-between">
                 <div>
                   <div class="text-xs font-bold text-white">Catat Kehadiran (Hadir/Izin/Alpa)</div>
-                  <div class="text-[11px] text-slate-400">Tampilkan kolom kehadiran pada tab Seleksi</div>
+                  <div class="text-xs leading-relaxed text-slate-400">Tampilkan kolom kehadiran pada tab Seleksi</div>
                 </div>
                 <input id="fb-st-attendance" type="checkbox" ${existing?.hasAttendance ? 'checked' : ''} class="w-4 h-4 accent-[#012750]" />
               </label>
@@ -1657,7 +1728,9 @@ export {
   getSortedFields,
   getSortedSections,
   handleFormBuilderAction,
+  hasUnsavedFormBuilderChanges,
   isFieldAnswerValid,
   openStageModal,
-  renderFormBuilderTab
+  renderFormBuilderTab,
+  resetFormBuilderDirty
 };

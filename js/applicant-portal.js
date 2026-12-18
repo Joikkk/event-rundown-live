@@ -706,7 +706,7 @@ function buildCRingSvg(pct) {
   }
 
   return `
-    <svg viewBox="0 0 200 200" class="w-[150px] h-[150px] sm:w-[176px] sm:h-[176px] mx-auto shrink-0" role="img" aria-label="Progres pengisian ${safePct} persen">
+    <svg width="150" height="150" viewBox="0 0 200 200" class="w-[150px] h-[150px] sm:w-[176px] sm:h-[176px] mx-auto shrink-0" role="img" aria-label="Progres pengisian ${safePct} persen">
       <circle cx="100" cy="100" r="${r}" fill="none" stroke="#EAF0F8" stroke-width="14" stroke-linecap="round"
         stroke-dasharray="${arcMax.toFixed(2)} ${circ.toFixed(2)}" transform="rotate(32 100 100)" />
       ${safePct > 0 ? `

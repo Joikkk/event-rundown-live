@@ -11,7 +11,9 @@ import {
   getSelectionStages,
   getSortedFields,
   getSortedSections,
-  renderFormBuilderTab
+  hasUnsavedFormBuilderChanges,
+  renderFormBuilderTab,
+  resetFormBuilderDirty
 } from './form-builder.js';
 import { formatDeadlineReadable, normalizePhone62 } from './login-page.js';
 import {
@@ -507,6 +509,282 @@ function renderRecruitmentView() {
   if (detailCache) renderApplicantDetailModal();
 }
 
+function renderApplicantsListBodyHtml({
+  pageItems,
+  allNonDeleted,
+  filtered,
+  activeSections,
+  selectedSet,
+  dupSet,
+  statusToneMap,
+  canWrite,
+  isArchived,
+  showingFrom,
+  showingTo,
+  totalPages
+}) {
+  const allPageChecked = pageItems.length > 0 && pageItems.every((a) => selectedSet.has(a.uid));
+  return `
+    ${pageItems.length === 0 ? `
+      <div class="p-10 text-center space-y-3">
+        <div class="text-sm font-semibold" style="color:var(--cv-ink-2);">${allNonDeleted.length === 0 ? 'Belum ada pendaftar di periode ini.' : 'Tidak ada pendaftar yang sesuai filter.'}</div>
+        ${allNonDeleted.length === 0
+          ? `<button type="button" data-action="rec-copy-link" class="cv-btn cv-btn-gold cv-btn-sm">${cvIcon('copy', 14)}<span>Salin Link Pendaftaran</span></button>`
+          : `<button type="button" data-action="rec-reset-filters" class="cv-btn cv-btn-secondary cv-btn-sm">Reset Filter</button>`
+        }
+      </div>
+    ` : `
+      <div class="cv-table-desktop">
+        <div class="camvis-table-scroll">
+          <table class="w-full text-left border-collapse text-xs min-w-[780px]">
+            <thead>
+              <tr style="border-bottom:1px solid var(--cv-border);background:var(--cv-subtle);color:var(--cv-ink-2);" class="text-[11px] uppercase tracking-wider">
+                <th class="p-3 w-10"><input id="rec-check-all" type="checkbox" ${allPageChecked ? 'checked' : ''} aria-label="Pilih semua di halaman ini" class="w-4 h-4 accent-[#F2C94C]" /></th>
+                <th class="p-3 font-extrabold">Pendaftar</th>
+                <th class="p-3 font-extrabold">NIM / Prodi</th>
+                <th class="p-3 font-extrabold">Progres</th>
+                <th class="p-3 font-extrabold">Terakhir Aktif</th>
+                <th class="p-3 font-extrabold">Status</th>
+                <th class="p-3 font-extrabold">Follow-up</th>
+                <th class="p-3 font-extrabold text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${pageItems.map((a) => {
+                const prog = getApplicantProgressStats(a, activeSections);
+                const st = statusToneMap[a.status || 'draft'] || statusToneMap.draft;
+                const fu = a.followUp || {};
+                const fuDone = fu.status === 'done';
+                const hasNewProg = fuDone && typeof fu.progressAtFollowUp === 'number' && prog.done > fu.progressAtFollowUp;
+                const isDupNim = Boolean(a.nim && dupSet.has(String(a.nim).trim()));
+                return `
+                  <tr style="border-bottom:1px solid var(--cv-border);" class="hover:bg-[var(--cv-subtle)] transition-colors">
+                    <td class="p-3">
+                      <input type="checkbox" data-rec-check-uid="${escapeHtml(a.uid)}" ${selectedSet.has(a.uid) ? 'checked' : ''} aria-label="Pilih ${escapeHtml(a.fullName || 'Pendaftar')}" class="w-4 h-4 accent-[#F2C94C]" />
+                    </td>
+                    <td class="p-3">
+                      <div class="font-bold" style="color:var(--cv-ink);">${escapeHtml(a.fullName || '(Belum isi nama)')}</div>
+                      <div class="text-[11px]" style="color:var(--cv-ink-2);">${escapeHtml(a.email || '')}</div>
+                    </td>
+                    <td class="p-3">
+                      <div class="font-mono font-semibold flex items-center gap-1.5" style="color:var(--cv-ink);">
+                        <span>${escapeHtml(a.nim || '-')}</span>
+                        ${isDupNim ? cvBadge('Ganda', 'warning') : ''}
+                      </div>
+                      <div class="text-[11px]" style="color:var(--cv-ink-2);">${escapeHtml(a.major || '-')}</div>
+                    </td>
+                    <td class="p-3">
+                      <div class="font-mono font-bold ${prog.isComplete ? 'text-emerald-500' : (prog.isZero ? 'text-red-500' : 'text-amber-500')}">${prog.done}/${prog.total}</div>
+                      <div class="flex items-center gap-1 mt-1">
+                        ${activeSections.map((sec) => {
+                          const ok = a.progress?.completed?.[sec.id] === true;
+                          return `<span title="${escapeHtml(sec.title)}: ${ok ? 'Lengkap' : 'Belum'}" class="w-4 h-4 rounded-full inline-flex items-center justify-center text-[9px] font-bold" style="${ok ? 'background:rgba(16,185,129,0.18);color:var(--cv-success-fg);border:1px solid rgba(16,185,129,0.45);' : 'background:var(--cv-subtle);color:var(--cv-ink-2);border:1px solid var(--cv-border);'}">${ok ? '&#10003;' : '&bull;'}</span>`;
+                        }).join('')}
+                      </div>
+                    </td>
+                    <td class="p-3 whitespace-nowrap" style="color:var(--cv-ink-2);">${escapeHtml(formatShortDate(a.lastActiveAt || a.createdAt))}</td>
+                    <td class="p-3">${cvBadge(st.label, st.tone)}</td>
+                    <td class="p-3">
+                      ${fuDone ? `
+                        <div class="space-y-1">
+                          <div class="flex items-center gap-1.5 flex-wrap">
+                            ${cvBadge(`Sudah (${Number(fu.count) || 1}x)`, 'success')}
+                            ${canWrite && !isArchived ? `
+                              <button type="button" data-action="rec-mark-followup" data-uid="${escapeHtml(a.uid)}" class="cv-btn cv-btn-secondary cv-btn-xs" title="Catat follow-up lagi">+1</button>
+                              <button type="button" data-action="rec-undo-followup" data-uid="${escapeHtml(a.uid)}" class="cv-btn cv-btn-ghost cv-btn-xs">Batalkan</button>
+                            ` : ''}
+                          </div>
+                          <div class="text-[10px]" style="color:var(--cv-ink-2);">${escapeHtml(fu.lastBy || '')} &bull; ${escapeHtml(formatShortDate(fu.lastAt))}</div>
+                          ${hasNewProg ? cvBadge('Progres baru', 'gold') : ''}
+                        </div>
+                      ` : `
+                        <div class="flex items-center gap-2 flex-wrap">
+                          <span style="color:var(--cv-ink-2);">Belum</span>
+                          ${canWrite && !isArchived ? `
+                            <button type="button" data-action="rec-mark-followup" data-uid="${escapeHtml(a.uid)}" class="cv-btn cv-btn-secondary cv-btn-xs">Tandai Sudah</button>
+                          ` : ''}
+                        </div>
+                      `}
+                    </td>
+                    <td class="p-3 text-right whitespace-nowrap">
+                      <div class="inline-flex items-center gap-1.5">
+                        <button type="button" data-action="rec-open-detail" data-uid="${escapeHtml(a.uid)}" class="cv-btn cv-btn-primary cv-btn-xs">Detail</button>
+                        ${canWrite && a.phone ? `
+                          <button type="button" data-action="rec-followup-wa" data-uid="${escapeHtml(a.uid)}" class="cv-btn cv-btn-secondary cv-btn-xs">WA</button>
+                        ` : ''}
+                        ${canWrite && a.email ? `
+                          <button type="button" data-action="rec-followup-email" data-uid="${escapeHtml(a.uid)}" class="cv-btn cv-btn-secondary cv-btn-xs">Email</button>
+                        ` : ''}
+                        ${canWrite && !isArchived && (a.status || 'draft') === 'draft' ? `
+                          <button type="button" data-action="rec-delete-applicant" data-uid="${escapeHtml(a.uid)}" class="cv-btn cv-btn-danger-outline cv-btn-xs" title="Hapus pendaftar draft">Hapus</button>
+                        ` : ''}
+                      </div>
+                    </td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="cv-cards-mobile p-3 space-y-2.5">
+        ${pageItems.map((a) => {
+          const prog = getApplicantProgressStats(a, activeSections);
+          const st = statusToneMap[a.status || 'draft'] || statusToneMap.draft;
+          const fu = a.followUp || {};
+          const fuDone = fu.status === 'done';
+          const hasNewProg = fuDone && typeof fu.progressAtFollowUp === 'number' && prog.done > fu.progressAtFollowUp;
+          const isDupNim = Boolean(a.nim && dupSet.has(String(a.nim).trim()));
+          return `
+            <div class="cv-card p-3.5 space-y-2.5" style="background:var(--cv-subtle);">
+              <div class="flex items-start justify-between gap-2">
+                <label class="flex items-start gap-2.5 min-w-0 cursor-pointer">
+                  <input type="checkbox" data-rec-check-uid="${escapeHtml(a.uid)}" ${selectedSet.has(a.uid) ? 'checked' : ''} class="mt-1 w-4 h-4 accent-[#F2C94C] shrink-0" />
+                  <div class="min-w-0">
+                    <div class="font-bold text-sm truncate" style="color:var(--cv-ink);">${escapeHtml(a.fullName || '(Belum isi nama)')}</div>
+                    <div class="text-xs truncate" style="color:var(--cv-ink-2);">${escapeHtml(a.nim || '-')} &bull; ${escapeHtml(a.major || '-')}</div>
+                    <div class="text-xs truncate" style="color:var(--cv-ink-2);">${escapeHtml(a.email || '')}</div>
+                  </div>
+                </label>
+                <div class="flex flex-col items-end gap-1 shrink-0">
+                  ${cvBadge(st.label, st.tone)}
+                  ${isDupNim ? cvBadge('NIM Ganda', 'warning') : ''}
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between gap-2 text-xs pt-1" style="border-top:1px solid var(--cv-border);">
+                <div class="flex items-center gap-2">
+                  <span class="font-mono font-bold ${prog.isComplete ? 'text-emerald-500' : (prog.isZero ? 'text-red-500' : 'text-amber-500')}">${prog.done}/${prog.total}</span>
+                  <div class="flex items-center gap-1">
+                    ${activeSections.map((sec) => {
+                      const ok = a.progress?.completed?.[sec.id] === true;
+                      return `<span class="w-4 h-4 rounded-full inline-flex items-center justify-center text-[9px] font-bold" style="${ok ? 'background:rgba(16,185,129,0.18);color:var(--cv-success-fg);border:1px solid rgba(16,185,129,0.45);' : 'background:var(--cv-surface);color:var(--cv-ink-2);border:1px solid var(--cv-border);'}">${ok ? '&#10003;' : '&bull;'}</span>`;
+                    }).join('')}
+                  </div>
+                </div>
+                <span class="text-xs" style="color:var(--cv-ink-2);">${escapeHtml(formatShortDate(a.lastActiveAt || a.createdAt))}</span>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  ${fuDone ? cvBadge(`Follow-up ${Number(fu.count) || 1}x`, 'success') : `<span style="color:var(--cv-ink-2);">Belum follow-up</span>`}
+                  ${hasNewProg ? cvBadge('Progres baru', 'gold') : ''}
+                </div>
+                ${canWrite && !isArchived ? `
+                  <div class="flex items-center gap-1">
+                    <button type="button" data-action="rec-mark-followup" data-uid="${escapeHtml(a.uid)}" class="cv-btn cv-btn-secondary cv-btn-xs">${fuDone ? '+1' : 'Tandai Sudah'}</button>
+                    ${fuDone ? `<button type="button" data-action="rec-undo-followup" data-uid="${escapeHtml(a.uid)}" class="cv-btn cv-btn-ghost cv-btn-xs">Batalkan</button>` : ''}
+                  </div>
+                ` : ''}
+              </div>
+
+              <div class="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 pt-1">
+                <button type="button" data-action="rec-open-detail" data-uid="${escapeHtml(a.uid)}" class="cv-btn cv-btn-primary cv-btn-xs">Detail</button>
+                ${canWrite && a.phone ? `<button type="button" data-action="rec-followup-wa" data-uid="${escapeHtml(a.uid)}" class="cv-btn cv-btn-secondary cv-btn-xs">WhatsApp</button>` : ''}
+                ${canWrite && a.email ? `<button type="button" data-action="rec-followup-email" data-uid="${escapeHtml(a.uid)}" class="cv-btn cv-btn-secondary cv-btn-xs">Email</button>` : ''}
+                ${canWrite && !isArchived && (a.status || 'draft') === 'draft' ? `<button type="button" data-action="rec-delete-applicant" data-uid="${escapeHtml(a.uid)}" class="cv-btn cv-btn-danger-outline cv-btn-xs">Hapus Draft</button>` : ''}
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `}
+
+    ${filtered.length > 0 ? `
+      <div class="px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs" style="border-top:1px solid var(--cv-border);color:var(--cv-ink-2);">
+        <span>Menampilkan <strong style="color:var(--cv-ink);">${showingFrom}–${showingTo}</strong> dari ${filtered.length} &bull; Hal <strong style="color:var(--cv-ink);">${state.recruitmentPage}</strong>/${totalPages}</span>
+        ${totalPages > 1 ? `
+          <div class="flex items-center gap-2">
+            <button type="button" data-action="rec-page" data-page="${state.recruitmentPage - 1}" ${state.recruitmentPage <= 1 ? 'disabled' : ''}
+              class="cv-btn cv-btn-secondary cv-btn-xs">&larr; Prev</button>
+            <button type="button" data-action="rec-page" data-page="${state.recruitmentPage + 1}" ${state.recruitmentPage >= totalPages ? 'disabled' : ''}
+              class="cv-btn cv-btn-secondary cv-btn-xs">Next &rarr;</button>
+          </div>
+        ` : ''}
+      </div>
+    ` : ''}
+  `;
+}
+
+let recSearchTimer = null;
+let recSelSearchTimer = null;
+
+function bindApplicantRowCheckboxes() {
+  document.getElementById('rec-check-all')?.addEventListener('change', (e) => {
+    const checked = e.target.checked;
+    const boxes = document.querySelectorAll('[data-rec-check-uid]');
+    const next = new Set(state.recruitmentSelectedUids || []);
+    boxes.forEach((b) => {
+      if (checked) next.add(b.dataset.recCheckUid);
+      else next.delete(b.dataset.recCheckUid);
+    });
+    state.recruitmentSelectedUids = Array.from(next);
+    renderRecruitmentView();
+  });
+
+  document.querySelectorAll('[data-rec-check-uid]').forEach((box) => {
+    box.addEventListener('change', (e) => {
+      const uid = e.target.dataset.recCheckUid;
+      const next = new Set(state.recruitmentSelectedUids || []);
+      if (e.target.checked) next.add(uid);
+      else next.delete(uid);
+      state.recruitmentSelectedUids = Array.from(next);
+      renderRecruitmentView();
+    });
+  });
+}
+
+function refreshApplicantsListOnly() {
+  const bodyEl = document.getElementById('rec-applicants-body');
+  if (!bodyEl) return;
+  const periodId = state.recruitmentSelectedPeriodId;
+  const isArchived = Boolean(periodId && periodId !== state.recruitmentActivePeriodId);
+  const canWrite = canManageRecruitment();
+  const activeSections = getSortedSections(state.recruitmentSections, false);
+  const allNonDeleted = Object.entries(state.recruitmentApplicants || {})
+    .filter(([, a]) => a && typeof a === 'object' && a.status !== 'deleted')
+    .map(([uid, a]) => ({ uid, ...a }));
+  const dupSet = new Set(findDuplicateNims(allNonDeleted));
+  const filtered = getFilteredApplicants(activeSections);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  if (state.recruitmentPage > totalPages) state.recruitmentPage = totalPages;
+  if (state.recruitmentPage < 1) state.recruitmentPage = 1;
+  const startIdx = (state.recruitmentPage - 1) * PAGE_SIZE;
+  const pageItems = filtered.slice(startIdx, startIdx + PAGE_SIZE);
+  const showingFrom = filtered.length === 0 ? 0 : startIdx + 1;
+  const showingTo = Math.min(startIdx + PAGE_SIZE, filtered.length);
+  const selectedSet = new Set(state.recruitmentSelectedUids || []);
+  const statusToneMap = {
+    draft: { label: 'Draft', tone: 'neutral' },
+    in_selection: { label: 'Seleksi', tone: 'info' },
+    eliminated: { label: 'Gugur', tone: 'danger' },
+    passed: { label: 'Lolos', tone: 'success' },
+    activated: { label: 'Member', tone: 'gold' }
+  };
+
+  bodyEl.innerHTML = renderApplicantsListBodyHtml({
+    pageItems,
+    allNonDeleted,
+    filtered,
+    activeSections,
+    selectedSet,
+    dupSet,
+    statusToneMap,
+    canWrite,
+    isArchived,
+    showingFrom,
+    showingTo,
+    totalPages
+  });
+
+  const countEl = document.getElementById('rec-applicants-count');
+  if (countEl) {
+    countEl.innerHTML = `Menampilkan <strong style="color:var(--cv-ink);">${showingFrom}–${showingTo}</strong> dari <strong style="color:var(--cv-ink);">${filtered.length}</strong> pendaftar`;
+  }
+  bindApplicantRowCheckboxes();
+}
+
 function renderApplicantsTab(periodId, isArchived, canWrite) {
   const activeSections = getSortedSections(state.recruitmentSections, false);
   const allNonDeleted = Object.entries(state.recruitmentApplicants || {})
@@ -564,43 +842,40 @@ function renderApplicantsTab(periodId, isArchived, canWrite) {
     Boolean(kpiSpecialFilter)
   ].filter(Boolean).length;
 
-  const allPageChecked = pageItems.length > 0 && pageItems.every((a) => selectedSet.has(a.uid));
+  const isQuickAll = state.recruitmentFilterProgress === 'all' && state.recruitmentFilterFollowUp === 'all' && !kpiSpecialFilter;
+  const quickChips = [
+    { key: 'all', label: 'Semua', count: allNonDeleted.length, active: isQuickAll },
+    { key: 'zero', label: 'Belum Isi', count: countZero, active: state.recruitmentFilterProgress === 'zero' && !kpiSpecialFilter },
+    { key: 'complete', label: 'Lengkap', count: countComplete, active: state.recruitmentFilterProgress === 'complete' && !kpiSpecialFilter },
+    { key: 'fu-none', label: 'Belum Follow-up', count: allNonDeleted.length - countFollowed, active: state.recruitmentFilterFollowUp === 'none' && !kpiSpecialFilter },
+    { key: 'dup_nim', label: 'NIM Ganda', count: countDupApplicants, active: kpiSpecialFilter === 'dup_nim' },
+    { key: 'outdated', label: 'Versi Lama', count: countOutdated, active: kpiSpecialFilter === 'outdated' }
+  ];
 
   return `
     <div class="space-y-4">
-      <!-- 7 KPI Summary Cards (2 info + 5 clickable filters) -->
+      <!-- 4 Static KPI Summary Cards -->
       <div class="cv-kpi-grid">
-        ${renderKpiCard('Total Pendaftar', allNonDeleted.length, '', { subtext: `${countFollowed} follow-up` })}
-        ${renderKpiCard('Sebagian Terisi', countPartial, 'text-amber-500', { subtext: 'Dalam proses' })}
-        ${renderKpiCard(`Belum Isi (0/${activeSections.length})`, countZero, 'text-red-500', {
-          actionKey: 'zero',
-          active: state.recruitmentFilterProgress === 'zero' && !kpiSpecialFilter,
-          subtext: 'Filter kosong'
-        })}
-        ${renderKpiCard('Lengkap', countComplete, 'text-emerald-500', {
-          actionKey: 'complete',
-          active: state.recruitmentFilterProgress === 'complete' && !kpiSpecialFilter,
-          subtext: 'Siap seleksi'
-        })}
-        ${renderKpiCard('Belum Follow-up', allNonDeleted.length - countFollowed, 'text-sky-500', {
-          actionKey: 'fu-none',
-          active: state.recruitmentFilterFollowUp === 'none' && !kpiSpecialFilter,
-          subtext: 'Perlu kontak'
-        })}
-        ${renderKpiCard('NIM Ganda', countDupApplicants, countDupApplicants > 0 ? 'text-amber-500' : '', {
-          actionKey: 'dup_nim',
-          active: kpiSpecialFilter === 'dup_nim',
-          subtext: `${duplicateNims.length} NIM`
-        })}
-        ${renderKpiCard('Versi Lama', countOutdated, countOutdated > 0 ? 'text-sky-500' : '', {
-          actionKey: 'outdated',
-          active: kpiSpecialFilter === 'outdated',
-          subtext: `Form v${cfgVersion}`
-        })}
+        ${renderKpiCard('Total Pendaftar', allNonDeleted.length, '', { subtext: `${countFollowed} sudah follow-up` })}
+        ${renderKpiCard('Lengkap', countComplete, 'text-emerald-500', { subtext: 'Siap masuk seleksi' })}
+        ${renderKpiCard('Sebagian Terisi', countPartial, 'text-amber-500', { subtext: 'Sedang dilengkapi' })}
+        ${renderKpiCard(`Belum Isi (0/${activeSections.length})`, countZero, 'text-red-500', { subtext: 'Perlu pengingat' })}
+      </div>
+
+      <!-- Distinct Quick-Filter Chip Bar -->
+      <div class="flex items-center gap-2 flex-wrap" role="group" aria-label="Filter cepat pendaftar">
+        <span class="text-xs font-bold uppercase tracking-wider shrink-0" style="color:var(--cv-ink-3);">Filter Cepat:</span>
+        ${quickChips.map((chip) => `
+          <button type="button" data-action="rec-kpi-filter" data-kpi="${escapeHtml(chip.key)}" aria-pressed="${chip.active ? 'true' : 'false'}"
+            class="cv-filter-chip ${chip.active ? 'is-active' : ''}">
+            <span>${escapeHtml(chip.label)}</span>
+            <span class="font-mono text-[11px] opacity-80">(${chip.count})</span>
+          </button>
+        `).join('')}
       </div>
 
       ${duplicateNims.length > 0 ? `
-        <div class="cv-card px-4 py-3 flex items-center justify-between gap-3 flex-wrap text-xs" style="border-left:4px solid var(--cv-warning-fg);">
+        <div class="cv-card px-4 py-3 flex items-center justify-between gap-3 flex-wrap text-xs" style="background:var(--cv-warning-bg);border-color:rgba(138,97,0,0.35);">
           <div><strong>Peringatan NIM Ganda:</strong> Terdeteksi NIM sama pada lebih dari 1 pendaftar (${duplicateNims.map(escapeHtml).join(', ')}).</div>
           <button type="button" data-action="rec-kpi-filter" data-kpi="dup_nim" class="cv-btn cv-btn-secondary cv-btn-xs">
             ${kpiSpecialFilter === 'dup_nim' ? 'Tampilkan Semua' : 'Lihat NIM Ganda'}
@@ -609,7 +884,7 @@ function renderApplicantsTab(periodId, isArchived, canWrite) {
       ` : ''}
 
       ${countOutdated > 0 && canWrite && !isArchived ? `
-        <div class="cv-card px-4 py-3 flex items-center justify-between gap-3 flex-wrap text-xs" style="border-left:4px solid var(--cv-info-fg);">
+        <div class="cv-card px-4 py-3 flex items-center justify-between gap-3 flex-wrap text-xs" style="background:var(--cv-info-bg);border-color:rgba(1,50,102,0.3);">
           <div>Struktur form berubah (<strong>v${cfgVersion}</strong>). <strong>${countOutdated}</strong> pendaftar perlu dihitung ulang progresnya.</div>
           <button type="button" data-action="rec-recalc-progress" ${recalcRunning ? 'disabled' : ''} class="cv-btn cv-btn-gold cv-btn-xs">
             ${cvIcon('rotateCw', 13)}
@@ -630,10 +905,10 @@ function renderApplicantsTab(periodId, isArchived, canWrite) {
           </button>
         </div>
 
-        <div class="${recMobileFilterOpen ? 'grid' : 'hidden'} md:grid grid-cols-1 md:grid-cols-5 gap-2.5">
+        <div class="${recMobileFilterOpen ? 'grid' : 'hidden'} md:grid grid-cols-2 lg:grid-cols-6 gap-2.5">
           <input id="rec-search" type="search" value="${escapeHtml(state.recruitmentSearch || '')}"
             placeholder="Cari nama, NIM, email..."
-            class="hidden md:block md:col-span-2 cv-input text-xs sm:text-sm" />
+            class="hidden md:block col-span-2 cv-input text-xs sm:text-sm" />
 
           <select id="rec-filter-progress" aria-label="Filter Progres" class="cv-select text-xs">
             <option value="all" ${state.recruitmentFilterProgress === 'all' ? 'selected' : ''}>Progres: Semua</option>
@@ -648,25 +923,24 @@ function renderApplicantsTab(periodId, isArchived, canWrite) {
             <option value="done" ${state.recruitmentFilterFollowUp === 'done' ? 'selected' : ''}>Sudah di-follow-up</option>
           </select>
 
-          <div class="grid grid-cols-2 gap-2">
-            <select id="rec-filter-major" aria-label="Filter Prodi" class="cv-select text-xs">
-              <option value="all">Prodi: Semua</option>
-              ${majorCodes.map((m) => `<option value="${escapeHtml(m)}" ${state.recruitmentFilterMajor === m ? 'selected' : ''}>${escapeHtml(m)}</option>`).join('')}
-            </select>
-            <select id="rec-filter-status" aria-label="Filter Status" class="cv-select text-xs">
-              <option value="all">Status: Semua</option>
-              <option value="draft" ${state.recruitmentFilterStatus === 'draft' ? 'selected' : ''}>Draft</option>
-              <option value="in_selection" ${state.recruitmentFilterStatus === 'in_selection' ? 'selected' : ''}>Seleksi</option>
-              <option value="eliminated" ${state.recruitmentFilterStatus === 'eliminated' ? 'selected' : ''}>Gugur</option>
-              <option value="passed" ${state.recruitmentFilterStatus === 'passed' ? 'selected' : ''}>Lolos</option>
-              <option value="activated" ${state.recruitmentFilterStatus === 'activated' ? 'selected' : ''}>Member</option>
-            </select>
-          </div>
+          <select id="rec-filter-major" aria-label="Filter Prodi" class="cv-select text-xs">
+            <option value="all">Prodi: Semua</option>
+            ${majorCodes.map((m) => `<option value="${escapeHtml(m)}" ${state.recruitmentFilterMajor === m ? 'selected' : ''}>${escapeHtml(m)}</option>`).join('')}
+          </select>
+
+          <select id="rec-filter-status" aria-label="Filter Status" class="cv-select text-xs">
+            <option value="all">Status: Semua</option>
+            <option value="draft" ${state.recruitmentFilterStatus === 'draft' ? 'selected' : ''}>Draft</option>
+            <option value="in_selection" ${state.recruitmentFilterStatus === 'in_selection' ? 'selected' : ''}>Seleksi</option>
+            <option value="eliminated" ${state.recruitmentFilterStatus === 'eliminated' ? 'selected' : ''}>Gugur</option>
+            <option value="passed" ${state.recruitmentFilterStatus === 'passed' ? 'selected' : ''}>Lolos</option>
+            <option value="activated" ${state.recruitmentFilterStatus === 'activated' ? 'selected' : ''}>Member</option>
+          </select>
         </div>
 
         <div class="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs" style="border-top:1px solid var(--cv-border);">
           <div class="flex flex-wrap items-center gap-2" style="color:var(--cv-ink-2);">
-            <span>Menampilkan <strong style="color:var(--cv-ink);">${showingFrom}–${showingTo}</strong> dari <strong style="color:var(--cv-ink);">${filtered.length}</strong> pendaftar</span>
+            <span id="rec-applicants-count">Menampilkan <strong style="color:var(--cv-ink);">${showingFrom}–${showingTo}</strong> dari <strong style="color:var(--cv-ink);">${filtered.length}</strong> pendaftar</span>
             ${kpiSpecialFilter === 'dup_nim' ? cvBadge('Filter: NIM Ganda', 'warning') : ''}
             ${kpiSpecialFilter === 'outdated' ? cvBadge('Filter: Versi Lama', 'info') : ''}
             ${(activeFilterCount > 0 || state.recruitmentSearch) ? `
@@ -714,186 +988,21 @@ function renderApplicantsTab(periodId, isArchived, canWrite) {
       ` : ''}
 
       <!-- Desktop Table + Mobile Cards -->
-      <div class="cv-card overflow-hidden">
-        ${pageItems.length === 0 ? `
-          <div class="p-10 text-center space-y-3">
-            <div class="text-sm font-semibold" style="color:var(--cv-ink-2);">${allNonDeleted.length === 0 ? 'Belum ada pendaftar di periode ini.' : 'Tidak ada pendaftar yang sesuai filter.'}</div>
-            ${allNonDeleted.length === 0
-              ? `<button type="button" data-action="rec-copy-link" class="cv-btn cv-btn-gold cv-btn-sm">${cvIcon('copy', 14)}<span>Salin Link Pendaftaran</span></button>`
-              : `<button type="button" data-action="rec-reset-filters" class="cv-btn cv-btn-secondary cv-btn-sm">Reset Filter</button>`
-            }
-          </div>
-        ` : `
-          <div class="cv-table-desktop">
-            <div class="camvis-table-scroll">
-              <table class="w-full text-left border-collapse text-xs min-w-[780px]">
-                <thead>
-                  <tr style="border-bottom:1px solid var(--cv-border);background:var(--cv-subtle);color:var(--cv-ink-2);" class="text-[11px] uppercase tracking-wider">
-                    <th class="p-3 w-10"><input id="rec-check-all" type="checkbox" ${allPageChecked ? 'checked' : ''} aria-label="Pilih semua di halaman ini" class="w-4 h-4 accent-[#F2C94C]" /></th>
-                    <th class="p-3 font-extrabold">Pendaftar</th>
-                    <th class="p-3 font-extrabold">NIM / Prodi</th>
-                    <th class="p-3 font-extrabold">Progres</th>
-                    <th class="p-3 font-extrabold">Terakhir Aktif</th>
-                    <th class="p-3 font-extrabold">Status</th>
-                    <th class="p-3 font-extrabold">Follow-up</th>
-                    <th class="p-3 font-extrabold text-right">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${pageItems.map((a) => {
-                    const prog = getApplicantProgressStats(a, activeSections);
-                    const st = statusToneMap[a.status || 'draft'] || statusToneMap.draft;
-                    const fu = a.followUp || {};
-                    const fuDone = fu.status === 'done';
-                    const hasNewProg = fuDone && typeof fu.progressAtFollowUp === 'number' && prog.done > fu.progressAtFollowUp;
-                    const isDupNim = Boolean(a.nim && dupSet.has(String(a.nim).trim()));
-                    return `
-                      <tr style="border-bottom:1px solid var(--cv-border);" class="hover:bg-[var(--cv-subtle)] transition-colors">
-                        <td class="p-3">
-                          <input type="checkbox" data-rec-check-uid="${escapeHtml(a.uid)}" ${selectedSet.has(a.uid) ? 'checked' : ''} aria-label="Pilih ${escapeHtml(a.fullName || 'Pendaftar')}" class="w-4 h-4 accent-[#F2C94C]" />
-                        </td>
-                        <td class="p-3">
-                          <div class="font-bold" style="color:var(--cv-ink);">${escapeHtml(a.fullName || '(Belum isi nama)')}</div>
-                          <div class="text-[11px]" style="color:var(--cv-ink-2);">${escapeHtml(a.email || '')}</div>
-                        </td>
-                        <td class="p-3">
-                          <div class="font-mono font-semibold flex items-center gap-1.5" style="color:var(--cv-ink);">
-                            <span>${escapeHtml(a.nim || '-')}</span>
-                            ${isDupNim ? cvBadge('Ganda', 'warning') : ''}
-                          </div>
-                          <div class="text-[11px]" style="color:var(--cv-ink-2);">${escapeHtml(a.major || '-')}</div>
-                        </td>
-                        <td class="p-3">
-                          <div class="font-mono font-bold ${prog.isComplete ? 'text-emerald-500' : (prog.isZero ? 'text-red-500' : 'text-amber-500')}">${prog.done}/${prog.total}</div>
-                          <div class="flex items-center gap-1 mt-1">
-                            ${activeSections.map((sec) => {
-                              const ok = a.progress?.completed?.[sec.id] === true;
-                              return `<span title="${escapeHtml(sec.title)}: ${ok ? 'Lengkap' : 'Belum'}" class="w-4 h-4 rounded-full inline-flex items-center justify-center text-[9px] font-bold" style="${ok ? 'background:rgba(16,185,129,0.18);color:var(--cv-success-fg);border:1px solid rgba(16,185,129,0.45);' : 'background:var(--cv-subtle);color:var(--cv-ink-2);border:1px solid var(--cv-border);'}">${ok ? '&#10003;' : '&bull;'}</span>`;
-                            }).join('')}
-                          </div>
-                        </td>
-                        <td class="p-3 whitespace-nowrap" style="color:var(--cv-ink-2);">${escapeHtml(formatShortDate(a.lastActiveAt || a.createdAt))}</td>
-                        <td class="p-3">${cvBadge(st.label, st.tone)}</td>
-                        <td class="p-3">
-                          ${fuDone ? `
-                            <div class="space-y-1">
-                              <div class="flex items-center gap-1.5 flex-wrap">
-                                ${cvBadge(`Sudah (${Number(fu.count) || 1}x)`, 'success')}
-                                ${canWrite && !isArchived ? `
-                                  <button type="button" data-action="rec-mark-followup" data-uid="${escapeHtml(a.uid)}" class="cv-btn cv-btn-secondary cv-btn-xs" title="Catat follow-up lagi">+1</button>
-                                  <button type="button" data-action="rec-undo-followup" data-uid="${escapeHtml(a.uid)}" class="cv-btn cv-btn-ghost cv-btn-xs">Batalkan</button>
-                                ` : ''}
-                              </div>
-                              <div class="text-[10px]" style="color:var(--cv-ink-2);">${escapeHtml(fu.lastBy || '')} &bull; ${escapeHtml(formatShortDate(fu.lastAt))}</div>
-                              ${hasNewProg ? cvBadge('Progres baru', 'gold') : ''}
-                            </div>
-                          ` : `
-                            <div class="flex items-center gap-2 flex-wrap">
-                              <span style="color:var(--cv-ink-2);">Belum</span>
-                              ${canWrite && !isArchived ? `
-                                <button type="button" data-action="rec-mark-followup" data-uid="${escapeHtml(a.uid)}" class="cv-btn cv-btn-secondary cv-btn-xs">Tandai Sudah</button>
-                              ` : ''}
-                            </div>
-                          `}
-                        </td>
-                        <td class="p-3 text-right whitespace-nowrap">
-                          <div class="inline-flex items-center gap-1.5">
-                            <button type="button" data-action="rec-open-detail" data-uid="${escapeHtml(a.uid)}" class="cv-btn cv-btn-primary cv-btn-xs">Detail</button>
-                            ${canWrite && a.phone ? `
-                              <button type="button" data-action="rec-followup-wa" data-uid="${escapeHtml(a.uid)}" class="cv-btn cv-btn-secondary cv-btn-xs">WA</button>
-                            ` : ''}
-                            ${canWrite && a.email ? `
-                              <button type="button" data-action="rec-followup-email" data-uid="${escapeHtml(a.uid)}" class="cv-btn cv-btn-secondary cv-btn-xs">Email</button>
-                            ` : ''}
-                            ${canWrite && !isArchived && (a.status || 'draft') === 'draft' ? `
-                              <button type="button" data-action="rec-delete-applicant" data-uid="${escapeHtml(a.uid)}" class="cv-btn cv-btn-danger-outline cv-btn-xs" title="Hapus pendaftar draft">Hapus</button>
-                            ` : ''}
-                          </div>
-                        </td>
-                      </tr>
-                    `;
-                  }).join('')}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <div class="cv-cards-mobile p-3 space-y-2.5">
-            ${pageItems.map((a) => {
-              const prog = getApplicantProgressStats(a, activeSections);
-              const st = statusToneMap[a.status || 'draft'] || statusToneMap.draft;
-              const fu = a.followUp || {};
-              const fuDone = fu.status === 'done';
-              const hasNewProg = fuDone && typeof fu.progressAtFollowUp === 'number' && prog.done > fu.progressAtFollowUp;
-              const isDupNim = Boolean(a.nim && dupSet.has(String(a.nim).trim()));
-              return `
-                <div class="cv-card p-3.5 space-y-2.5" style="background:var(--cv-subtle);">
-                  <div class="flex items-start justify-between gap-2">
-                    <label class="flex items-start gap-2.5 min-w-0 cursor-pointer">
-                      <input type="checkbox" data-rec-check-uid="${escapeHtml(a.uid)}" ${selectedSet.has(a.uid) ? 'checked' : ''} class="mt-1 w-4 h-4 accent-[#F2C94C] shrink-0" />
-                      <div class="min-w-0">
-                        <div class="font-bold text-sm truncate" style="color:var(--cv-ink);">${escapeHtml(a.fullName || '(Belum isi nama)')}</div>
-                        <div class="text-[11px] truncate" style="color:var(--cv-ink-2);">${escapeHtml(a.nim || '-')} &bull; ${escapeHtml(a.major || '-')}</div>
-                        <div class="text-[11px] truncate" style="color:var(--cv-ink-2);">${escapeHtml(a.email || '')}</div>
-                      </div>
-                    </label>
-                    <div class="flex flex-col items-end gap-1 shrink-0">
-                      ${cvBadge(st.label, st.tone)}
-                      ${isDupNim ? cvBadge('NIM Ganda', 'warning') : ''}
-                    </div>
-                  </div>
-
-                  <div class="flex items-center justify-between gap-2 text-xs pt-1" style="border-top:1px solid var(--cv-border);">
-                    <div class="flex items-center gap-2">
-                      <span class="font-mono font-bold ${prog.isComplete ? 'text-emerald-500' : (prog.isZero ? 'text-red-500' : 'text-amber-500')}">${prog.done}/${prog.total}</span>
-                      <div class="flex items-center gap-1">
-                        ${activeSections.map((sec) => {
-                          const ok = a.progress?.completed?.[sec.id] === true;
-                          return `<span class="w-4 h-4 rounded-full inline-flex items-center justify-center text-[9px] font-bold" style="${ok ? 'background:rgba(16,185,129,0.18);color:var(--cv-success-fg);border:1px solid rgba(16,185,129,0.45);' : 'background:var(--cv-surface);color:var(--cv-ink-2);border:1px solid var(--cv-border);'}">${ok ? '&#10003;' : '&bull;'}</span>`;
-                        }).join('')}
-                      </div>
-                    </div>
-                    <span class="text-[11px]" style="color:var(--cv-ink-2);">${escapeHtml(formatShortDate(a.lastActiveAt || a.createdAt))}</span>
-                  </div>
-
-                  <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                    <div class="flex items-center gap-1.5 flex-wrap">
-                      ${fuDone ? cvBadge(`Follow-up ${Number(fu.count) || 1}x`, 'success') : `<span style="color:var(--cv-ink-2);">Belum follow-up</span>`}
-                      ${hasNewProg ? cvBadge('Progres baru', 'gold') : ''}
-                    </div>
-                    ${canWrite && !isArchived ? `
-                      <div class="flex items-center gap-1">
-                        <button type="button" data-action="rec-mark-followup" data-uid="${escapeHtml(a.uid)}" class="cv-btn cv-btn-secondary cv-btn-xs">${fuDone ? '+1' : 'Tandai Sudah'}</button>
-                        ${fuDone ? `<button type="button" data-action="rec-undo-followup" data-uid="${escapeHtml(a.uid)}" class="cv-btn cv-btn-ghost cv-btn-xs">Batalkan</button>` : ''}
-                      </div>
-                    ` : ''}
-                  </div>
-
-                  <div class="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 pt-1">
-                    <button type="button" data-action="rec-open-detail" data-uid="${escapeHtml(a.uid)}" class="cv-btn cv-btn-primary cv-btn-xs">Detail</button>
-                    ${canWrite && a.phone ? `<button type="button" data-action="rec-followup-wa" data-uid="${escapeHtml(a.uid)}" class="cv-btn cv-btn-secondary cv-btn-xs">WhatsApp</button>` : ''}
-                    ${canWrite && a.email ? `<button type="button" data-action="rec-followup-email" data-uid="${escapeHtml(a.uid)}" class="cv-btn cv-btn-secondary cv-btn-xs">Email</button>` : ''}
-                    ${canWrite && !isArchived && (a.status || 'draft') === 'draft' ? `<button type="button" data-action="rec-delete-applicant" data-uid="${escapeHtml(a.uid)}" class="cv-btn cv-btn-danger-outline cv-btn-xs">Hapus Draft</button>` : ''}
-                  </div>
-                </div>
-              `;
-            }).join('')}
-          </div>
-        `}
-
-        ${filtered.length > 0 ? `
-          <div class="px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs" style="border-top:1px solid var(--cv-border);color:var(--cv-ink-2);">
-            <span>Menampilkan <strong style="color:var(--cv-ink);">${showingFrom}–${showingTo}</strong> dari ${filtered.length} &bull; Hal <strong style="color:var(--cv-ink);">${state.recruitmentPage}</strong>/${totalPages}</span>
-            ${totalPages > 1 ? `
-              <div class="flex items-center gap-2">
-                <button type="button" data-action="rec-page" data-page="${state.recruitmentPage - 1}" ${state.recruitmentPage <= 1 ? 'disabled' : ''}
-                  class="cv-btn cv-btn-secondary cv-btn-xs">&larr; Prev</button>
-                <button type="button" data-action="rec-page" data-page="${state.recruitmentPage + 1}" ${state.recruitmentPage >= totalPages ? 'disabled' : ''}
-                  class="cv-btn cv-btn-secondary cv-btn-xs">Next &rarr;</button>
-              </div>
-            ` : ''}
-          </div>
-        ` : ''}
+      <div id="rec-applicants-body" class="cv-card overflow-hidden">
+        ${renderApplicantsListBodyHtml({
+          pageItems,
+          allNonDeleted,
+          filtered,
+          activeSections,
+          selectedSet,
+          dupSet,
+          statusToneMap,
+          canWrite,
+          isArchived,
+          showingFrom,
+          showingTo,
+          totalPages
+        })}
       </div>
     </div>
   `;
@@ -908,88 +1017,14 @@ function renderKpiCard(label, val, colorCls = '', opts = {}) {
     : 'class="cv-kpi-card"';
   return `
     <${tag} ${attrs}>
-      <div class="text-[11px] font-bold uppercase tracking-wider" style="color:var(--cv-ink-2);">${escapeHtml(label)}</div>
+      <div class="text-xs font-bold uppercase tracking-wider" style="color:var(--cv-ink-2);">${escapeHtml(label)}</div>
       <div class="text-2xl font-extrabold font-mono mt-1 ${colorCls}" style="${colorCls ? '' : 'color:var(--cv-ink);'}">${val}</div>
-      ${subtext ? `<div class="text-[10px] mt-1 font-semibold" style="color:var(--cv-ink-2);">${escapeHtml(subtext)}</div>` : ''}
+      ${subtext ? `<div class="text-xs mt-1 font-semibold" style="color:var(--cv-ink-3);">${escapeHtml(subtext)}</div>` : ''}
     </${tag}>
   `;
 }
 
-function bindRecruitmentControls() {
-  document.getElementById('rec-period-select')?.addEventListener('change', (e) => {
-    state.recruitmentSelectedPeriodId = e.target.value || null;
-    state.recruitmentPage = 1;
-    state.recruitmentSelectedUids = [];
-    kpiSpecialFilter = '';
-    selectionSearch = '';
-    selectionDecisionFilter = 'all';
-    expandedScheduleSlots.clear();
-    subscribeSelectedPeriod(state.recruitmentSelectedPeriodId);
-  });
-
-  ['rec-search', 'rec-search-mobile'].forEach((sid) => {
-    document.getElementById(sid)?.addEventListener('input', (e) => {
-      state.recruitmentSearch = e.target.value;
-      state.recruitmentPage = 1;
-      renderRecruitmentView();
-      const inp = document.getElementById(sid);
-      if (inp) {
-        inp.focus();
-        inp.setSelectionRange(inp.value.length, inp.value.length);
-      }
-    });
-  });
-
-  document.getElementById('rec-sel-search')?.addEventListener('input', (e) => {
-    selectionSearch = e.target.value;
-    renderRecruitmentView();
-    const inp = document.getElementById('rec-sel-search');
-    if (inp) {
-      inp.focus();
-      inp.setSelectionRange(inp.value.length, inp.value.length);
-    }
-  });
-
-  document.getElementById('rec-sel-filter-dec')?.addEventListener('change', (e) => {
-    selectionDecisionFilter = e.target.value || 'all';
-    renderRecruitmentView();
-  });
-
-  ['rec-filter-progress', 'rec-filter-followup', 'rec-filter-major', 'rec-filter-status'].forEach((id) => {
-    document.getElementById(id)?.addEventListener('change', (e) => {
-      if (id === 'rec-filter-progress') state.recruitmentFilterProgress = e.target.value;
-      if (id === 'rec-filter-followup') state.recruitmentFilterFollowUp = e.target.value;
-      if (id === 'rec-filter-major') state.recruitmentFilterMajor = e.target.value;
-      if (id === 'rec-filter-status') state.recruitmentFilterStatus = e.target.value;
-      kpiSpecialFilter = '';
-      state.recruitmentPage = 1;
-      renderRecruitmentView();
-    });
-  });
-
-  document.getElementById('rec-check-all')?.addEventListener('change', (e) => {
-    const checked = e.target.checked;
-    const boxes = document.querySelectorAll('[data-rec-check-uid]');
-    const next = new Set(state.recruitmentSelectedUids || []);
-    boxes.forEach((b) => {
-      if (checked) next.add(b.dataset.recCheckUid);
-      else next.delete(b.dataset.recCheckUid);
-    });
-    state.recruitmentSelectedUids = Array.from(next);
-    renderRecruitmentView();
-  });
-
-  document.querySelectorAll('[data-rec-check-uid]').forEach((box) => {
-    box.addEventListener('change', (e) => {
-      const uid = e.target.dataset.recCheckUid;
-      const next = new Set(state.recruitmentSelectedUids || []);
-      if (e.target.checked) next.add(uid);
-      else next.delete(uid);
-      state.recruitmentSelectedUids = Array.from(next);
-      renderRecruitmentView();
-    });
-  });
-
+function bindSelectionRowControls() {
   // Phase 2: Tutor Attendance select
   document.querySelectorAll('[data-rec-attendance-uid]').forEach((sel) => {
     sel.addEventListener('change', async (e) => {
@@ -1042,6 +1077,74 @@ function bindRecruitmentControls() {
       }
     });
   });
+}
+
+function bindRecruitmentControls() {
+  document.getElementById('rec-period-select')?.addEventListener('change', (e) => {
+    const nextPeriod = e.target.value || null;
+    const prevPeriod = state.recruitmentSelectedPeriodId || '';
+    const applySwitch = () => {
+      resetFormBuilderDirty();
+      state.recruitmentSelectedPeriodId = nextPeriod;
+      state.recruitmentPage = 1;
+      state.recruitmentSelectedUids = [];
+      kpiSpecialFilter = '';
+      selectionSearch = '';
+      selectionDecisionFilter = 'all';
+      expandedScheduleSlots.clear();
+      subscribeSelectedPeriod(state.recruitmentSelectedPeriodId);
+    };
+    if (state.recruitmentTab === 'settings' && hasUnsavedFormBuilderChanges()) {
+      e.target.value = prevPeriod;
+      openConfirm({
+        title: 'Ganti Periode Tanpa Menyimpan?',
+        message: 'Masih ada perubahan Pengaturan atau Template di tab Form & Pengaturan yang belum disimpan.',
+        okText: 'Buang & Ganti Periode',
+        danger: true,
+        onConfirm: applySwitch
+      });
+      return;
+    }
+    applySwitch();
+  });
+
+  ['rec-search', 'rec-search-mobile'].forEach((sid) => {
+    document.getElementById(sid)?.addEventListener('input', (e) => {
+      state.recruitmentSearch = e.target.value;
+      state.recruitmentPage = 1;
+      const otherId = sid === 'rec-search' ? 'rec-search-mobile' : 'rec-search';
+      const otherEl = document.getElementById(otherId);
+      if (otherEl && otherEl.value !== e.target.value) otherEl.value = e.target.value;
+      clearTimeout(recSearchTimer);
+      recSearchTimer = setTimeout(refreshApplicantsListOnly, 120);
+    });
+  });
+
+  document.getElementById('rec-sel-search')?.addEventListener('input', (e) => {
+    selectionSearch = e.target.value;
+    clearTimeout(recSelSearchTimer);
+    recSelSearchTimer = setTimeout(refreshSelectionListOnly, 120);
+  });
+
+  document.getElementById('rec-sel-filter-dec')?.addEventListener('change', (e) => {
+    selectionDecisionFilter = e.target.value || 'all';
+    renderRecruitmentView();
+  });
+
+  ['rec-filter-progress', 'rec-filter-followup', 'rec-filter-major', 'rec-filter-status'].forEach((id) => {
+    document.getElementById(id)?.addEventListener('change', (e) => {
+      if (id === 'rec-filter-progress') state.recruitmentFilterProgress = e.target.value;
+      if (id === 'rec-filter-followup') state.recruitmentFilterFollowUp = e.target.value;
+      if (id === 'rec-filter-major') state.recruitmentFilterMajor = e.target.value;
+      if (id === 'rec-filter-status') state.recruitmentFilterStatus = e.target.value;
+      kpiSpecialFilter = '';
+      state.recruitmentPage = 1;
+      renderRecruitmentView();
+    });
+  });
+
+  bindApplicantRowCheckboxes();
+  bindSelectionRowControls();
 
   // Phase 3: Manual Schedule Slot assignment
   document.querySelectorAll('[data-rec-assign-uid]').forEach((sel) => {
@@ -1090,14 +1193,14 @@ function openCreatePeriodModal() {
   const prevName = prevId ? (state.recruitmentPeriodList?.[prevId]?.name || prevId) : '';
 
   root.innerHTML = `
-    <div class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-4" data-rec-backdrop="1">
+    <div class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-4" data-rec-backdrop="1" role="dialog" aria-modal="true" aria-labelledby="rec-create-period-title">
       <div class="cv-modal-card cv-rise max-w-md w-full max-h-[90vh] flex flex-col overflow-hidden">
         <div class="cv-modal-head">
           <div class="flex items-center gap-2.5 min-w-0">
             <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style="background:var(--cv-gold-soft);color:var(--cv-gold-text);">${cvIcon('plus', 16)}</div>
             <div class="min-w-0">
-              <h3 class="cv-modal-title truncate">Buat Folder Oprec Baru</h3>
-              <p class="text-[11px] truncate" style="color:var(--cv-ink-2);">Buat periode Open Recruitment per Gen</p>
+              <h3 id="rec-create-period-title" class="cv-modal-title truncate">Buat Folder Oprec Baru</h3>
+              <p class="text-xs truncate" style="color:var(--cv-ink-2);">Buat periode Open Recruitment per Gen</p>
             </div>
           </div>
           <button type="button" data-action="rec-close-modal" aria-label="Tutup" class="cv-btn cv-btn-ghost cv-btn-icon">${cvIcon('x', 16)}</button>
@@ -1109,7 +1212,7 @@ function openCreatePeriodModal() {
             <p class="cv-field-hint mt-1.5">Nama folder otomatis: <strong style="color:var(--cv-ink);">Oprec {Gen}</strong>. Folder baru dibuat dalam status <strong>Ditutup</strong>.</p>
           </div>
           ${prevName ? `
-            <div class="cv-card p-3.5 text-xs leading-relaxed" style="border-left:4px solid var(--cv-info-fg);background:var(--cv-subtle);color:var(--cv-ink-2);">
+            <div class="cv-card p-3.5 text-xs leading-relaxed" style="background:var(--cv-info-bg);border-color:rgba(1,50,102,0.28);color:var(--cv-ink-2);">
               <strong style="color:var(--cv-ink);">Dampak pembuatan folder:</strong>
               <ul class="list-disc pl-4 mt-1 space-y-0.5">
                 <li>Struktur form, aspek rubrik, dan template WA/Email disalin dari <strong>${escapeHtml(prevName)}</strong>.</li>
@@ -1117,7 +1220,7 @@ function openCreatePeriodModal() {
               </ul>
             </div>
           ` : `
-            <div class="cv-card p-3.5 text-xs leading-relaxed" style="border-left:4px solid var(--cv-success-fg);background:var(--cv-subtle);color:var(--cv-ink-2);">
+            <div class="cv-card p-3.5 text-xs leading-relaxed" style="background:var(--cv-success-bg);border-color:rgba(11,107,64,0.28);color:var(--cv-ink-2);">
               Folder pertama menggunakan template form standar Camvis (Data Diri, CV &amp; Foto, Motivasi &amp; Esai, Product Knowledge).
             </div>
           `}
@@ -1155,14 +1258,14 @@ function openDeletePeriodModal() {
   const root = document.getElementById('rec-modal-root');
   if (!root) return;
   root.innerHTML = `
-    <div class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-4" data-rec-backdrop="1">
+    <div class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-4" data-rec-backdrop="1" role="dialog" aria-modal="true" aria-labelledby="rec-delete-period-title">
       <div class="cv-modal-card cv-rise max-w-md w-full max-h-[90vh] flex flex-col overflow-hidden" style="border-top:3px solid var(--cv-danger-fg);">
         <div class="cv-modal-head">
           <div class="flex items-center gap-2.5 min-w-0">
             <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style="background:var(--cv-danger-bg);color:var(--cv-danger-fg);">${cvIcon('alert', 16)}</div>
             <div class="min-w-0">
-              <h3 class="cv-modal-title truncate" style="color:var(--cv-danger-fg);">Hapus Folder Oprec</h3>
-              <p class="text-[11px] truncate" style="color:var(--cv-ink-2);">Penghapusan permanen seluruh data periode</p>
+              <h3 id="rec-delete-period-title" class="cv-modal-title truncate" style="color:var(--cv-danger-fg);">Hapus Folder Oprec</h3>
+              <p class="text-xs truncate" style="color:var(--cv-ink-2);">Penghapusan permanen seluruh data periode</p>
             </div>
           </div>
           <button type="button" data-action="rec-close-modal" aria-label="Tutup" class="cv-btn cv-btn-ghost cv-btn-icon">${cvIcon('x', 16)}</button>
@@ -1250,7 +1353,7 @@ function renderApplicantDetailModal() {
   const prog = getApplicantProgressStats(app, activeSections);
 
   root.innerHTML = `
-    <div class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-4" data-rec-backdrop="1">
+    <div class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-4" data-rec-backdrop="1" role="dialog" aria-modal="true" aria-labelledby="rec-detail-modal-title">
       <div class="cv-modal-card cv-rise w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden">
         <div class="cv-modal-head flex-wrap">
           <div class="flex items-center gap-3 min-w-0 flex-1">
@@ -1259,7 +1362,7 @@ function renderApplicantDetailModal() {
             </div>
             <div class="min-w-0">
               <div class="flex items-center gap-2 flex-wrap">
-                <h3 class="cv-modal-title truncate">${escapeHtml(app.fullName || app.email || 'Detail Pendaftar')}</h3>
+                <h3 id="rec-detail-modal-title" class="cv-modal-title truncate">${escapeHtml(app.fullName || app.email || 'Detail Pendaftar')}</h3>
                 ${cvBadge(st.label, st.tone)}
                 ${cvBadge(`Progres ${prog.done}/${prog.total}`, prog.isComplete ? 'success' : 'neutral')}
               </div>
@@ -1285,7 +1388,7 @@ function renderApplicantDetailModal() {
 
         <div class="cv-modal-body overflow-y-auto space-y-4 flex-1 text-xs">
           ${isDupNim ? `
-            <div class="cv-card p-3 flex items-center gap-2.5 text-xs" style="border-left:4px solid var(--cv-warning-fg);background:var(--cv-warning-bg);">
+            <div class="cv-card p-3 flex items-center gap-2.5 text-xs" style="border-color:rgba(138,97,0,0.35);background:var(--cv-warning-bg);">
               <span style="color:var(--cv-warning-fg);">${cvIcon('alert', 15)}</span>
               <div><strong>NIM Ganda Terdeteksi:</strong> NIM <span class="font-mono">${escapeHtml(app.nim)}</span> terdaftar pada lebih dari 1 akun pendaftar.</div>
             </div>
@@ -1458,6 +1561,21 @@ async function handleRecruitmentAction(action, actionEl) {
   try {
     if (action === 'rec-tab') {
       const nextTab = actionEl.dataset.tab || 'applicants';
+      if (state.recruitmentTab === 'settings' && nextTab !== 'settings' && hasUnsavedFormBuilderChanges()) {
+        openConfirm({
+          title: 'Keluar Tanpa Menyimpan Perubahan?',
+          message: 'Masih ada perubahan Pengaturan atau Template pesan di Form & Pengaturan yang belum disimpan.',
+          impacts: ['Perubahan yang belum disimpan akan hilang saat berpindah tab'],
+          okText: 'Buang & Pindah Tab',
+          danger: true,
+          onConfirm: () => {
+            resetFormBuilderDirty();
+            state.recruitmentTab = nextTab;
+            renderRecruitmentView();
+          }
+        });
+        return;
+      }
       if (activeScoreTarget && scoreDirty && canManageRecruitment() && state.recruitmentSelectedPeriodId === state.recruitmentActivePeriodId) {
         openConfirm({
           title: 'Keluar Tanpa Menyimpan Perubahan?',
@@ -1490,7 +1608,11 @@ async function handleRecruitmentAction(action, actionEl) {
 
     if (action === 'rec-kpi-filter') {
       const key = actionEl.dataset.kpi || '';
-      if (key === 'zero') {
+      if (key === 'all') {
+        state.recruitmentFilterProgress = 'all';
+        state.recruitmentFilterFollowUp = 'all';
+        kpiSpecialFilter = '';
+      } else if (key === 'zero') {
         if (state.recruitmentFilterProgress === 'zero' && !kpiSpecialFilter) {
           state.recruitmentFilterProgress = 'all';
         } else {
@@ -2603,6 +2725,250 @@ function getStageApplicants(stage) {
   });
 }
 
+function renderSelectionListBodyHtml({ filteredList, list, stageMeta, aspects, editable }) {
+  return `
+    ${filteredList.length === 0 ? `
+      <div class="p-10 text-center space-y-3">
+        <div class="text-sm font-semibold" style="color:var(--cv-ink-2);">${list.length === 0 ? `Belum ada pendaftar pada tahap ${escapeHtml(stageMeta.label)}.` : 'Tidak ada peserta yang cocok dengan filter.'}</div>
+        ${list.length === 0
+          ? `<button type="button" data-action="rec-tab" data-tab="applicants" class="cv-btn cv-btn-primary cv-btn-sm">Lihat Pendaftar &amp; Progres</button>`
+          : ''}
+      </div>
+    ` : `
+      <div class="cv-table-desktop">
+        <div class="camvis-table-scroll">
+          <table class="w-full text-left border-collapse text-xs min-w-[700px]">
+            <thead>
+              <tr style="border-bottom:1px solid var(--cv-border);background:var(--cv-subtle);color:var(--cv-ink-2);" class="text-[11px] uppercase tracking-wider">
+                <th class="p-3 font-extrabold">Pendaftar</th>
+                ${stageMeta.hasAttendance ? '<th class="p-3 font-extrabold">Kehadiran</th>' : ''}
+                <th class="p-3 font-extrabold">${selectionStage === 'final' ? 'Ringkasan Nilai' : 'Penilaian Rubrik'}</th>
+                <th class="p-3 font-extrabold">Keputusan</th>
+                <th class="p-3 font-extrabold text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filteredList.map((a) => {
+                const stData = selectionStage === 'final'
+                  ? recruitmentSelection?.[a.uid]?.final
+                  : recruitmentSelection?.[a.uid]?.[selectionStage];
+                const decision = stData?.decision || 'pending';
+                const announced = recruitmentResults?.[a.uid]?.[selectionStage];
+                const isSyncAnnounced = Boolean(announced && announced === decision);
+                const avg = selectionStage === 'final' ? null : computeStageAverages(stData, aspects);
+                const scoreEntries = selectionStage === 'final' ? [] : getStageScoreEntries(stData);
+                const myScoreEntry = scoreEntries.find((e) => e.uid === state.user?.uid) || null;
+                const isActivated = a.status === 'activated';
+
+                return `
+                  <tr style="border-bottom:1px solid var(--cv-border);" class="hover:bg-[var(--cv-subtle)] transition-colors">
+                    <td class="p-3">
+                      <div class="font-bold" style="color:var(--cv-ink);">${escapeHtml(a.fullName || a.email || '')}</div>
+                      <div class="text-[11px]" style="color:var(--cv-ink-2);">${escapeHtml(a.nim || '-')} &bull; ${escapeHtml(a.major || '-')}</div>
+                    </td>
+                    ${stageMeta.hasAttendance ? `
+                      <td class="p-3">
+                        <select data-rec-attendance-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}" ${editable ? '' : 'disabled'}
+                          aria-label="Kehadiran ${escapeHtml(a.fullName || 'Peserta')}" class="cv-select text-xs" style="width:auto;min-width:105px;">
+                          <option value="" ${!stData?.attendance ? 'selected' : ''}>- Pilih -</option>
+                          <option value="hadir" ${stData?.attendance === 'hadir' ? 'selected' : ''}>Hadir</option>
+                          <option value="izin" ${stData?.attendance === 'izin' ? 'selected' : ''}>Izin</option>
+                          <option value="alpa" ${stData?.attendance === 'alpa' ? 'selected' : ''}>Alpa</option>
+                        </select>
+                      </td>
+                    ` : ''}
+                    <td class="p-3">
+                      ${selectionStage === 'final' ? renderFinalScoreSummary(a.uid) : `
+                        <div class="space-y-1">
+                          <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="font-mono font-extrabold tabular-nums" style="color:${avg.totalAvg ? 'var(--cv-gold-text)' : 'var(--cv-ink-2)'};">${avg.totalAvg ? `Skor ${avg.totalAvg}` : 'Belum dinilai'}</span>
+                            ${scoreEntries.length > 0 ? scoreEntries.map((ev) => {
+                              const aspText = aspects
+                                .filter((asp) => ev.entry.aspects?.[asp.id] !== undefined)
+                                .map((asp) => `${asp.label}: ${ev.entry.aspects[asp.id]}`)
+                                .join(', ');
+                              const tip = [aspText, ev.entry.notes].filter(Boolean).join(' • ');
+                              const isMe = ev.uid === state.user?.uid;
+                              const label = `${ev.entry.evaluatorLabel || 'BPH'}${isMe ? ' (Anda)' : ''}`;
+                              return `<span title="${escapeHtml(tip)}">${cvBadge(label, isMe ? 'gold' : 'success')}</span>`;
+                            }).join('') : ''}
+                          </div>
+                          ${scoreEntries.length > 0 ? `
+                            <div class="flex flex-wrap gap-1">
+                              ${aspects.filter((asp) => avg.aspectAvgs?.[asp.id] !== undefined).slice(0, 4).map((asp) =>
+                                cvBadge(`${asp.label}: ${avg.aspectAvgs[asp.id]}`, 'neutral')
+                              ).join('')}
+                            </div>
+                          ` : ''}
+                        </div>
+                      `}
+                    </td>
+                    <td class="p-3">
+                      <div class="flex items-center gap-2 flex-wrap">
+                        <select data-rec-decision-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}" ${editable && !isActivated ? '' : 'disabled'}
+                          aria-label="Keputusan ${escapeHtml(a.fullName || 'Peserta')}" class="cv-select text-xs font-bold" style="width:auto;min-width:130px;">
+                          <option value="pending" ${decision === 'pending' ? 'selected' : ''}>Pending</option>
+                          <option value="pass" ${decision === 'pass' ? 'selected' : ''}>Lolos</option>
+                          <option value="fail" ${decision === 'fail' ? 'selected' : ''}>Tidak Lolos</option>
+                        </select>
+                        ${isSyncAnnounced
+                          ? cvBadge('Diumumkan', 'info', 'check')
+                          : (decision !== 'pending'
+                              ? cvBadge('Privat — belum diumumkan', 'warning', 'lock')
+                              : '')
+                        }
+                      </div>
+                    </td>
+                    <td class="p-3 text-right whitespace-nowrap">
+                      <div class="inline-flex items-center gap-1.5 flex-wrap justify-end">
+                        ${selectionStage !== 'final' && (editable || scoreEntries.length > 0) ? `
+                          <button type="button" data-action="rec-open-score" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}"
+                            class="cv-btn ${!editable ? 'cv-btn-secondary' : (myScoreEntry ? 'cv-btn-primary' : 'cv-btn-gold')} cv-btn-xs"
+                            title="${!editable ? 'Mode baca nilai rubrik' : 'Buka halaman penilaian rubrik'}">${!editable ? 'Lihat Nilai' : (myScoreEntry ? 'Edit Nilai' : 'Nilai')}</button>
+                        ` : ''}
+                        <button type="button" data-action="rec-open-detail" data-uid="${escapeHtml(a.uid)}" class="cv-btn cv-btn-secondary cv-btn-xs">Detail</button>
+                        ${announced && a.phone ? `
+                          <button type="button" data-action="rec-wa-announce" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}" class="cv-btn cv-btn-secondary cv-btn-xs">WA</button>
+                        ` : ''}
+                        ${announced && a.email ? `
+                          <button type="button" data-action="rec-email-announce" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}" class="cv-btn cv-btn-secondary cv-btn-xs">Email</button>
+                        ` : ''}
+                        ${editable && selectionStage === 'final' && decision === 'pass' && !isActivated ? (
+                          a.status === 'passed'
+                            ? `<button type="button" data-action="rec-activate-member" data-uid="${escapeHtml(a.uid)}" class="cv-btn cv-btn-gold cv-btn-xs">Aktifkan Member</button>`
+                            : cvBadge('Umumkan dulu', 'warning', 'lock')
+                        ) : ''}
+                        ${isActivated ? cvBadge('Aktif (Member)', 'gold', 'check') : ''}
+                      </div>
+                    </td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="cv-cards-mobile p-3 space-y-2.5">
+        ${filteredList.map((a) => {
+          const stData = selectionStage === 'final'
+            ? recruitmentSelection?.[a.uid]?.final
+            : recruitmentSelection?.[a.uid]?.[selectionStage];
+          const decision = stData?.decision || 'pending';
+          const announced = recruitmentResults?.[a.uid]?.[selectionStage];
+          const isSyncAnnounced = Boolean(announced && announced === decision);
+          const avg = selectionStage === 'final' ? null : computeStageAverages(stData, aspects);
+          const scoreEntries = selectionStage === 'final' ? [] : getStageScoreEntries(stData);
+          const myScoreEntry = scoreEntries.find((e) => e.uid === state.user?.uid) || null;
+          const isActivated = a.status === 'activated';
+
+          return `
+            <div class="cv-card p-3.5 space-y-2.5" style="background:var(--cv-subtle);">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="font-bold text-sm truncate" style="color:var(--cv-ink);">${escapeHtml(a.fullName || a.email || '')}</div>
+                  <div class="text-xs" style="color:var(--cv-ink-2);">${escapeHtml(a.nim || '-')} &bull; ${escapeHtml(a.major || '-')}</div>
+                </div>
+                <div class="shrink-0 flex flex-col items-end gap-1">
+                  ${isSyncAnnounced
+                    ? cvBadge('Diumumkan', 'info', 'check')
+                    : (decision !== 'pending' ? cvBadge('Privat — belum diumumkan', 'warning', 'lock') : cvBadge('Pending', 'neutral'))}
+                  ${isActivated ? cvBadge('Member', 'gold', 'check') : ''}
+                </div>
+              </div>
+
+              <div class="text-xs">
+                ${selectionStage === 'final' ? renderFinalScoreSummary(a.uid) : `
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="font-mono font-extrabold tabular-nums" style="color:${avg.totalAvg ? 'var(--cv-gold-text)' : 'var(--cv-ink-2)'};">${avg.totalAvg ? `Skor ${avg.totalAvg}` : 'Belum dinilai'}</span>
+                    ${scoreEntries.map((ev) => cvBadge(`${ev.entry.evaluatorLabel || 'BPH'}${ev.uid === state.user?.uid ? ' (Anda)' : ''}`, ev.uid === state.user?.uid ? 'gold' : 'success')).join('')}
+                  </div>
+                `}
+              </div>
+
+              <div class="grid ${stageMeta.hasAttendance ? 'grid-cols-2' : 'grid-cols-1'} gap-2">
+                ${stageMeta.hasAttendance ? `
+                  <div>
+                    <label class="text-xs font-bold uppercase block mb-1" style="color:var(--cv-ink-2);">Kehadiran</label>
+                    <select data-rec-attendance-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}" ${editable ? '' : 'disabled'} class="cv-select text-xs">
+                      <option value="" ${!stData?.attendance ? 'selected' : ''}>- Pilih -</option>
+                      <option value="hadir" ${stData?.attendance === 'hadir' ? 'selected' : ''}>Hadir</option>
+                      <option value="izin" ${stData?.attendance === 'izin' ? 'selected' : ''}>Izin</option>
+                      <option value="alpa" ${stData?.attendance === 'alpa' ? 'selected' : ''}>Alpa</option>
+                    </select>
+                  </div>
+                ` : ''}
+                <div>
+                  <label class="text-xs font-bold uppercase block mb-1" style="color:var(--cv-ink-2);">Keputusan</label>
+                  <select data-rec-decision-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}" ${editable && !isActivated ? '' : 'disabled'} class="cv-select text-xs font-bold">
+                    <option value="pending" ${decision === 'pending' ? 'selected' : ''}>Pending</option>
+                    <option value="pass" ${decision === 'pass' ? 'selected' : ''}>Lolos</option>
+                    <option value="fail" ${decision === 'fail' ? 'selected' : ''}>Tidak Lolos</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-1.5 pt-1">
+                ${selectionStage !== 'final' && (editable || scoreEntries.length > 0) ? `
+                  <button type="button" data-action="rec-open-score" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}"
+                    class="cv-btn ${!editable ? 'cv-btn-secondary' : (myScoreEntry ? 'cv-btn-primary' : 'cv-btn-gold')} cv-btn-xs">${!editable ? 'Lihat Nilai' : (myScoreEntry ? 'Edit Nilai' : 'Nilai')}</button>
+                ` : ''}
+                <button type="button" data-action="rec-open-detail" data-uid="${escapeHtml(a.uid)}" class="cv-btn cv-btn-secondary cv-btn-xs">Detail / CV</button>
+                ${announced && a.phone ? `<button type="button" data-action="rec-wa-announce" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}" class="cv-btn cv-btn-secondary cv-btn-xs">WhatsApp</button>` : ''}
+                ${announced && a.email ? `<button type="button" data-action="rec-email-announce" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}" class="cv-btn cv-btn-secondary cv-btn-xs">Email</button>` : ''}
+                ${editable && selectionStage === 'final' && decision === 'pass' && !isActivated ? (
+                  a.status === 'passed'
+                    ? `<button type="button" data-action="rec-activate-member" data-uid="${escapeHtml(a.uid)}" class="col-span-2 cv-btn cv-btn-gold cv-btn-xs">Aktifkan Member</button>`
+                    : `<div class="col-span-2 text-center">${cvBadge('Umumkan hasil Final dahulu', 'warning', 'lock')}</div>`
+                ) : ''}
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `}
+  `;
+}
+
+function refreshSelectionListOnly() {
+  const bodyEl = document.getElementById('rec-selection-body');
+  if (!bodyEl) return;
+  const periodId = state.recruitmentSelectedPeriodId;
+  const isArchived = Boolean(periodId && periodId !== state.recruitmentActivePeriodId);
+  const editable = Boolean(canManageRecruitment() && !isArchived);
+  const stages = getActiveSelectionStages();
+  const stageMeta = stages.find((s) => s.key === selectionStage) || stages[0];
+  const list = getStageApplicants(selectionStage);
+  const aspects = selectionStage === 'final' ? [] : getStageAspects(selectionStage);
+  const qSel = (selectionSearch || '').trim().toLowerCase();
+  const decFilter = selectionDecisionFilter || 'all';
+  const filteredList = list.filter((a) => {
+    if (qSel) {
+      const hay = `${a.fullName || ''} ${a.nim || ''} ${a.major || ''} ${a.email || ''}`.toLowerCase();
+      if (!hay.includes(qSel)) return false;
+    }
+    const stData = selectionStage === 'final'
+      ? recruitmentSelection?.[a.uid]?.final
+      : recruitmentSelection?.[a.uid]?.[selectionStage];
+    const dec = stData?.decision || 'pending';
+    const announced = recruitmentResults?.[a.uid]?.[selectionStage];
+    const isSyncAnnounced = Boolean(announced && announced === dec);
+    if (decFilter === 'pending' && dec !== 'pending') return false;
+    if (decFilter === 'pass' && dec !== 'pass') return false;
+    if (decFilter === 'fail' && dec !== 'fail') return false;
+    if (decFilter === 'unannounced' && !((dec === 'pass' || dec === 'fail') && !isSyncAnnounced)) return false;
+    if (decFilter === 'announced' && !isSyncAnnounced) return false;
+    return true;
+  });
+
+  bodyEl.innerHTML = renderSelectionListBodyHtml({ filteredList, list, stageMeta, aspects, editable });
+  const countEl = document.getElementById('rec-selection-count');
+  if (countEl) {
+    countEl.innerHTML = `Menampilkan <strong style="color:var(--cv-ink);">${filteredList.length}</strong> dari ${list.length} peserta`;
+  }
+  bindSelectionRowControls();
+}
+
 function renderSelectionTab(periodId, isArchived, canWrite) {
   const editable = Boolean(canWrite && !isArchived);
   const stages = getActiveSelectionStages();
@@ -2747,7 +3113,7 @@ function renderSelectionTab(periodId, isArchived, canWrite) {
               ` : ''}
             </div>
             ${editable && decidedCount === 0 ? `
-              <div class="text-[11px]" style="color:var(--cv-ink-2);">Pilih keputusan Lolos / Tidak Lolos minimal 1 peserta untuk mengumumkan hasil.</div>
+              <div class="text-xs" style="color:var(--cv-ink-2);">Pilih keputusan Lolos / Tidak Lolos minimal 1 peserta untuk mengumumkan hasil.</div>
             ` : ''}
           </div>
         </div>
@@ -2767,213 +3133,14 @@ function renderSelectionTab(periodId, isArchived, canWrite) {
             <option value="announced" ${decFilter === 'announced' ? 'selected' : ''}>Sudah Diumumkan</option>
           </select>
         </div>
-        <div class="text-xs shrink-0" style="color:var(--cv-ink-2);">
+        <div id="rec-selection-count" class="text-xs shrink-0" style="color:var(--cv-ink-2);">
           Menampilkan <strong style="color:var(--cv-ink);">${filteredList.length}</strong> dari ${list.length} peserta
         </div>
       </div>
 
       <!-- Selection List (Desktop Table + Mobile Cards) -->
-      <div class="cv-card overflow-hidden">
-        ${filteredList.length === 0 ? `
-          <div class="p-10 text-center space-y-3">
-            <div class="text-sm font-semibold" style="color:var(--cv-ink-2);">${list.length === 0 ? `Belum ada pendaftar pada tahap ${escapeHtml(stageMeta.label)}.` : 'Tidak ada peserta yang cocok dengan filter.'}</div>
-            ${list.length === 0
-              ? `<button type="button" data-action="rec-tab" data-tab="applicants" class="cv-btn cv-btn-primary cv-btn-sm">Lihat Pendaftar &amp; Progres</button>`
-              : ''}
-          </div>
-        ` : `
-          <div class="cv-table-desktop">
-            <div class="camvis-table-scroll">
-              <table class="w-full text-left border-collapse text-xs min-w-[700px]">
-                <thead>
-                  <tr style="border-bottom:1px solid var(--cv-border);background:var(--cv-subtle);color:var(--cv-ink-2);" class="text-[11px] uppercase tracking-wider">
-                    <th class="p-3 font-extrabold">Pendaftar</th>
-                    ${stageMeta.hasAttendance ? '<th class="p-3 font-extrabold">Kehadiran</th>' : ''}
-                    <th class="p-3 font-extrabold">${selectionStage === 'final' ? 'Ringkasan Nilai' : 'Penilaian Rubrik'}</th>
-                    <th class="p-3 font-extrabold">Keputusan</th>
-                    <th class="p-3 font-extrabold text-right">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${filteredList.map((a) => {
-                    const stData = selectionStage === 'final'
-                      ? recruitmentSelection?.[a.uid]?.final
-                      : recruitmentSelection?.[a.uid]?.[selectionStage];
-                    const decision = stData?.decision || 'pending';
-                    const announced = recruitmentResults?.[a.uid]?.[selectionStage];
-                    const isSyncAnnounced = Boolean(announced && announced === decision);
-                    const avg = selectionStage === 'final' ? null : computeStageAverages(stData, aspects);
-                    const scoreEntries = selectionStage === 'final' ? [] : getStageScoreEntries(stData);
-                    const myScoreEntry = scoreEntries.find((e) => e.uid === state.user?.uid) || null;
-                    const isActivated = a.status === 'activated';
-
-                    return `
-                      <tr style="border-bottom:1px solid var(--cv-border);" class="hover:bg-[var(--cv-subtle)] transition-colors">
-                        <td class="p-3">
-                          <div class="font-bold" style="color:var(--cv-ink);">${escapeHtml(a.fullName || a.email || '')}</div>
-                          <div class="text-[11px]" style="color:var(--cv-ink-2);">${escapeHtml(a.nim || '-')} &bull; ${escapeHtml(a.major || '-')}</div>
-                        </td>
-                        ${stageMeta.hasAttendance ? `
-                          <td class="p-3">
-                            <select data-rec-attendance-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}" ${editable ? '' : 'disabled'}
-                              aria-label="Kehadiran ${escapeHtml(a.fullName || 'Peserta')}" class="cv-select text-xs" style="width:auto;min-width:105px;">
-                              <option value="" ${!stData?.attendance ? 'selected' : ''}>- Pilih -</option>
-                              <option value="hadir" ${stData?.attendance === 'hadir' ? 'selected' : ''}>Hadir</option>
-                              <option value="izin" ${stData?.attendance === 'izin' ? 'selected' : ''}>Izin</option>
-                              <option value="alpa" ${stData?.attendance === 'alpa' ? 'selected' : ''}>Alpa</option>
-                            </select>
-                          </td>
-                        ` : ''}
-                        <td class="p-3">
-                          ${selectionStage === 'final' ? renderFinalScoreSummary(a.uid) : `
-                            <div class="space-y-1">
-                              <div class="flex items-center gap-1.5 flex-wrap">
-                                <span class="font-mono font-extrabold tabular-nums" style="color:${avg.totalAvg ? 'var(--cv-gold-text)' : 'var(--cv-ink-2)'};">${avg.totalAvg ? `Skor ${avg.totalAvg}` : 'Belum dinilai'}</span>
-                                ${scoreEntries.length > 0 ? scoreEntries.map((ev) => {
-                                  const aspText = aspects
-                                    .filter((asp) => ev.entry.aspects?.[asp.id] !== undefined)
-                                    .map((asp) => `${asp.label}: ${ev.entry.aspects[asp.id]}`)
-                                    .join(', ');
-                                  const tip = [aspText, ev.entry.notes].filter(Boolean).join(' • ');
-                                  const isMe = ev.uid === state.user?.uid;
-                                  const label = `${ev.entry.evaluatorLabel || 'BPH'}${isMe ? ' (Anda)' : ''}`;
-                                  return `<span title="${escapeHtml(tip)}">${cvBadge(label, isMe ? 'gold' : 'success')}</span>`;
-                                }).join('') : ''}
-                              </div>
-                              ${scoreEntries.length > 0 ? `
-                                <div class="flex flex-wrap gap-1">
-                                  ${aspects.filter((asp) => avg.aspectAvgs?.[asp.id] !== undefined).slice(0, 4).map((asp) =>
-                                    cvBadge(`${asp.label}: ${avg.aspectAvgs[asp.id]}`, 'neutral')
-                                  ).join('')}
-                                </div>
-                              ` : ''}
-                            </div>
-                          `}
-                        </td>
-                        <td class="p-3">
-                          <div class="flex items-center gap-2 flex-wrap">
-                            <select data-rec-decision-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}" ${editable && !isActivated ? '' : 'disabled'}
-                              aria-label="Keputusan ${escapeHtml(a.fullName || 'Peserta')}" class="cv-select text-xs font-bold" style="width:auto;min-width:130px;">
-                              <option value="pending" ${decision === 'pending' ? 'selected' : ''}>Pending</option>
-                              <option value="pass" ${decision === 'pass' ? 'selected' : ''}>Lolos</option>
-                              <option value="fail" ${decision === 'fail' ? 'selected' : ''}>Tidak Lolos</option>
-                            </select>
-                            ${isSyncAnnounced
-                              ? cvBadge('Diumumkan', 'info', 'check')
-                              : (decision !== 'pending'
-                                  ? cvBadge('Privat — belum diumumkan', 'warning', 'lock')
-                                  : '')
-                            }
-                          </div>
-                        </td>
-                        <td class="p-3 text-right whitespace-nowrap">
-                          <div class="inline-flex items-center gap-1.5 flex-wrap justify-end">
-                            ${selectionStage !== 'final' && (editable || scoreEntries.length > 0) ? `
-                              <button type="button" data-action="rec-open-score" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}"
-                                class="cv-btn ${!editable ? 'cv-btn-secondary' : (myScoreEntry ? 'cv-btn-primary' : 'cv-btn-gold')} cv-btn-xs"
-                                title="${!editable ? 'Mode baca nilai rubrik' : 'Buka halaman penilaian rubrik'}">${!editable ? 'Lihat Nilai' : (myScoreEntry ? 'Edit Nilai' : 'Nilai')}</button>
-                            ` : ''}
-                            <button type="button" data-action="rec-open-detail" data-uid="${escapeHtml(a.uid)}" class="cv-btn cv-btn-secondary cv-btn-xs">Detail</button>
-                            ${announced && a.phone ? `
-                              <button type="button" data-action="rec-wa-announce" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}" class="cv-btn cv-btn-secondary cv-btn-xs">WA</button>
-                            ` : ''}
-                            ${announced && a.email ? `
-                              <button type="button" data-action="rec-email-announce" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}" class="cv-btn cv-btn-secondary cv-btn-xs">Email</button>
-                            ` : ''}
-                            ${editable && selectionStage === 'final' && decision === 'pass' && !isActivated ? (
-                              a.status === 'passed'
-                                ? `<button type="button" data-action="rec-activate-member" data-uid="${escapeHtml(a.uid)}" class="cv-btn cv-btn-gold cv-btn-xs">Aktifkan Member</button>`
-                                : cvBadge('Umumkan dulu', 'warning', 'lock')
-                            ) : ''}
-                            ${isActivated ? cvBadge('Aktif (Member)', 'gold', 'check') : ''}
-                          </div>
-                        </td>
-                      </tr>
-                    `;
-                  }).join('')}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <div class="cv-cards-mobile p-3 space-y-2.5">
-            ${filteredList.map((a) => {
-              const stData = selectionStage === 'final'
-                ? recruitmentSelection?.[a.uid]?.final
-                : recruitmentSelection?.[a.uid]?.[selectionStage];
-              const decision = stData?.decision || 'pending';
-              const announced = recruitmentResults?.[a.uid]?.[selectionStage];
-              const isSyncAnnounced = Boolean(announced && announced === decision);
-              const avg = selectionStage === 'final' ? null : computeStageAverages(stData, aspects);
-              const scoreEntries = selectionStage === 'final' ? [] : getStageScoreEntries(stData);
-              const myScoreEntry = scoreEntries.find((e) => e.uid === state.user?.uid) || null;
-              const isActivated = a.status === 'activated';
-
-              return `
-                <div class="cv-card p-3.5 space-y-2.5" style="background:var(--cv-subtle);">
-                  <div class="flex items-start justify-between gap-2">
-                    <div class="min-w-0">
-                      <div class="font-bold text-sm truncate" style="color:var(--cv-ink);">${escapeHtml(a.fullName || a.email || '')}</div>
-                      <div class="text-[11px]" style="color:var(--cv-ink-2);">${escapeHtml(a.nim || '-')} &bull; ${escapeHtml(a.major || '-')}</div>
-                    </div>
-                    <div class="shrink-0 flex flex-col items-end gap-1">
-                      ${isSyncAnnounced
-                        ? cvBadge('Diumumkan', 'info', 'check')
-                        : (decision !== 'pending' ? cvBadge('Privat — belum diumumkan', 'warning', 'lock') : cvBadge('Pending', 'neutral'))}
-                      ${isActivated ? cvBadge('Member', 'gold', 'check') : ''}
-                    </div>
-                  </div>
-
-                  <div class="text-xs">
-                    ${selectionStage === 'final' ? renderFinalScoreSummary(a.uid) : `
-                      <div class="flex items-center gap-1.5 flex-wrap">
-                        <span class="font-mono font-extrabold tabular-nums" style="color:${avg.totalAvg ? 'var(--cv-gold-text)' : 'var(--cv-ink-2)'};">${avg.totalAvg ? `Skor ${avg.totalAvg}` : 'Belum dinilai'}</span>
-                        ${scoreEntries.map((ev) => cvBadge(`${ev.entry.evaluatorLabel || 'BPH'}${ev.uid === state.user?.uid ? ' (Anda)' : ''}`, ev.uid === state.user?.uid ? 'gold' : 'success')).join('')}
-                      </div>
-                    `}
-                  </div>
-
-                  <div class="grid ${stageMeta.hasAttendance ? 'grid-cols-2' : 'grid-cols-1'} gap-2">
-                    ${stageMeta.hasAttendance ? `
-                      <div>
-                        <label class="text-[10px] font-bold uppercase block mb-1" style="color:var(--cv-ink-2);">Kehadiran</label>
-                        <select data-rec-attendance-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}" ${editable ? '' : 'disabled'} class="cv-select text-xs">
-                          <option value="" ${!stData?.attendance ? 'selected' : ''}>- Pilih -</option>
-                          <option value="hadir" ${stData?.attendance === 'hadir' ? 'selected' : ''}>Hadir</option>
-                          <option value="izin" ${stData?.attendance === 'izin' ? 'selected' : ''}>Izin</option>
-                          <option value="alpa" ${stData?.attendance === 'alpa' ? 'selected' : ''}>Alpa</option>
-                        </select>
-                      </div>
-                    ` : ''}
-                    <div>
-                      <label class="text-[10px] font-bold uppercase block mb-1" style="color:var(--cv-ink-2);">Keputusan</label>
-                      <select data-rec-decision-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}" ${editable && !isActivated ? '' : 'disabled'} class="cv-select text-xs font-bold">
-                        <option value="pending" ${decision === 'pending' ? 'selected' : ''}>Pending</option>
-                        <option value="pass" ${decision === 'pass' ? 'selected' : ''}>Lolos</option>
-                        <option value="fail" ${decision === 'fail' ? 'selected' : ''}>Tidak Lolos</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  <div class="grid grid-cols-2 gap-1.5 pt-1">
-                    ${selectionStage !== 'final' && (editable || scoreEntries.length > 0) ? `
-                      <button type="button" data-action="rec-open-score" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}"
-                        class="cv-btn ${!editable ? 'cv-btn-secondary' : (myScoreEntry ? 'cv-btn-primary' : 'cv-btn-gold')} cv-btn-xs">${!editable ? 'Lihat Nilai' : (myScoreEntry ? 'Edit Nilai' : 'Nilai')}</button>
-                    ` : ''}
-                    <button type="button" data-action="rec-open-detail" data-uid="${escapeHtml(a.uid)}" class="cv-btn cv-btn-secondary cv-btn-xs">Detail / CV</button>
-                    ${announced && a.phone ? `<button type="button" data-action="rec-wa-announce" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}" class="cv-btn cv-btn-secondary cv-btn-xs">WhatsApp</button>` : ''}
-                    ${announced && a.email ? `<button type="button" data-action="rec-email-announce" data-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(selectionStage)}" class="cv-btn cv-btn-secondary cv-btn-xs">Email</button>` : ''}
-                    ${editable && selectionStage === 'final' && decision === 'pass' && !isActivated ? (
-                      a.status === 'passed'
-                        ? `<button type="button" data-action="rec-activate-member" data-uid="${escapeHtml(a.uid)}" class="col-span-2 cv-btn cv-btn-gold cv-btn-xs">Aktifkan Member</button>`
-                        : `<div class="col-span-2 text-center">${cvBadge('Umumkan hasil Final dahulu', 'warning', 'lock')}</div>`
-                    ) : ''}
-                  </div>
-                </div>
-              `;
-            }).join('')}
-          </div>
-        `}
+      <div id="rec-selection-body" class="cv-card overflow-hidden">
+        ${renderSelectionListBodyHtml({ filteredList, list, stageMeta, aspects, editable })}
       </div>
     </div>
   `;
@@ -3646,7 +3813,7 @@ function openSlotModal(slotId = null) {
   const minCap = Math.max(1, existingAssignedCount);
 
   root.innerHTML = `
-    <div class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-4" data-rec-backdrop="1">
+    <div class="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-4" data-rec-backdrop="1" role="dialog" aria-modal="true" aria-labelledby="rec-slot-modal-title">
       <div class="cv-modal-card cv-rise max-w-md w-full max-h-[90vh] flex flex-col overflow-hidden">
         <div class="cv-modal-head">
           <div class="flex items-center gap-2.5 min-w-0">
@@ -3654,15 +3821,15 @@ function openSlotModal(slotId = null) {
               ${cvIcon('calendar', 16)}
             </div>
             <div class="min-w-0">
-              <h3 class="cv-modal-title truncate">${existing ? 'Edit Slot Jadwal' : 'Buat Slot Jadwal Baru'}</h3>
-              <p class="text-[11px] truncate" style="color:var(--cv-ink-2);">Atur jadwal sesi wawancara, tutor, atau tahap seleksi lainnya</p>
+              <h3 id="rec-slot-modal-title" class="cv-modal-title truncate">${existing ? 'Edit Slot Jadwal' : 'Buat Slot Jadwal Baru'}</h3>
+              <p class="text-xs truncate" style="color:var(--cv-ink-2);">Atur jadwal sesi wawancara, tutor, atau tahap seleksi lainnya</p>
             </div>
           </div>
           <button type="button" data-action="rec-close-modal" aria-label="Tutup" class="cv-btn cv-btn-ghost cv-btn-icon">${cvIcon('x', 16)}</button>
         </div>
         <div class="cv-modal-body space-y-4 overflow-y-auto text-xs">
           <div id="rec-slot-err" role="alert" class="d-none cv-card p-3 text-xs font-semibold"
-            style="border-left:4px solid var(--cv-danger-fg);background:var(--cv-danger-bg);color:var(--cv-danger-fg);"></div>
+            style="border-color:rgba(180,35,24,0.35);background:var(--cv-danger-bg);color:var(--cv-danger-fg);"></div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
               <label for="rec-slot-stage" class="cv-label">Tahap</label>
