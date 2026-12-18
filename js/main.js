@@ -197,23 +197,27 @@ onValue(ref(db, '.info/connected'), (snap) => {
   const txt = document.getElementById('sync-text');
   if (state.connected) {
     if (iconWrap) {
-      iconWrap.className = 'inline-flex items-center text-[#5FD3A0]';
+      iconWrap.className = 'inline-flex items-center';
+      iconWrap.style.color = 'var(--cv-success-fg)';
       iconWrap.innerHTML = cvIcon('wifi', 14);
     }
     if (dot) dot.className = 'hidden w-2 h-2 rounded-full bg-emerald-400 animate-live-dot';
     if (txt) {
       txt.textContent = 'LIVE SYNC';
-      txt.className = 'sr-only sm:not-sr-only tracking-wide uppercase text-[11px] text-[#5FD3A0] font-bold';
+      txt.className = 'sr-only sm:not-sr-only tracking-wide uppercase text-[11px] font-bold';
+      txt.style.color = 'var(--cv-success-fg)';
     }
   } else {
     if (iconWrap) {
-      iconWrap.className = 'inline-flex items-center text-[#FF9C94]';
+      iconWrap.className = 'inline-flex items-center';
+      iconWrap.style.color = 'var(--cv-danger-fg)';
       iconWrap.innerHTML = cvIcon('wifiOff', 14);
     }
     if (dot) dot.className = 'hidden w-2 h-2 rounded-full bg-orange-400';
     if (txt) {
       txt.textContent = 'OFFLINE';
-      txt.className = 'sr-only sm:not-sr-only tracking-wide uppercase text-[11px] text-[#FF9C94] font-bold';
+      txt.className = 'sr-only sm:not-sr-only tracking-wide uppercase text-[11px] font-bold';
+      txt.style.color = 'var(--cv-danger-fg)';
     }
   }
 });
@@ -1235,29 +1239,29 @@ function updateAuthUI() {
     }
 
     if (masterActive) {
-      modePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-[#F2C94C]"></span><span>Mode Master</span>`;
-      modePill.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F2C94C]/20 border border-[#F2C94C]/55 text-[#FFF8E1] text-[11px] font-bold tracking-wide uppercase';
+      modePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-[#D4AF37]"></span><span>Mode Master</span>`;
+      modePill.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FFF8E1] dark:bg-[#F2C94C]/20 border border-[#D4AF37] dark:border-[#F2C94C]/55 text-[#8A6100] dark:text-[#FFF8E1] text-[11px] font-bold tracking-wide uppercase';
       modePill.title = 'Mode Master Aktif (Full Control)';
     } else if (applicantActive) {
-      modePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-[#F2C94C]"></span><span>Pendaftar</span>`;
+      modePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-[#012750]"></span><span>Pendaftar</span>`;
       modePill.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F2C94C] text-[#012750] text-[11px] font-extrabold tracking-wide uppercase';
       modePill.title = 'Akun Pendaftar Open Recruitment';
     } else if (memberActive) {
       const mLabel = state.accountRole === 'ex-bph' ? 'Ex-BPH' : 'Member';
-      modePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-[#5FD3A0]"></span><span>${mLabel}</span>`;
-      modePill.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 border border-white/25 text-white text-[11px] font-bold tracking-wide uppercase';
+      modePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-[#0B6B40] dark:bg-[#5FD3A0]"></span><span>${mLabel}</span>`;
+      modePill.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#EBF1F7] dark:bg-white/15 border border-[#CBD5E1] dark:border-white/25 text-[#012750] dark:text-white text-[11px] font-bold tracking-wide uppercase';
       modePill.title = `Akun ${mLabel} — ${getActorLabel()}`;
     } else if (caBphActive) {
-      modePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-[#5FD3A0]"></span><span>Ca-BPH</span>`;
-      modePill.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 border border-white/25 text-white text-[11px] font-bold tracking-wide uppercase';
+      modePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-[#0B6B40] dark:bg-[#5FD3A0]"></span><span>Ca-BPH</span>`;
+      modePill.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#EBF1F7] dark:bg-white/15 border border-[#CBD5E1] dark:border-white/25 text-[#012750] dark:text-white text-[11px] font-bold tracking-wide uppercase';
       modePill.title = `Ca-BPH — ${getActorLabel()}`;
     } else if (bphActive) {
-      modePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-[#5FD3A0]"></span><span>BPH</span>`;
-      modePill.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 border border-white/25 text-white text-[11px] font-bold tracking-wide uppercase';
+      modePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-[#0B6B40] dark:bg-[#5FD3A0]"></span><span>BPH</span>`;
+      modePill.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#EBF1F7] dark:bg-white/15 border border-[#CBD5E1] dark:border-white/25 text-[#012750] dark:text-white text-[11px] font-bold tracking-wide uppercase';
       modePill.title = `BPH — ${getActorLabel()}`;
     } else {
-      modePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-[#5FD3A0]"></span><span>Mode Admin</span>`;
-      modePill.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 border border-white/25 text-white text-[11px] font-bold tracking-wide uppercase';
+      modePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-[#0B6B40] dark:bg-[#5FD3A0]"></span><span>Mode Admin</span>`;
+      modePill.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#EBF1F7] dark:bg-white/15 border border-[#CBD5E1] dark:border-white/25 text-[#012750] dark:text-white text-[11px] font-bold tracking-wide uppercase';
       modePill.title = `Mode Admin Aktif (${getActorLabel()})`;
     }
     if (brandBtn) {
@@ -1268,8 +1272,8 @@ function updateAuthUI() {
   } else {
     btnLogin.classList.remove('d-none');
     adminBar.classList.add('d-none');
-    modePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-white/60"></span><span>Mode Viewer</span>`;
-    modePill.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/12 border border-white/20 text-white text-[11px] font-bold tracking-wide uppercase';
+    modePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-[#64748B] dark:bg-white/60"></span><span>Mode Viewer</span>`;
+    modePill.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#EBF1F7] dark:bg-white/12 border border-[#CBD5E1] dark:border-white/20 text-[#012750] dark:text-white text-[11px] font-bold tracking-wide uppercase';
     modePill.title = 'Mode Viewer (Publik)';
     if (brandBtn) {
       brandBtn.title = 'Beranda Camvis';
@@ -1304,11 +1308,6 @@ function updateAuthUI() {
   if (wsGroup) {
     wsGroup.classList.toggle('d-none', !(state.isAdmin && !isCaBphUser()));
   }
-  const backWsBtn = document.getElementById('nav-back-workspace');
-  if (backWsBtn) {
-    backWsBtn.classList.toggle('d-none', !(state.isAdmin && !isCaBphUser()));
-  }
-
   // Distinguish management "Recap Absensi" from personal "Absensi" for BPH / Ca-BPH
   const navAbsensiBtn = document.getElementById('nav-absensi');
   const navAbsensiLabel = document.getElementById('nav-absensi-label');
@@ -2539,7 +2538,7 @@ function setNavBtnStyle(id, active) {
   } else {
     el.removeAttribute('aria-current');
   }
-  if (el.classList.contains('cv-nav-item') || el.classList.contains('camvis-rail-item') || el.classList.contains('nav-tab-mobile')) {
+  if (el.classList.contains('cv-nav-item') || el.classList.contains('camvis-rail-item') || el.classList.contains('nav-tab-mobile') || el.classList.contains('cv-subnav-btn')) {
     el.classList.toggle('is-active', isActive);
     return;
   }
@@ -2564,7 +2563,7 @@ function syncMetaThemeColor() {
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (!metaTheme) return;
   const isLight = document.documentElement.dataset.theme === 'light';
-  metaTheme.setAttribute('content', isLight ? '#012750' : '#0A1729');
+  metaTheme.setAttribute('content', isLight ? '#FFFFFF' : '#1E293B');
 }
 
 function triggerThemeTransition() {
@@ -2686,7 +2685,6 @@ if (retryLoadBtn) {
 document.getElementById('btn-master-accounts')?.addEventListener('click', () => {
   if (isMasterUser()) navigateTo('accounts');
 });
-document.getElementById('nav-back-workspace')?.addEventListener('click', () => navigateTo('workspace'));
 
 // Live gap check in Item Modal
 document.getElementById('item-input-start').addEventListener('input', updateItemGapWarningUI);
