@@ -1,16 +1,16 @@
 <!DOCTYPE html>
-<html lang="id" data-theme="light" data-ui-style="glassmorphism">
+<html lang="id" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://cdn.sheetjs.com https://cdn.jsdelivr.net https://*.firebasedatabase.app https://*.firebaseio.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https: wss:; frame-src 'self' https://*.firebaseio.com https://*.firebasedatabase.app; object-src 'none'; base-uri 'self'; form-action 'self'" />
-  <title>Camvis — Real-Time Live Rundown Monitor</title>
-  <meta name="description" content="Sistem monitoring rundown event real-time multi-ruangan Camvis UMN dengan live cue, kalkulasi keterlambatan otomatis, dan riwayat event." />
+  <title>Camvis — Campus Visit UMN</title>
+  <meta name="description" content="Platform operasional Campus Visit UMN: Rundown Monitor real-time, Jadwal PIC, Absensi, Edufair, dan Open Recruitment." />
 
   <!-- PWA Manifest & Theme -->
   <link rel="manifest" href="./manifest.json" />
-  <meta name="theme-color" content="#EDE8DF" />
+  <meta name="theme-color" content="#012750" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
 
   <!-- iOS Safari & Mobile Web App Support -->
@@ -20,10 +20,10 @@
   <meta name="apple-mobile-web-app-title" content="Camvis" />
   <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png" />
 
-  <!-- Fonts: Plus Jakarta Sans (UI/Heading) + DM Sans (clean tabular numerals) -->
+  <!-- Fonts: Unbounded (Display) + Plus Jakarta Sans (UI / Body / Tabular Numerals) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,500;9..40,600;9..40,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Unbounded:wght@500;600;700&display=swap" rel="stylesheet" />
 
   <!-- Preload critical stylesheets (SheetJS is lazy-loaded only when Import Excel modal opens) -->
   <link rel="preload" href="./css/tailwind.css" as="style" />
@@ -33,87 +33,107 @@
   <link rel="stylesheet" href="./css/tailwind.css" />
   <link rel="stylesheet" href="./css/app.css" />
 </head>
-<body class="min-h-screen bg-canvas text-slate-100 flex flex-col selection:bg-brand selection:text-slate-950">
+<body class="min-h-screen bg-canvas text-slate-100 flex flex-col">
 
-  <!-- ==================== FIXED FLOATING PILL TOP BAR ==================== -->
-  <header class="camvis-top-bar">
-    <div class="camvis-top-bar-inner max-w-[1440px] mx-auto px-3 sm:px-5 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-3">
+  <!-- ==================== STAGE 4 TOP BAR (SOLID NAVY, 56PX) ==================== -->
+  <header class="camvis-top-bar cv-topbar">
+    <div class="cv-topbar-inner max-w-[1440px] mx-auto">
 
-      <!-- Left: Brand -->
-      <div class="flex items-center gap-2.5 sm:gap-4 min-w-0">
-        <button id="btn-brand-home" type="button" class="flex items-center gap-2.5 sm:gap-3 text-left group focus:outline-none min-w-0" title="Beranda Camvis">
-          <span class="relative inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 shrink-0">
-            <span aria-hidden="true" class="pointer-events-none absolute -inset-2 rounded-full blur-[5px] opacity-80 group-hover:opacity-100 transition-opacity" style="background: radial-gradient(circle, rgba(56,189,248,0.24) 0%, rgba(56,189,248,0.08) 48%, rgba(56,189,248,0) 74%);"></span>
-            <img src="./icon-512.png" alt="Logo Camvis" class="relative z-10 w-9 h-9 sm:w-10 sm:h-10 object-contain group-hover:scale-105 transition-transform" style="filter: drop-shadow(0 0 8px rgba(56,189,248,0.30));" />
-          </span>
-          <div class="leading-tight min-w-0 flex items-center gap-2">
-            <span class="font-extrabold text-base sm:text-lg tracking-tight text-white whitespace-nowrap group-hover:text-brand-soft transition-colors">Camvis</span>
-          </div>
+      <!-- Left: Official Logo + Brand Wordmark + Mode Pill -->
+      <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
+        <button id="btn-brand-home" type="button" class="flex items-center gap-2 text-left group focus:outline-none min-w-0" title="Beranda Camvis">
+          <img src="./icon-512.png" alt="Logo Camvis" class="w-8 h-8 object-contain shrink-0 rounded-lg" />
+          <span class="font-display font-bold text-sm sm:text-base tracking-tight text-white whitespace-nowrap">Camvis</span>
         </button>
+
+        <!-- Mode Status Pill (Viewer / Admin / Master / BPH / Pendaftar) -->
+        <div id="header-mode-pill" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 border border-white/25 text-[11px] font-bold tracking-wide uppercase text-white" title="Mode Akses Saat Ini">
+          <span class="w-2 h-2 rounded-full bg-[#5FD3A0]"></span>
+          <span>Mode Viewer</span>
+        </div>
       </div>
 
-      <!-- Right: Floating Frosted Utility Capsule + Separate Desktop UI Style Bubble -->
-      <div class="flex items-center gap-2 shrink-0">
-      <div class="camvis-utility-capsule flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <!-- Right: Live Sync, Server Clock, Segmented Theme Switch, Master Accounts, Identity & Auth -->
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
 
-        <!-- Master-Only Account Management Button (directly left of Mode Master pill) -->
-        <button id="btn-master-accounts" type="button" class="master-only d-none flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-300 hover:text-white text-[11px] sm:text-xs font-bold transition-colors whitespace-nowrap" title="Account Management (Mode Master)">
-          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-          </svg>
-          <span class="hidden md:inline">Account Management</span>
-          <span class="hidden sm:inline md:hidden">Accounts</span>
-        </button>
+        <!-- Connection Indicator (Mobile icon + sr-only; Desktop icon + text) -->
+        <div id="sync-indicator" class="cv-sync-pill" title="Status Koneksi Server Real-Time">
+          <span id="sync-icon-wrap" class="inline-flex items-center text-[#F2C94C]">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/>
+            </svg>
+          </span>
+          <span id="sync-dot" class="hidden w-2 h-2 rounded-full bg-orange-400"></span>
+          <span id="sync-text" class="sr-only sm:not-sr-only tracking-wide uppercase text-[11px] font-bold">CONNECTING</span>
+        </div>
 
-        <!-- Theme Toggle Button (Dark / White Mode, directly left of Mode Status pill) -->
-        <button id="btn-theme-toggle" type="button" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-elevated hover:bg-slate-700 border border-line text-[11px] sm:text-xs font-bold text-slate-200 transition-colors whitespace-nowrap" title="Ganti Tema (Dark / White Mode)" aria-label="Ganti Tema (Dark / White Mode)" aria-pressed="false">
-          <svg id="theme-icon-sun" class="w-3.5 h-3.5 text-amber-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <!-- Master Live Clock (Desktop) -->
+        <div id="header-clock-box" class="hidden sm:flex cv-clock-pill" title="Waktu Aktual Lokal">
+          <span id="header-clock" class="tnum text-xs sm:text-[13px] font-bold text-white tracking-tight">--:--:--</span>
+        </div>
+
+        <!-- Desktop Segmented Theme Switch (White / Dark) -->
+        <div id="theme-seg-desktop" class="hidden md:inline-flex cv-theme-seg" role="group" aria-label="Pilih tema tampilan">
+          <button type="button" data-set-theme="light" aria-pressed="true" class="cv-theme-seg-btn is-active">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/>
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+              <line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/>
+              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+            </svg>
+            <span>White</span>
+          </button>
+          <button type="button" data-set-theme="dark" aria-pressed="false" class="cv-theme-seg-btn">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+            </svg>
+            <span>Dark</span>
+          </button>
+        </div>
+
+        <!-- Mobile Single-Icon Theme Toggle Button -->
+        <button id="btn-theme-toggle" type="button" class="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-white transition-colors" title="Ganti Tema (Dark / White Mode)" aria-label="Ganti Tema (Dark / White Mode)" aria-pressed="false">
+          <svg id="theme-icon-sun" class="w-4 h-4 text-[#F2C94C] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="4"></circle>
             <path d="M12 2v2"></path><path d="M12 20v2"></path>
             <path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path>
             <path d="M2 12h2"></path><path d="M20 12h2"></path>
             <path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path>
           </svg>
-          <svg id="theme-icon-moon" class="w-3.5 h-3.5 text-brand shrink-0 d-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg id="theme-icon-moon" class="w-4 h-4 text-white shrink-0 d-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
           </svg>
-          <span id="theme-toggle-label" class="hidden md:inline">White</span>
+          <span id="theme-toggle-label" class="sr-only">White</span>
         </button>
 
-        <!-- Mode Status Pill (Viewer / Admin / Master) -->
-        <div id="header-mode-pill" class="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-elevated border border-line text-[11px] font-bold tracking-wide uppercase text-slate-300" title="Mode Akses Saat Ini">
-          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-          <span>Mode Viewer</span>
-        </div>
-
-        <!-- Connection Indicator -->
-        <div id="sync-indicator" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-elevated border border-line text-xs font-medium text-slate-300" title="Status Koneksi Server Real-Time">
-          <span id="sync-dot" class="w-2 h-2 rounded-full bg-orange-400"></span>
-          <span id="sync-text" class="hidden sm:inline tracking-wide uppercase text-[11px]">CONNECTING</span>
-        </div>
-
-        <!-- Master Live Clock -->
-        <div id="header-clock-box" class="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl bg-canvas border border-line flex items-center gap-1.5 sm:gap-2" title="Waktu Aktual Lokal">
-          <span class="hidden lg:inline text-[10px] font-bold uppercase tracking-wider text-slate-400">TIME</span>
-          <span id="header-clock" class="font-mono font-bold text-xs sm:text-base text-white tabular-nums tracking-tight">--:--:--</span>
-        </div>
+        <!-- Master-Only Account Management Gold Pill -->
+        <button id="btn-master-accounts" type="button" class="master-only d-none hidden sm:inline-flex cv-master-pill" title="Account Management (Mode Master)">
+          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+          </svg>
+          <span class="hidden lg:inline">Account Management</span>
+          <span class="hidden sm:inline lg:hidden">Accounts</span>
+        </button>
 
         <!-- Auth Controls -->
         <div id="auth-controls" class="flex items-center gap-1.5 sm:gap-2">
           <!-- Public state: Login Button -->
-          <button id="btn-open-login" type="button" class="px-2.5 py-1.5 sm:px-3.5 sm:py-1.5 rounded-xl bg-elevated hover:bg-slate-700 border border-line-strong text-xs sm:text-sm font-semibold text-white transition-colors flex items-center gap-1.5 sm:gap-2 whitespace-nowrap">
-            <svg class="w-3.5 h-3.5 sm:w-4 sm:h-4 text-brand shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <button id="btn-open-login" type="button" class="cv-btn cv-btn-gold cv-btn-xs sm:cv-btn-sm">
+            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
               <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
             </svg>
             <span>Login</span>
           </button>
 
-          <!-- Logged-in Admin state -->
-          <div id="admin-user-bar" class="d-none flex items-center gap-1.5 sm:gap-2">
-            <span id="admin-email-label" class="text-xs text-slate-400 max-w-[150px] truncate hidden xl:inline"></span>
-            <button id="btn-logout" type="button" class="px-2.5 py-1.5 sm:px-3 sm:py-1.5 rounded-xl bg-elevated hover:bg-red-950/80 hover:text-red-200 hover:border-red-800 border border-line text-xs sm:text-sm font-semibold text-slate-200 transition-colors flex items-center gap-1.5" title="Keluar dari Mode Admin">
-              <svg class="w-3.5 h-3.5 sm:w-4 sm:h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <!-- Logged-in State: Initials Avatar + Name + Logout -->
+          <div id="admin-user-bar" class="d-none flex items-center gap-2">
+            <div class="hidden sm:flex items-center gap-2 px-2 py-1 rounded-full bg-white/10 border border-white/15">
+              <span id="admin-avatar-initials" class="w-6 h-6 rounded-full bg-[#F2C94C] text-[#012750] text-[10.5px] font-extrabold inline-flex items-center justify-center shrink-0">CV</span>
+              <span id="admin-email-label" class="text-xs font-semibold text-white max-w-[140px] truncate hidden lg:inline"></span>
+            </div>
+            <button id="btn-logout" type="button" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 min-h-[36px] rounded-xl bg-white/10 hover:bg-[#B42318] border border-white/20 text-xs font-bold text-white transition-colors" title="Keluar dari Camvis" aria-label="Logout">
+              <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
                 <polyline points="16 17 21 12 16 7"></polyline>
                 <line x1="21" y1="12" x2="9" y2="12"></line>
@@ -123,76 +143,77 @@
           </div>
         </div>
       </div>
-      </div>
     </div>
 
     <!-- Mobile Sub-Navigation Bar: Rundown Module (Admin Only — History stays here on Mobile) -->
-    <div id="mobile-sub-nav" class="d-none md:hidden border-t border-line bg-surface/90 px-3 py-1.5 flex items-center gap-2">
-      <button id="nav-monitor-mobile" type="button" class="nav-tab-mobile flex-1 py-1.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-colors">
+    <div id="mobile-sub-nav" class="d-none md:hidden border-t border-white/15 bg-black/20 px-3 py-1.5 flex items-center gap-2">
+      <button id="nav-monitor-mobile" type="button" class="nav-tab-mobile flex-1 min-h-[36px] py-1.5 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-colors">
         <span>Rundown Monitor</span>
-        <span id="badge-active-count-mobile" class="font-mono text-[11px] px-1.5 py-0.5 rounded-md bg-canvas">0</span>
+        <span id="badge-active-count-mobile" class="tnum text-[11px] font-bold px-1.5 py-0.5 rounded-md bg-white/15 text-white">0</span>
       </button>
-      <button id="nav-history-mobile" type="button" class="nav-tab-mobile flex-1 py-1.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-colors">
+      <button id="nav-history-mobile" type="button" class="nav-tab-mobile flex-1 min-h-[36px] py-1.5 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-colors">
         <span>History</span>
       </button>
     </div>
 
   </header>
 
-  <!-- ==================== DESKTOP LEFT ICON RAIL SIDEBAR (ICON + LABEL BELOW) ==================== -->
-  <aside id="desktop-main-nav" class="camvis-side-rail d-none" aria-label="Navigasi Utama">
-    <nav class="camvis-rail-nav">
+  <!-- ==================== DESKTOP GROUPED SIDEBAR (232PX) ==================== -->
+  <aside id="desktop-main-nav" class="cv-sidebar d-none" aria-label="Navigasi Utama">
+    <nav class="flex flex-col flex-1 min-h-0 gap-1">
       <!-- Group 1: Operasional -->
-      <div id="rail-group-operational" class="camvis-rail-group">
-        <button id="nav-monitor" type="button" class="camvis-rail-item" title="Rundown Monitor">
-          <span class="camvis-rail-icon-wrap">
-            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <div id="rail-group-operational" class="space-y-0.5">
+        <div class="cv-nav-group-label">Operasional</div>
+
+        <button id="nav-monitor" type="button" class="cv-nav-item" title="Rundown Monitor">
+          <span class="flex items-center gap-2.5 min-w-0">
+            <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="2" y="3" width="20" height="14" rx="2"></rect>
               <line x1="8" y1="21" x2="16" y2="21"></line>
               <line x1="12" y1="17" x2="12" y2="21"></line>
             </svg>
-            <span id="badge-active-count" class="camvis-rail-badge font-mono">0</span>
+            <span class="truncate">Monitor</span>
           </span>
-          <span class="camvis-rail-label">Monitor</span>
+          <span id="badge-active-count" class="cv-nav-badge tnum">0</span>
         </button>
 
-        <button id="nav-jadwal" type="button" class="admin-only d-none camvis-rail-item" title="Jadwal PIC">
-          <span class="camvis-rail-icon-wrap">
-            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <button id="nav-jadwal" type="button" class="admin-only d-none cv-nav-item" title="Jadwal PIC">
+          <span class="flex items-center gap-2.5 min-w-0">
+            <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
               <line x1="16" y1="2" x2="16" y2="6"></line>
               <line x1="8" y1="2" x2="8" y2="6"></line>
               <line x1="3" y1="10" x2="21" y2="10"></line>
             </svg>
+            <span class="truncate">Jadwal PIC</span>
           </span>
-          <span class="camvis-rail-label">Jadwal PIC</span>
         </button>
 
-        <button id="nav-absensi" type="button" class="admin-only d-none camvis-rail-item" title="Absensi PIC &amp; Budget">
-          <span class="camvis-rail-icon-wrap">
-            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <button id="nav-absensi" type="button" class="admin-only d-none cv-nav-item" title="Absensi PIC &amp; Budget">
+          <span class="flex items-center gap-2.5 min-w-0">
+            <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
               <rect x="9" y="3" width="6" height="4" rx="1"></rect>
               <polyline points="9 14 11 16 15 12"></polyline>
             </svg>
+            <span id="nav-absensi-label" class="truncate">Absensi</span>
           </span>
-          <span id="nav-absensi-label" class="camvis-rail-label">Absensi</span>
         </button>
 
-        <button id="nav-uang-kas" type="button" class="admin-only d-none camvis-rail-item" title="Uang Kas PIC">
-          <span class="camvis-rail-icon-wrap">
-            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <button id="nav-uang-kas" type="button" class="admin-only d-none cv-nav-item" title="Uang Kas PIC">
+          <span class="flex items-center gap-2.5 min-w-0">
+            <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="2" y="6" width="20" height="12" rx="2"></rect>
               <circle cx="12" cy="12" r="2.5"></circle>
               <path d="M6 12h.01M18 12h.01"></path>
             </svg>
+            <span class="truncate">Uang Kas</span>
           </span>
-          <span class="camvis-rail-label">Uang Kas</span>
         </button>
 
-        <button id="nav-bs-edufair" type="button" class="admin-only d-none camvis-rail-item" title="Edufair">
-          <span class="camvis-rail-icon-wrap">
-            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <button id="nav-bs-edufair" type="button" class="admin-only d-none cv-nav-item" title="Edufair">
+          <span class="flex items-center gap-2.5 min-w-0">
+            <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M14 22v-4a2 2 0 1 0-4 0v4"></path>
               <path d="m18 10 4 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-8l4-2"></path>
               <path d="M18 5v17"></path>
@@ -200,43 +221,43 @@
               <path d="M6 5v17"></path>
               <circle cx="12" cy="9" r="2"></circle>
             </svg>
+            <span class="truncate">Edufair</span>
           </span>
-          <span class="camvis-rail-label">Edufair</span>
         </button>
 
-        <button id="nav-reguler" type="button" class="admin-only d-none camvis-rail-item" title="Jadwal Reguler PIC">
-          <span class="camvis-rail-icon-wrap">
-            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <button id="nav-reguler" type="button" class="admin-only d-none cv-nav-item" title="Jadwal Reguler PIC">
+          <span class="flex items-center gap-2.5 min-w-0">
+            <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
               <line x1="16" y1="2" x2="16" y2="6"></line>
               <line x1="8" y1="2" x2="8" y2="6"></line>
               <line x1="3" y1="10" x2="21" y2="10"></line>
               <path d="M9 16l2 2 4-4"></path>
             </svg>
+            <span class="truncate">Reguler</span>
           </span>
-          <span class="camvis-rail-label">Reguler</span>
         </button>
 
-        <button id="nav-recruitment" type="button" class="admin-only d-none camvis-rail-item" title="Open Recruitment">
-          <span class="camvis-rail-icon-wrap">
-            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <button id="nav-recruitment" type="button" class="admin-only d-none cv-nav-item" title="Open Recruitment">
+          <span class="flex items-center gap-2.5 min-w-0">
+            <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
               <circle cx="8.5" cy="7" r="4"></circle>
               <line x1="20" y1="8" x2="20" y2="14"></line>
               <line x1="23" y1="11" x2="17" y2="11"></line>
             </svg>
+            <span class="truncate">Recruitment</span>
           </span>
-          <span class="camvis-rail-label">Recruitment</span>
         </button>
       </div>
 
-      <div id="rail-divider-personal" class="camvis-rail-divider" aria-hidden="true"></div>
-
       <!-- Group 2: Personal (Self-Portal: Member, Ca-BPH, BPH) -->
-      <div id="rail-group-personal" class="camvis-rail-group">
-        <button id="nav-member-edufair" type="button" class="member-only d-none camvis-rail-item" title="Edufair Saya">
-          <span class="camvis-rail-icon-wrap">
-            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <div id="rail-group-personal" class="member-only d-none space-y-0.5 pt-2">
+        <div id="rail-divider-personal" class="cv-nav-group-label">Personal</div>
+
+        <button id="nav-member-edufair" type="button" class="member-only d-none cv-nav-item" title="Edufair Saya">
+          <span class="flex items-center gap-2.5 min-w-0">
+            <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M14 22v-4a2 2 0 1 0-4 0v4"></path>
               <path d="m18 10 4 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-8l4-2"></path>
               <path d="M18 5v17"></path>
@@ -244,57 +265,69 @@
               <path d="M6 5v17"></path>
               <circle cx="12" cy="9" r="2"></circle>
             </svg>
+            <span class="truncate">Edufair</span>
           </span>
-          <span class="camvis-rail-label">Edufair</span>
         </button>
 
-        <button id="nav-member-attendance" type="button" class="member-only d-none camvis-rail-item" title="Absensi &amp; Fee Saya">
-          <span class="camvis-rail-icon-wrap">
-            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <button id="nav-member-attendance" type="button" class="member-only d-none cv-nav-item" title="Absensi &amp; Fee Saya">
+          <span class="flex items-center gap-2.5 min-w-0">
+            <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
               <circle cx="8.5" cy="7" r="4"></circle>
               <polyline points="17 11 19 13 23 9"></polyline>
             </svg>
+            <span id="nav-member-attendance-label" class="truncate">Absensi</span>
           </span>
-          <span id="nav-member-attendance-label" class="camvis-rail-label">Absensi</span>
         </button>
 
-        <button id="nav-member-uang-kas" type="button" class="member-only d-none camvis-rail-item" title="Uang Kas Saya">
-          <span class="camvis-rail-icon-wrap">
-            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <button id="nav-member-uang-kas" type="button" class="member-only d-none cv-nav-item" title="Uang Kas Saya">
+          <span class="flex items-center gap-2.5 min-w-0">
+            <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="2" y="6" width="20" height="12" rx="2"></rect>
               <circle cx="12" cy="12" r="2.5"></circle>
               <path d="M6 12h.01M18 12h.01"></path>
             </svg>
+            <span class="truncate">Uang Kas</span>
           </span>
-          <span class="camvis-rail-label">Uang Kas</span>
         </button>
 
-        <button id="nav-member-profile" type="button" class="member-only d-none camvis-rail-item" title="Profil &amp; Jadwal Saya">
-          <span class="camvis-rail-icon-wrap">
-            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <button id="nav-member-profile" type="button" class="member-only d-none cv-nav-item" title="Profil &amp; Jadwal Saya">
+          <span class="flex items-center gap-2.5 min-w-0">
+            <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
               <circle cx="12" cy="7" r="4"></circle>
             </svg>
+            <span class="truncate">Profile</span>
           </span>
-          <span class="camvis-rail-label">Profile</span>
         </button>
       </div>
 
-      <div class="camvis-rail-spacer" aria-hidden="true"></div>
+      <!-- Group 3: Basis Data Personel -->
+      <div id="rail-group-pic-data" class="admin-only d-none space-y-0.5 pt-2">
+        <div class="cv-nav-group-label">Basis Data Personel</div>
 
-      <!-- Group 3: Data PIC (Bottom) -->
-      <div id="rail-group-pic-data" class="camvis-rail-group">
-        <button id="nav-pic-data" type="button" class="admin-only d-none camvis-rail-item" title="Data PIC">
-          <span class="camvis-rail-icon-wrap">
-            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <button id="nav-pic-data" type="button" class="admin-only d-none cv-nav-item" title="Data PIC">
+          <span class="flex items-center gap-2.5 min-w-0">
+            <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
               <circle cx="9" cy="7" r="4"></circle>
               <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
               <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
             </svg>
+            <span class="truncate">Data PIC</span>
           </span>
-          <span class="camvis-rail-label">Data PIC</span>
+        </button>
+      </div>
+
+      <div class="cv-sidebar-footer">
+        <button id="nav-back-workspace" type="button" class="cv-nav-item" title="Kembali ke Workspace">
+          <span class="flex items-center gap-2.5 min-w-0">
+            <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="19" y1="12" x2="5" y2="12"></line>
+              <polyline points="12 19 5 12 12 5"></polyline>
+            </svg>
+            <span class="truncate">Kembali ke Workspace</span>
+          </span>
         </button>
       </div>
     </nav>
@@ -673,163 +706,86 @@
   <!-- ==================== MODALS ==================== -->
 
   <!-- View 9: Full-Screen Login Page (Guests / #daftar, direct child of body) -->
-  <div id="view-login" class="d-none fixed inset-0 z-40 camvis-login-overlay overflow-y-auto"></div>
+  <div id="view-login" class="d-none fixed inset-0 z-40 bg-white overflow-y-auto"></div>
 
-  <!-- Modal 1: Full-Screen Login Page (Admin, Koor & Member) -->
-  <div id="modal-login" class="d-none fixed inset-0 z-50 camvis-login-overlay overflow-y-auto">
-    <!-- Subtle Top-Left Back Button -->
-    <button type="button" data-close-modal="modal-login"
-      class="camvis-login-back inline-flex items-center gap-1.5 px-3 py-2 rounded-xl hover:bg-elevated border border-line-strong text-xs font-semibold text-slate-300 hover:text-white transition-colors">
-      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-        <polyline points="15 18 9 12 15 6"></polyline>
-      </svg>
-      <span>Kembali</span>
-    </button>
-
-    <div class="camvis-login-shell">
-
-      <!-- Mobile Top Hero: Full-Bleed Glowing UMN Twin Towers with seamless CSS alpha mask -->
-      <div class="camvis-login-hero-mobile" aria-hidden="true">
-        <img src="./umn-twin-towers.webp?v=5" alt="" class="camvis-login-hero-mobile-img" />
-      </div>
-
-      <!-- Desktop Left Column: Enlarged Glowing UMN Twin Towers Blueprint -->
-      <div class="camvis-login-hero-desktop" aria-hidden="true">
-        <div class="camvis-login-tower-wrap">
-          <div class="camvis-login-tower-aura"></div>
-          <img src="./umn-twin-towers.webp?v=5" alt="UMN Twin Towers" class="relative z-10 w-full h-auto object-contain camvis-login-tower-glow" />
-        </div>
-      </div>
-
-      <!-- Right Column (Desktop Card) / Main Form (Mobile): Frosted Glass Camvis Login Card -->
-      <div class="camvis-login-card-wrap">
-        <div class="camvis-login-card">
-          <!-- Camvis Logo + Wordmark -->
-          <div class="flex items-center justify-center gap-3 mb-4">
-            <img src="./icon-512.png" alt="Logo Camvis" class="camvis-login-logo" />
-            <span class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">Camvis</span>
-          </div>
-
-          <!-- Standard Login Pane -->
-          <div id="login-form-pane">
-            <!-- Heading & Subtitle -->
-            <div class="text-center space-y-1.5 mb-6">
-              <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-                Welcome <span class="text-brand">Back!</span>
-              </h2>
-              <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                Silahkan masuk untuk melanjutkan ke Dashboard Camvis
-              </p>
-            </div>
-
-            <form id="form-login" autocomplete="off" class="space-y-4">
-              <div id="login-error" class="d-none p-3 rounded-xl bg-red-950/80 border border-red-700 text-xs font-medium text-red-200 text-center"></div>
-
-              <!-- Email Address Input -->
-              <div>
-                <label for="login-email" class="camvis-sr-only">Email Address</label>
-                <div class="camvis-login-field rounded-xl flex items-center gap-3 px-4 py-3">
-                  <svg class="w-4 h-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-                    <circle cx="12" cy="7" r="4"></circle>
-                  </svg>
-                  <input id="login-email" name="camvis_admin_email" type="email" required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" readonly
-                    placeholder="Email Address"
-                    class="camvis-login-input text-sm" />
-                </div>
-              </div>
-
-              <!-- Password Input with Show/Hide Toggle -->
-              <div>
-                <label for="login-password" class="camvis-sr-only">Password</label>
-                <div class="camvis-login-field rounded-xl flex items-center gap-3 px-4 py-3">
-                  <svg class="w-4 h-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-                  </svg>
-                  <input id="login-password" name="camvis_admin_secret" type="password" required autocomplete="new-password" readonly
-                    placeholder="Password"
-                    class="camvis-login-input text-sm" />
-                  <button id="btn-toggle-login-password" type="button" class="text-slate-400 hover:text-white transition-colors shrink-0 p-0.5" title="Tampilkan / Sembunyikan Password" aria-label="Tampilkan atau sembunyikan password">
-                    <svg id="icon-login-eye-off" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
-                      <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
-                      <line x1="1" y1="1" x2="23" y2="23"></line>
-                    </svg>
-                    <svg id="icon-login-eye-on" class="d-none w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                      <circle cx="12" cy="12" r="3"></circle>
-                    </svg>
-                  </button>
-                </div>
-                <div class="flex justify-end mt-2">
-                  <button id="btn-open-forgot-password" type="button" class="text-xs font-semibold text-brand-soft hover:text-white transition-colors">
-                    Lupa Password?
-                  </button>
-                </div>
-              </div>
-
-              <!-- Bright Cyan Login Button -->
-              <div class="pt-1">
-                <button id="btn-submit-login" type="submit"
-                  class="camvis-login-btn w-full py-3.5 px-5 rounded-xl text-sm font-extrabold tracking-wide flex items-center justify-center gap-1.5">
-                  <span id="btn-submit-login-text">Login</span>
-                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="9 18 15 12 9 6"></polyline>
-                  </svg>
-                </button>
-              </div>
-            </form>
-          </div>
-
-          <!-- Forgot Password Pane (Inline toggle inside Login Card) -->
-          <div id="forgot-password-pane" class="d-none">
-            <div class="text-center space-y-1.5 mb-5">
-              <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
-                Lupa <span class="text-brand">Password?</span>
-              </h2>
-              <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                Masukkan email akun terdaftar untuk menerima link reset password.
-              </p>
-            </div>
-
-            <form id="form-forgot-password" autocomplete="off" class="space-y-4">
-              <div id="forgot-error" class="d-none p-3 rounded-xl bg-red-950/80 border border-red-700 text-xs font-medium text-red-200 text-center"></div>
-              <div id="forgot-success" class="d-none p-3.5 rounded-xl bg-emerald-950/75 border border-emerald-500/60 text-xs font-medium text-emerald-200 leading-relaxed text-center"></div>
-
-              <div>
-                <label for="forgot-email" class="camvis-sr-only">Email Akun Terdaftar</label>
-                <div class="camvis-login-field rounded-xl flex items-center gap-3 px-4 py-3">
-                  <svg class="w-4 h-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
-                    <polyline points="22,6 12,13 2,6"></polyline>
-                  </svg>
-                  <input id="forgot-email" type="email" required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
-                    placeholder="Email Akun Terdaftar"
-                    class="camvis-login-input text-sm" />
-                </div>
-              </div>
-
-              <div class="pt-1 space-y-2.5">
-                <button id="btn-submit-forgot" type="submit"
-                  class="camvis-login-btn w-full py-3.5 px-5 rounded-xl text-sm font-extrabold tracking-wide flex items-center justify-center gap-1.5">
-                  <span id="btn-submit-forgot-text">Kirim Link Reset</span>
-                </button>
-                <button id="btn-back-to-login" type="button"
-                  class="w-full py-2.5 px-4 rounded-xl bg-surface/80 hover:bg-elevated border border-line text-xs font-bold text-slate-300 hover:text-white transition-colors">
-                  &larr; Kembali ke Login
-                </button>
-              </div>
-            </form>
-          </div>
-
-          <!-- Subtle Footer -->
-          <div class="camvis-login-footer">
-            Campus Visit UMN
+  <!-- Modal 1: Fallback Login Dialog (Admin / Staf / Member) -->
+  <div id="modal-login" class="d-none fixed inset-0 z-50 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="modal-login-title">
+    <div class="cv-modal-card cv-rise w-full sm:max-w-md overflow-hidden">
+      <div class="cv-modal-head flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <img src="./icon-512.png" alt="Logo Camvis" class="w-8 h-8 object-contain rounded-lg shrink-0" />
+          <div>
+            <h2 id="modal-login-title" class="cv-modal-title">Masuk ke Camvis</h2>
+            <p class="text-xs text-slate-500">Campus Visit UMN</p>
           </div>
         </div>
+        <button type="button" data-close-modal="modal-login" class="cv-btn-icon" aria-label="Tutup modal masuk" title="Tutup">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
       </div>
 
+      <div class="cv-modal-body">
+        <div id="login-form-pane">
+          <form id="form-login" autocomplete="off" class="space-y-4">
+            <div id="login-error" role="alert" class="d-none p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700 text-center"></div>
+
+            <div>
+              <label for="login-email" class="cv-label">Email</label>
+              <input id="login-email" name="camvis_admin_email" type="email" required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" readonly
+                placeholder="nama@umn.ac.id" class="cv-input cv-input-lg" />
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label for="login-password" class="cv-label !mb-0">Password</label>
+                <button id="btn-open-forgot-password" type="button" class="text-xs font-bold text-brand hover:underline">Lupa Password?</button>
+              </div>
+              <div class="relative flex items-center">
+                <input id="login-password" name="camvis_admin_secret" type="password" required autocomplete="new-password" readonly
+                  placeholder="Masukkan password" class="cv-input cv-input-lg pr-12" />
+                <button id="btn-toggle-login-password" type="button" class="cv-btn-icon absolute right-1" title="Tampilkan / Sembunyikan Password" aria-label="Tampilkan atau sembunyikan password">
+                  <svg id="icon-login-eye-off" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
+                    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
+                    <line x1="1" y1="1" x2="23" y2="23"></line>
+                  </svg>
+                  <svg id="icon-login-eye-on" class="d-none w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                    <circle cx="12" cy="12" r="3"></circle>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <button id="btn-submit-login" type="submit" class="cv-btn cv-btn-primary w-full">
+              <span id="btn-submit-login-text">Masuk</span>
+            </button>
+          </form>
+        </div>
+
+        <div id="forgot-password-pane" class="d-none space-y-4">
+          <p class="text-sm text-slate-500">Masukkan email terdaftar untuk menerima tautan reset password.</p>
+          <form id="form-forgot-password" autocomplete="off" class="space-y-4">
+            <div id="forgot-error" role="alert" class="d-none p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700"></div>
+            <div id="forgot-success" role="status" class="d-none p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-700"></div>
+
+            <div>
+              <label for="forgot-email" class="cv-label">Email Akun Terdaftar</label>
+              <input id="forgot-email" type="email" required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+                placeholder="nama@umn.ac.id" class="cv-input cv-input-lg" />
+            </div>
+
+            <div class="flex flex-col gap-2">
+              <button id="btn-submit-forgot" type="submit" class="cv-btn cv-btn-primary w-full">
+                <span id="btn-submit-forgot-text">Kirim Link Reset</span>
+              </button>
+              <button id="btn-back-to-login" type="button" class="cv-btn cv-btn-secondary w-full">
+                Kembali ke Masuk
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -1126,8 +1082,8 @@
   </div>
 
   <!-- Modal 5D: 1:1 Profile Photo Cropper Editor (Admin Only, Dynamic Body) -->
-  <div id="modal-pic-crop" class="d-none fixed inset-0 z-[60] modal-backdrop flex items-center justify-center p-3 sm:p-4">
-    <div id="pic-crop-mount" class="bg-surface border border-line-strong rounded-2xl max-w-md w-full max-h-[94vh] shadow-2xl flex flex-col overflow-hidden"></div>
+  <div id="modal-pic-crop" class="d-none fixed inset-0 z-[60] modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div id="pic-crop-mount" class="cv-modal-card max-w-md w-full max-h-[94vh] overflow-hidden"></div>
   </div>
 
   <!-- Modal 5E: Bulk Import PIC (Admin Only, Dynamic Body) -->
@@ -1141,9 +1097,10 @@
   <!-- Modal 5G: Bulk Create Accounts (Master Only, Dynamic Mount) -->
   <div id="modal-bulk-accounts-root"></div>
 
-  <!-- Modal 5I: Recruitment & Form Builder Modals (Dynamic Mount at body root so fixed positioning is never trapped by view animations) -->
+  <!-- Modal 5I: Recruitment, Applicant Portal & Form Builder Modals (Dynamic Mount at body root) -->
   <div id="rec-modal-root"></div>
   <div id="fb-editor-modal-root"></div>
+  <div id="apply-modal-root"></div>
 
   <!-- Modal 5H: Decline Attendance Reason (Koor / Admin) -->
   <div id="modal-decline-attendance" class="d-none fixed inset-0 z-[65] modal-backdrop flex items-center justify-center p-4">
@@ -1317,28 +1274,36 @@
     </div>
   </div>
 
-  <!-- Modal 6: Confirm Action -->
-  <div id="modal-confirm" class="d-none fixed inset-0 z-[70] modal-backdrop flex items-center justify-center p-4">
-    <div class="bg-surface border border-line-strong rounded-2xl max-w-md w-full shadow-2xl overflow-hidden">
-      <div class="px-6 py-4 border-b border-line">
-        <h3 id="confirm-title" class="text-base font-bold text-white">Konfirmasi</h3>
+  <!-- Modal 6: Confirm Action (Camvis Unified Confirmation Dialog) -->
+  <div id="modal-confirm" class="d-none fixed inset-0 z-[75] modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="cv-modal-card cv-rise w-full sm:max-w-md overflow-hidden">
+      <div class="cv-modal-head flex items-center justify-between gap-3">
+        <h3 id="confirm-title" class="cv-modal-title">Konfirmasi</h3>
+        <button id="btn-confirm-close" type="button" class="cv-btn-icon" aria-label="Tutup dialog" title="Tutup">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
       </div>
-      <div class="p-6">
-        <p id="confirm-message" class="text-sm text-slate-300 leading-relaxed"></p>
-        <div class="mt-6 flex items-center justify-end gap-2.5">
-          <button id="btn-confirm-cancel" type="button" class="px-4 py-2 rounded-lg bg-elevated hover:bg-slate-700 text-sm font-semibold text-slate-200 transition-colors">
-            Batal
-          </button>
-          <button id="btn-confirm-ok" type="button" class="px-4 py-2 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-sm font-bold transition-colors">
-            Ya, Lanjutkan
-          </button>
+      <div class="cv-modal-body space-y-4">
+        <p id="confirm-message" class="cv-confirm-msg"></p>
+        <ul id="confirm-impacts" class="d-none cv-impact-box"></ul>
+        <div id="confirm-type-wrap" class="d-none space-y-1.5">
+          <label id="confirm-type-label" for="confirm-type-input" class="block text-sm font-semibold"></label>
+          <input id="confirm-type-input" type="text" autocomplete="off" class="cv-input" />
         </div>
+      </div>
+      <div class="cv-modal-foot flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
+        <button id="btn-confirm-cancel" type="button" class="cv-btn cv-btn-secondary">
+          Batal
+        </button>
+        <button id="btn-confirm-ok" type="button" class="cv-btn cv-btn-primary">
+          Ya, Lanjutkan
+        </button>
       </div>
     </div>
   </div>
 
   <!-- ==================== TOAST CONTAINER ==================== -->
-  <div id="toast-container" class="fixed bottom-5 right-5 z-[80] flex flex-col gap-2 max-w-sm w-[calc(100vw-2.5rem)] pointer-events-none"></div>
+  <div id="toast-container" class="cv-toast-container bottom-5" role="status" aria-live="polite"></div>
 
   <!-- ==================== APPLICATION SCRIPT (FIREBASE v10 MODULAR SDK) ==================== -->
   <script type="module" src="./js/main.js"></script>

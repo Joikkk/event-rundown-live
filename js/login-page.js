@@ -10,7 +10,7 @@ import {
   signOut
 } from './firebase.js';
 import { state } from './state.js';
-import { escapeHtml, serverNow, showToast } from './utils.js';
+import { cvIcon, escapeHtml, serverNow, showToast } from './utils.js';
 
 const STUDENT_EMAIL_RE = /^[^@\s]+@student\.umn\.ac\.id$/i;
 
@@ -18,6 +18,7 @@ let currentPane = 'login'; // 'login' | 'forgot' | 'signup'
 let oprecFetchPromise = null;
 let onSignupCompleteCb = null;
 let pendingLoginError = '';
+let authCountdownTimer = null;
 
 const PRESERVED_LOGIN_FIELDS = [
   'lp-login-email',
@@ -130,13 +131,91 @@ function setLoginPagePane(pane) {
   renderLoginPageView({ keepPane: true, force: true });
 }
 
+function stopAuthCountdownTimer() {
+  if (authCountdownTimer) {
+    clearInterval(authCountdownTimer);
+    authCountdownTimer = null;
+  }
+}
+
+function updateAuthCountdownDom() {
+  const viewEl = document.getElementById('view-login');
+  if (!viewEl || viewEl.classList.contains('d-none')) {
+    stopAuthCountdownTimer();
+    return;
+  }
+  const s = state.publicOprecStatus || {};
+  const box = document.getElementById('lp-oprec-countdown');
+  if (!box || !s.isOpen || !s.closeAt) return;
+  const diff = Math.max(0, Number(s.closeAt) - serverNow());
+  if (diff <= 0) {
+    // Oprec closed live; update [data-oprec] visibility in place without destroying typed inputs
+    syncOprecVisibilityInPlace(false);
+    stopAuthCountdownTimer();
+    return;
+  }
+  const d = Math.floor(diff / 86400000);
+  const h = Math.floor((diff % 86400000) / 3600000);
+  const m = Math.floor((diff % 3600000) / 60000);
+  const sec = Math.floor((diff % 60000) / 1000);
+  const setTxt = (attr, val) => {
+    const el = box.querySelector(`[data-cd="${attr}"]`);
+    if (el) el.textContent = String(val).padStart(2, '0');
+  };
+  setTxt('d', d);
+  setTxt('h', h);
+  setTxt('m', m);
+  setTxt('s', sec);
+}
+
+function startAuthCountdownTimer() {
+  stopAuthCountdownTimer();
+  const s = state.publicOprecStatus || {};
+  if (!isPublicOprecOpen() || !s.closeAt) return;
+  updateAuthCountdownDom();
+  authCountdownTimer = setInterval(updateAuthCountdownDom, 1000);
+}
+
+function syncOprecVisibilityInPlace(oprecOpen) {
+  const container = document.getElementById('view-login');
+  if (!container) return;
+  container.querySelectorAll('[data-oprec="open"]').forEach((el) => {
+    el.classList.toggle('d-none', !oprecOpen);
+  });
+  container.querySelectorAll('[data-oprec="closed"]').forEach((el) => {
+    el.classList.toggle('d-none', oprecOpen);
+  });
+}
+
+function brandArtworkSvg() {
+  return `
+    <svg class="pointer-events-none select-none absolute inset-0 w-full h-full opacity-[0.14]" viewBox="0 0 600 720" fill="none" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <g fill="#F2C94C">
+        <rect x="36" y="48" width="6" height="6" rx="1.5" opacity="0.5"/>
+        <rect x="54" y="48" width="6" height="6" rx="1.5" opacity="0.25"/>
+        <rect x="72" y="48" width="6" height="6" rx="1.5" opacity="0.45"/>
+        <rect x="54" y="66" width="6" height="6" rx="1.5" opacity="0.4"/>
+        <rect x="492" y="94" width="7" height="7" rx="1.5" opacity="0.45"/>
+        <rect x="512" y="94" width="7" height="7" rx="1.5" opacity="0.25"/>
+        <rect x="512" y="114" width="7" height="7" rx="1.5" opacity="0.55"/>
+        <rect x="532" y="114" width="7" height="7" rx="1.5" opacity="0.3"/>
+      </g>
+      <g stroke="#FFFFFF" stroke-width="2" opacity="0.35">
+        <path d="M410 380 L470 540 L530 380" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M360 440 A90 90 0 1 0 360 590" stroke-linecap="round"/>
+      </g>
+      <circle cx="480" cy="560" r="160" stroke="#F2C94C" stroke-width="1.5" stroke-dasharray="6 8" opacity="0.35"/>
+    </svg>
+  `;
+}
+
 function renderLoginPageView({ isDaftarRoute = false, keepPane = false, force = false } = {}) {
   const container = document.getElementById('view-login');
   if (!container) return;
 
   const oprecOpen = isPublicOprecOpen();
   const s = state.publicOprecStatus || {};
-  const genLabel = s.gen || 'Baru';
+  const genLabel = s.gen ? `Gen ${s.gen}` : 'Baru';
 
   if (!keepPane) {
     if (isDaftarRoute) {
@@ -150,15 +229,15 @@ function renderLoginPageView({ isDaftarRoute = false, keepPane = false, force = 
   const deadlineText = s.closeAt ? formatDeadlineReadable(s.closeAt) : '';
   const renderKey = `${currentPane}|${oprecOpen ? 1 : 0}|${showClosedNotice ? 1 : 0}|${genLabel}|${deadlineText}`;
 
-  // Skip rebuilding DOM when pane & Oprec state are unchanged so typed values & focus never disappear
   if (!force && container.dataset.renderedKey === renderKey && container.children.length > 0) {
+    syncOprecVisibilityInPlace(oprecOpen);
+    startAuthCountdownTimer();
     if (pendingLoginError && currentPane === 'login') {
       showLoginPageError(pendingLoginError, { scroll: false });
     }
     return;
   }
 
-  // Snapshot typed values, visibility types, active error, and focus before any structural re-render
   const savedValues = {};
   const savedTypes = {};
   PRESERVED_LOGIN_FIELDS.forEach((id) => {
@@ -176,50 +255,109 @@ function renderLoginPageView({ isDaftarRoute = false, keepPane = false, force = 
   const prevSelStart = typeof document.activeElement?.selectionStart === 'number' ? document.activeElement.selectionStart : null;
   const prevSelEnd = typeof document.activeElement?.selectionEnd === 'number' ? document.activeElement.selectionEnd : null;
 
+  const isCompactMobile = currentPane !== 'login';
+  const heroHeadline = currentPane === 'signup'
+    ? `Daftar PIC Camvis ${escapeHtml(genLabel)}`
+    : 'Campus Visit UMN dalam satu portal.';
+  const heroSub = currentPane === 'signup'
+    ? 'Siapkan akun pendaftar dengan email @student.umn.ac.id dan lengkapi formulir seleksi kapan saja selama periode dibuka.'
+    : 'Kelola rundown acara, jadwal tugas PIC, absensi operasional, serta seleksi Open Recruitment PIC baru.';
+
   container.dataset.renderedKey = renderKey;
   container.innerHTML = `
-    <div class="camvis-login-shell">
-      <!-- Mobile Hero -->
-      <div class="camvis-login-hero-mobile" aria-hidden="true">
-        <img src="./umn-twin-towers.webp?v=5" alt="" class="camvis-login-hero-mobile-img" />
-      </div>
+    <div class="cv-auth-shell ${isCompactMobile ? 'is-compact-mobile' : ''}">
+      <!-- Left / Top Navy Brand Column -->
+      <aside class="cv-auth-brand cv-auth-vcut">
+        ${brandArtworkSvg()}
 
-      <!-- Desktop Left Hero -->
-      <div class="camvis-login-hero-desktop" aria-hidden="true">
-        <div class="camvis-login-tower-wrap">
-          <div class="camvis-login-tower-aura"></div>
-          <img src="./umn-twin-towers.webp?v=5" alt="UMN Twin Towers" class="relative z-10 w-full h-auto object-contain camvis-login-tower-glow" />
-        </div>
-      </div>
-
-      <!-- Right Card -->
-      <div class="camvis-login-card-wrap">
-        <div class="camvis-login-card">
-          <div class="flex items-center justify-center gap-3 mb-4">
-            <img src="./icon-512.png" alt="Logo Camvis" class="camvis-login-logo" />
-            <span class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">Camvis</span>
+        <div class="relative z-10 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <img src="./icon-512.png" alt="Logo Camvis" class="w-10 h-10 object-contain rounded-xl bg-white/10 p-1 shrink-0" />
+            <div>
+              <div class="font-display text-lg font-bold tracking-tight text-white">Camvis</div>
+              <div class="text-xs font-medium text-white/75">Campus Visit UMN</div>
+            </div>
           </div>
 
+          <span data-oprec="open" class="${oprecOpen ? '' : 'd-none'} inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-xs font-bold text-[#F2C94C]">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-live-dot"></span>
+            Oprec Dibuka
+          </span>
+          <span data-oprec="closed" class="${oprecOpen ? 'd-none' : ''} inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-semibold text-white/80">
+            Portal Internal &amp; Pendaftar
+          </span>
+        </div>
+
+        <div class="cv-auth-hero-copy relative z-10 mt-8 lg:mt-12 space-y-4">
+          <h1 class="font-display text-2xl sm:text-3xl font-bold text-white leading-snug">
+            ${heroHeadline}
+          </h1>
+          <p class="text-sm sm:text-base text-white/80 leading-relaxed max-w-md">
+            ${heroSub}
+          </p>
+        </div>
+
+        <div class="cv-auth-countdown relative z-10 mt-8">
+          <div data-oprec="open" class="${oprecOpen ? '' : 'd-none'} rounded-2xl bg-white/10 border border-white/15 p-4 space-y-3 max-w-md">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs font-bold uppercase tracking-wider text-[#F2C94C]">Open Recruitment ${escapeHtml(genLabel)}</span>
+              ${deadlineText ? `<span class="text-xs text-white/80">Tutup ${escapeHtml(deadlineText)}</span>` : ''}
+            </div>
+            ${s.closeAt ? `
+              <div id="lp-oprec-countdown" class="cv-countdown-box">
+                <div class="cv-countdown-cell"><div class="cv-countdown-num" data-cd="d">--</div><div class="cv-countdown-unit">Hari</div></div>
+                <div class="cv-countdown-cell"><div class="cv-countdown-num" data-cd="h">--</div><div class="cv-countdown-unit">Jam</div></div>
+                <div class="cv-countdown-cell"><div class="cv-countdown-num" data-cd="m">--</div><div class="cv-countdown-unit">Menit</div></div>
+                <div class="cv-countdown-cell"><div class="cv-countdown-num" data-cd="s">--</div><div class="cv-countdown-unit">Detik</div></div>
+              </div>
+            ` : '<p class="text-xs text-white/80">Pendaftaran sedang berlangsung. Silakan masuk atau daftar di formulir samping.</p>'}
+          </div>
+
+          <div data-oprec="closed" class="${oprecOpen ? 'd-none' : ''} rounded-2xl bg-white/10 border border-white/15 p-4 max-w-md">
+            <p class="text-xs font-bold uppercase tracking-wider text-[#F2C94C]">Akses Terpadu</p>
+            <p class="text-xs text-white/80 mt-1 leading-relaxed">
+              Anggota, BPH, admin, dan pendaftar terdaftar dapat masuk langsung ke portal masing-masing.
+            </p>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Right White Form Pane (Light-Only) -->
+      <main class="cv-auth-form-pane">
+        <div class="cv-auth-form-inner space-y-6">
           ${showClosedNotice ? `
-            <div class="mb-4 p-3.5 rounded-xl bg-amber-500/15 border border-amber-400/45 text-amber-200 text-xs sm:text-sm text-center leading-relaxed">
-              <div class="font-bold text-amber-100">Pendaftaran sedang ditutup</div>
-              <p class="mt-0.5 text-amber-200/90 text-xs">Jika kamu sudah memiliki akun pendaftar, silakan login di bawah untuk melihat status seleksi &amp; isian form.</p>
+            <div data-oprec="closed" class="rounded-xl bg-[#FEF9E7] border border-[#D4AF37]/50 p-4 flex items-start gap-3">
+              <span class="text-[#8A6100] mt-0.5">${cvIcon('alertTriangle', 18)}</span>
+              <div class="text-xs sm:text-sm text-[#0F172A] leading-relaxed">
+                <p class="font-bold text-[#8A6100]">Pendaftaran Open Recruitment sedang ditutup</p>
+                <p class="mt-0.5 text-slate-600">Jika kamu sudah memiliki akun pendaftar atau akun internal, silakan masuk di bawah untuk memantau status.</p>
+              </div>
+            </div>
+          ` : ''}
+
+          ${currentPane !== 'forgot' ? `
+            <div data-oprec="open" class="${oprecOpen ? '' : 'd-none'} cv-auth-segmented" role="tablist" aria-label="Pilih mode autentikasi">
+              <button id="lp-tab-login" type="button" role="tab" aria-selected="${currentPane === 'login' ? 'true' : 'false'}"
+                class="cv-auth-seg-btn ${currentPane === 'login' ? 'is-active' : ''}">Masuk</button>
+              <button id="lp-tab-signup" type="button" role="tab" aria-selected="${currentPane === 'signup' ? 'true' : 'false'}"
+                class="cv-auth-seg-btn ${currentPane === 'signup' ? 'is-active' : ''}">Daftar PIC</button>
             </div>
           ` : ''}
 
           ${currentPane === 'login' ? renderLoginPaneHtml(oprecOpen, genLabel) : ''}
           ${currentPane === 'forgot' ? renderForgotPaneHtml() : ''}
-          ${currentPane === 'signup' ? renderSignupPaneHtml(genLabel, deadlineText) : ''}
+          ${currentPane === 'signup' ? renderSignupPaneHtml(oprecOpen, genLabel, deadlineText) : ''}
 
-          <div class="camvis-login-footer">
-            Campus Visit UMN
-          </div>
+          <p class="text-center text-xs text-slate-500 pt-2">
+            &copy; ${new Date().getFullYear()} Campus Visit UMN &middot; Camvis
+          </p>
         </div>
-      </div>
+      </main>
     </div>
   `;
 
   bindLoginPageEvents();
+  startAuthCountdownTimer();
 
   PRESERVED_LOGIN_FIELDS.forEach((id) => {
     const el = document.getElementById(id);
@@ -233,6 +371,11 @@ function renderLoginPageView({ isDaftarRoute = false, keepPane = false, force = 
       }
     }
   });
+
+  if (currentPane === 'signup') {
+    const phoneInput = document.getElementById('lp-signup-phone');
+    if (phoneInput?.value) updatePhoneHint(phoneInput.value);
+  }
 
   const restoredErr = pendingLoginError || existingErrMsg;
   if (restoredErr && currentPane === 'login') {
@@ -252,237 +395,190 @@ function renderLoginPageView({ isDaftarRoute = false, keepPane = false, force = 
 
 function eyeToggleIconsHtml(prefix) {
   return `
-    <svg id="${prefix}-eye-off" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
-      <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
-      <line x1="1" y1="1" x2="23" y2="23"></line>
-    </svg>
-    <svg id="${prefix}-eye-on" class="d-none w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-      <circle cx="12" cy="12" r="3"></circle>
-    </svg>
+    <span id="${prefix}-eye-off">${cvIcon('eyeOff', 18)}</span>
+    <span id="${prefix}-eye-on" class="d-none">${cvIcon('eye', 18)}</span>
   `;
 }
 
 function renderLoginPaneHtml(oprecOpen, genLabel) {
   return `
-    <div id="lp-login-pane">
-      <div class="text-center space-y-1.5 mb-6">
-        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-          Welcome <span class="text-brand">Back!</span>
-        </h1>
-        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
-          Silakan masuk untuk melanjutkan ke Camvis
-        </p>
+    <div id="lp-login-pane" class="space-y-5">
+      <div class="space-y-1">
+        <h2 class="font-display text-xl sm:text-2xl font-bold text-[#0F172A]">Masuk ke Akun</h2>
+        <p class="text-sm text-slate-600">Gunakan email terdaftar untuk mengakses Camvis.</p>
       </div>
 
       <form id="lp-form-login" autocomplete="on" novalidate class="space-y-4">
-        <div id="lp-login-error" role="alert" aria-live="assertive" class="d-none p-3.5 rounded-xl bg-red-950/90 border border-red-500/70 text-xs sm:text-sm font-semibold text-red-100 text-center shadow-lg"></div>
+        <div id="lp-login-error" role="alert" aria-live="assertive" class="d-none p-3.5 rounded-xl bg-[#FEF3F2] border border-[#B42318]/30 text-xs sm:text-sm font-semibold text-[#B42318]"></div>
 
         <div>
-          <label for="lp-login-email" class="camvis-sr-only">Email</label>
-          <div class="camvis-login-field rounded-xl flex items-center gap-3 px-4 py-3">
-            <svg class="w-4 h-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-              <circle cx="12" cy="7" r="4"></circle>
-            </svg>
-            <input id="lp-login-email" type="email" required autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false"
-              placeholder="Email Address"
-              class="camvis-login-input text-sm" />
-          </div>
+          <label for="lp-login-email" class="cv-label">Email</label>
+          <input id="lp-login-email" type="email" required autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false"
+            placeholder="nama@umn.ac.id atau @student.umn.ac.id"
+            class="cv-input cv-input-lg" aria-describedby="lp-login-email-err" />
+          <p id="lp-login-email-err" class="d-none cv-field-err"></p>
         </div>
 
         <div>
-          <label for="lp-login-password" class="camvis-sr-only">Password</label>
-          <div class="camvis-login-field rounded-xl flex items-center gap-3 px-4 py-3">
-            <svg class="w-4 h-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-            </svg>
-            <input id="lp-login-password" type="password" required autocomplete="current-password"
-              placeholder="Password"
-              class="camvis-login-input text-sm" />
-            <button id="lp-toggle-pass" type="button" class="camvis-login-eye-btn text-slate-400 hover:text-white transition-colors shrink-0" aria-label="Tampilkan atau sembunyikan password">
-              ${eyeToggleIconsHtml('lp')}
-            </button>
-          </div>
-          <div class="flex justify-end mt-1">
-            <button id="lp-btn-forgot" type="button" class="camvis-login-forgot-btn inline-flex items-center py-1.5 px-2 rounded-lg text-xs font-semibold text-brand-soft hover:text-white transition-colors">
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <label for="lp-login-password" class="cv-label !mb-0">Password</label>
+            <button id="lp-btn-forgot" type="button" class="text-xs font-bold text-[#013266] hover:underline py-1 px-1">
               Lupa Password?
             </button>
           </div>
+          <div class="relative flex items-center">
+            <input id="lp-login-password" type="password" required autocomplete="current-password"
+              placeholder="Masukkan password"
+              class="cv-input cv-input-lg pr-12" aria-describedby="lp-login-pass-err" />
+            <button id="lp-toggle-pass" type="button" class="cv-btn-icon absolute right-1" aria-label="Tampilkan atau sembunyikan password">
+              ${eyeToggleIconsHtml('lp')}
+            </button>
+          </div>
+          <p id="lp-login-pass-err" class="d-none cv-field-err"></p>
         </div>
 
-        <div class="pt-1">
-          <button id="lp-btn-submit-login" type="submit"
-            class="camvis-login-btn w-full py-3.5 px-5 rounded-xl text-sm font-extrabold tracking-wide flex items-center justify-center gap-1.5">
-            <span id="lp-btn-submit-login-text">Login</span>
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="9 18 15 12 9 6"></polyline>
-            </svg>
-          </button>
-        </div>
+        <button id="lp-btn-submit-login" type="submit" class="cv-btn cv-btn-primary w-full !min-h-[48px]">
+          <span id="lp-btn-submit-login-text">Login</span>
+          ${cvIcon('chevronRight', 18)}
+        </button>
       </form>
 
-      ${oprecOpen ? `
-        <div class="mt-5 pt-4 border-t border-line/70 space-y-2.5 text-center">
-          <p class="text-xs text-slate-400">Open Recruitment sedang dibuka!</p>
-          <button id="lp-btn-open-signup" type="button"
-            class="camvis-login-signup-btn w-full py-3 px-4 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/50 text-emerald-200 hover:text-white text-xs sm:text-sm font-bold transition-colors flex items-center justify-center gap-2">
-            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-              <circle cx="8.5" cy="7" r="4"></circle>
-              <line x1="20" y1="8" x2="20" y2="14"></line>
-              <line x1="23" y1="11" x2="17" y2="11"></line>
-            </svg>
-            <span>Daftar sebagai PIC Camvis ${escapeHtml(genLabel)}</span>
-          </button>
-        </div>
-      ` : ''}
+      <div data-oprec="open" class="${oprecOpen ? '' : 'd-none'} pt-4 border-t border-slate-200 space-y-2.5 text-center">
+        <p class="text-xs text-slate-600">Calon anggota baru belum punya akun?</p>
+        <button id="lp-btn-open-signup" type="button" class="cv-btn cv-btn-gold w-full">
+          ${cvIcon('userPlus', 18)}
+          <span>Daftar sebagai PIC Camvis ${escapeHtml(genLabel)}</span>
+        </button>
+      </div>
     </div>
   `;
 }
 
 function renderForgotPaneHtml() {
   return `
-    <div id="lp-forgot-pane">
-      <div class="text-center space-y-1.5 mb-5">
-        <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
-          Lupa <span class="text-brand">Password?</span>
-        </h2>
-        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
-          Masukkan email akun terdaftar (termasuk email student pendaftar) untuk menerima link reset password.
-        </p>
+    <div id="lp-forgot-pane" class="space-y-5">
+      <div>
+        <button id="lp-btn-back-login" type="button" class="cv-btn cv-btn-ghost cv-btn-sm !px-0 text-[#013266]">
+          ${cvIcon('arrowLeft', 16)}
+          <span>Kembali ke Masuk</span>
+        </button>
+        <h2 class="font-display text-xl sm:text-2xl font-bold text-[#0F172A] mt-2">Reset Password</h2>
+        <p class="text-sm text-slate-600 mt-1">Masukkan email akun terdaftar (termasuk email student pendaftar) untuk menerima tautan reset password.</p>
       </div>
 
-      <form id="lp-form-forgot" autocomplete="off" class="space-y-4">
-        <div id="lp-forgot-error" class="d-none p-3 rounded-xl bg-red-950/80 border border-red-700 text-xs font-medium text-red-200 text-center"></div>
-        <div id="lp-forgot-success" class="d-none p-3.5 rounded-xl bg-emerald-950/75 border border-emerald-500/60 text-xs font-medium text-emerald-200 leading-relaxed text-center"></div>
+      <form id="lp-form-forgot" autocomplete="off" novalidate class="space-y-4">
+        <div id="lp-forgot-error" role="alert" class="d-none p-3.5 rounded-xl bg-[#FEF3F2] border border-[#B42318]/30 text-xs sm:text-sm font-semibold text-[#B42318]"></div>
+        <div id="lp-forgot-success" role="status" class="d-none p-3.5 rounded-xl bg-[#ECFDF3] border border-[#0B6B40]/30 text-xs sm:text-sm font-semibold text-[#0B6B40]"></div>
 
         <div>
-          <label for="lp-forgot-email" class="camvis-sr-only">Email Akun Terdaftar</label>
-          <div class="camvis-login-field rounded-xl flex items-center gap-3 px-4 py-3">
-            <svg class="w-4 h-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
-              <polyline points="22,6 12,13 2,6"></polyline>
-            </svg>
-            <input id="lp-forgot-email" type="email" required autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false"
-              placeholder="Email Akun Terdaftar"
-              class="camvis-login-input text-sm" />
-          </div>
+          <label for="lp-forgot-email" class="cv-label">Email Akun Terdaftar</label>
+          <input id="lp-forgot-email" type="email" required autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false"
+            placeholder="nama@student.umn.ac.id"
+            class="cv-input cv-input-lg" aria-describedby="lp-forgot-email-err" />
+          <p id="lp-forgot-email-err" class="d-none cv-field-err"></p>
         </div>
 
-        <div class="pt-1 space-y-2.5">
-          <button id="lp-btn-submit-forgot" type="submit"
-            class="camvis-login-btn w-full py-3.5 px-5 rounded-xl text-sm font-extrabold tracking-wide flex items-center justify-center gap-1.5">
-            <span>Kirim Link Reset</span>
-          </button>
-          <button id="lp-btn-back-login" type="button"
-            class="w-full py-2.5 px-4 rounded-xl bg-surface/80 hover:bg-elevated border border-line text-xs font-bold text-slate-300 hover:text-white transition-colors">
-            &larr; Kembali ke Login
-          </button>
-        </div>
+        <button id="lp-btn-submit-forgot" type="submit" class="cv-btn cv-btn-primary w-full !min-h-[48px]">
+          <span>Kirim Link Reset</span>
+        </button>
       </form>
     </div>
   `;
 }
 
-function renderSignupPaneHtml(genLabel, deadlineText) {
+function renderSignupPaneHtml(oprecOpen, genLabel, deadlineText) {
   return `
-    <div id="lp-signup-pane">
-      <div class="text-center space-y-1.5 mb-5">
-        <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
-          Daftar PIC Camvis <span class="text-brand">${escapeHtml(genLabel)}</span>
-        </h2>
-        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
-          Buat akun pendaftar dengan email <span class="font-semibold text-white">@student.umn.ac.id</span>.
-          ${deadlineText ? `<br/><span class="text-amber-300 font-medium text-xs">Batas akhir: ${escapeHtml(deadlineText)}</span>` : ''}
+    <div id="lp-signup-pane" class="space-y-5">
+      <div class="space-y-1">
+        <h2 class="font-display text-xl sm:text-2xl font-bold text-[#0F172A]">Daftar PIC Camvis ${escapeHtml(genLabel)}</h2>
+        <p class="text-sm text-slate-600">
+          Gunakan email <strong class="text-[#012750]">@student.umn.ac.id</strong> untuk membuat akun pendaftar.
         </p>
+        ${deadlineText ? `<p class="text-xs font-bold text-[#8A6100]">Batas akhir: ${escapeHtml(deadlineText)}</p>` : ''}
       </div>
 
-      <form id="lp-form-signup" autocomplete="off" class="space-y-3.5">
-        <div id="lp-signup-error" class="d-none p-3 rounded-xl bg-red-950/80 border border-red-700 text-xs font-medium text-red-200 text-center"></div>
+      <div data-oprec="closed" class="${oprecOpen ? 'd-none' : ''} rounded-xl bg-[#FEF9E7] border border-[#D4AF37]/50 p-4 space-y-2">
+        <p class="text-sm font-bold text-[#8A6100]">Pendaftaran Open Recruitment telah ditutup</p>
+        <p class="text-xs text-slate-600">Sudah punya akun? Masuk untuk memantau status seleksi kamu.</p>
+        <button id="lp-btn-back-login" type="button" class="cv-btn cv-btn-primary cv-btn-sm">Masuk ke Akun</button>
+      </div>
+
+      <form id="lp-form-signup" data-oprec="open" autocomplete="off" novalidate class="${oprecOpen ? '' : 'd-none'} space-y-4">
+        <div id="lp-signup-error" role="alert" class="d-none p-3.5 rounded-xl bg-[#FEF3F2] border border-[#B42318]/30 text-xs sm:text-sm font-semibold text-[#B42318]"></div>
 
         <div>
-          <label for="lp-signup-email" class="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1.5">Email Student UMN</label>
-          <div id="lp-signup-email-wrap" class="camvis-login-field rounded-xl flex items-center gap-3 px-4 py-3">
-            <svg class="w-4 h-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
-              <polyline points="22,6 12,13 2,6"></polyline>
-            </svg>
-            <input id="lp-signup-email" type="email" required autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false"
-              placeholder="nama@student.umn.ac.id"
-              class="camvis-login-input text-sm" />
-          </div>
-          <p id="lp-signup-email-err" class="d-none mt-1.5 text-xs font-semibold text-red-400 camvis-field-error">Gunakan akun student anda (@student.umn.ac.id)</p>
+          <label for="lp-signup-email" class="cv-label">Email Student UMN</label>
+          <input id="lp-signup-email" type="email" required autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false"
+            placeholder="nama@student.umn.ac.id"
+            class="cv-input cv-input-lg" aria-describedby="lp-signup-email-err" />
+          <p id="lp-signup-email-err" class="d-none cv-field-err">Gunakan akun student anda (@student.umn.ac.id)</p>
         </div>
 
         <div>
-          <label for="lp-signup-phone" class="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1.5">No. HP / WhatsApp Aktif</label>
-          <div class="camvis-login-field rounded-xl flex items-center gap-3 px-4 py-3">
-            <svg class="w-4 h-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path>
-            </svg>
-            <input id="lp-signup-phone" type="tel" required inputmode="tel"
-              placeholder="08xxxxxxxxxx"
-              class="camvis-login-input text-sm" />
-          </div>
+          <label for="lp-signup-phone" class="cv-label">No. HP / WhatsApp Aktif</label>
+          <input id="lp-signup-phone" type="tel" required inputmode="tel"
+            placeholder="08xxxxxxxxxx atau 628xxxxxxxxxx"
+            class="cv-input cv-input-lg tnum" aria-describedby="lp-signup-phone-hint lp-signup-phone-err" />
+          <p id="lp-signup-phone-hint" class="cv-field-hint">Otomatis diformat menjadi awalan 62 untuk WhatsApp.</p>
+          <p id="lp-signup-phone-err" class="d-none cv-field-err"></p>
         </div>
 
         <div>
-          <label for="lp-signup-pass" class="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1.5">Password Baru</label>
-          <div class="camvis-login-field rounded-xl flex items-center gap-3 px-4 py-3">
-            <svg class="w-4 h-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-            </svg>
+          <label for="lp-signup-pass" class="cv-label">Password Baru</label>
+          <div class="relative flex items-center">
             <input id="lp-signup-pass" type="password" required minlength="6" autocomplete="new-password"
               placeholder="Minimal 6 karakter"
-              class="camvis-login-input text-sm" />
-            <button id="lp-toggle-signup-pass" type="button" class="camvis-login-eye-btn text-slate-400 hover:text-white transition-colors shrink-0" aria-label="Tampilkan atau sembunyikan password">
+              class="cv-input cv-input-lg pr-12" aria-describedby="lp-signup-pass-err" />
+            <button id="lp-toggle-signup-pass" type="button" class="cv-btn-icon absolute right-1" aria-label="Tampilkan atau sembunyikan password">
               ${eyeToggleIconsHtml('lps')}
             </button>
           </div>
+          <p id="lp-signup-pass-err" class="d-none cv-field-err"></p>
         </div>
 
         <div>
-          <label for="lp-signup-pass2" class="block text-[11px] font-bold uppercase tracking-wider text-slate-300 mb-1.5">Konfirmasi Password</label>
-          <div class="camvis-login-field rounded-xl flex items-center gap-3 px-4 py-3">
-            <svg class="w-4 h-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-            </svg>
+          <label for="lp-signup-pass2" class="cv-label">Konfirmasi Password</label>
+          <div class="relative flex items-center">
             <input id="lp-signup-pass2" type="password" required minlength="6" autocomplete="new-password"
               placeholder="Ulangi password"
-              class="camvis-login-input text-sm" />
-            <button id="lp-toggle-signup-pass2" type="button" class="camvis-login-eye-btn text-slate-400 hover:text-white transition-colors shrink-0" aria-label="Tampilkan atau sembunyikan konfirmasi password">
+              class="cv-input cv-input-lg pr-12" aria-describedby="lp-signup-pass2-err" />
+            <button id="lp-toggle-signup-pass2" type="button" class="cv-btn-icon absolute right-1" aria-label="Tampilkan atau sembunyikan konfirmasi password">
               ${eyeToggleIconsHtml('lps2')}
             </button>
           </div>
+          <p id="lp-signup-pass2-err" class="d-none cv-field-err"></p>
         </div>
 
-        <div class="pt-1 space-y-2.5">
-          <button id="lp-btn-submit-signup" type="submit"
-            class="camvis-login-btn w-full py-3.5 px-5 rounded-xl text-sm font-extrabold tracking-wide flex items-center justify-center gap-1.5">
-            <span>Buat Akun &amp; Mulai Mengisi Form</span>
-          </button>
-          <button id="lp-btn-back-login" type="button"
-            class="w-full py-2.5 px-4 rounded-xl bg-surface/80 hover:bg-elevated border border-line text-xs font-bold text-slate-300 hover:text-white transition-colors">
-            Sudah punya akun? Login di sini
-          </button>
-        </div>
+        <button id="lp-btn-submit-signup" type="submit" class="cv-btn cv-btn-primary w-full !min-h-[48px]">
+          <span>Buat Akun &amp; Mulai Mengisi Form</span>
+        </button>
       </form>
     </div>
   `;
+}
+
+function setInlineFieldError(inputEl, errEl, msg) {
+  if (!inputEl || !errEl) return;
+  const hasErr = Boolean(msg);
+  errEl.textContent = msg || '';
+  errEl.classList.toggle('d-none', !hasErr);
+  inputEl.classList.toggle('cv-input-err', hasErr);
+  inputEl.setAttribute('aria-invalid', hasErr ? 'true' : 'false');
+}
+
+function updatePhoneHint(rawVal) {
+  const hintEl = document.getElementById('lp-signup-phone-hint');
+  if (!hintEl) return;
+  const normalized = normalizePhone62(rawVal);
+  hintEl.textContent = normalized
+    ? `Format WhatsApp tersimpan: ${normalized}`
+    : 'Otomatis diformat menjadi awalan 62 untuk WhatsApp.';
 }
 
 function bindPasswordToggle(btnId, inputId, eyePrefix) {
   const btn = document.getElementById(btnId);
   if (!btn) return;
-  // Keep focus inside the password field so mobile keyboard does not dismiss and trigger layout jitter
-  btn.addEventListener('mousedown', (e) => {
-    e.preventDefault();
-  });
+  btn.addEventListener('mousedown', (e) => { e.preventDefault(); });
   btn.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -500,15 +596,13 @@ function bindLoginPageEvents() {
   bindPasswordToggle('lp-toggle-signup-pass', 'lp-signup-pass', 'lps');
   bindPasswordToggle('lp-toggle-signup-pass2', 'lp-signup-pass2', 'lps2');
 
-  document.getElementById('lp-btn-forgot')?.addEventListener('click', () => {
-    const prefill = document.getElementById('lp-login-email')?.value?.trim() || '';
-    setLoginPagePane('forgot');
-    const fe = document.getElementById('lp-forgot-email');
-    if (fe && prefill) fe.value = prefill;
-    fe?.focus();
-  });
-
-  document.getElementById('lp-btn-open-signup')?.addEventListener('click', () => {
+  const goLogin = () => {
+    if (window.location.hash === '#daftar') {
+      try { window.history.replaceState(null, '', `${window.location.pathname}#login`); } catch (_) {}
+    }
+    setLoginPagePane('login');
+  };
+  const goSignup = () => {
     if (!isPublicOprecOpen()) {
       showToast('Pendaftaran sedang ditutup.', 'warning');
       renderLoginPageView({ isDaftarRoute: true });
@@ -518,36 +612,56 @@ function bindLoginPageEvents() {
       try { window.history.replaceState(null, '', `${window.location.pathname}#daftar`); } catch (_) {}
     }
     setLoginPagePane('signup');
+  };
+
+  document.getElementById('lp-tab-login')?.addEventListener('click', goLogin);
+  document.getElementById('lp-tab-signup')?.addEventListener('click', goSignup);
+  document.getElementById('lp-btn-open-signup')?.addEventListener('click', goSignup);
+  document.getElementById('lp-btn-back-login')?.addEventListener('click', goLogin);
+
+  document.getElementById('lp-btn-forgot')?.addEventListener('click', () => {
+    const prefill = document.getElementById('lp-login-email')?.value?.trim() || '';
+    setLoginPagePane('forgot');
+    const fe = document.getElementById('lp-forgot-email');
+    if (fe && prefill) fe.value = prefill;
+    fe?.focus();
   });
 
-  document.getElementById('lp-btn-back-login')?.addEventListener('click', () => {
-    if (window.location.hash === '#daftar') {
-      try { window.history.replaceState(null, '', `${window.location.pathname}#login`); } catch (_) {}
+  // Inline Login Validation
+  const loginEmailEl = document.getElementById('lp-login-email');
+  const loginEmailErr = document.getElementById('lp-login-email-err');
+  const loginPassEl = document.getElementById('lp-login-password');
+  const loginPassErr = document.getElementById('lp-login-pass-err');
+
+  loginEmailEl?.addEventListener('blur', () => {
+    const val = loginEmailEl.value.trim();
+    if (val && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) {
+      setInlineFieldError(loginEmailEl, loginEmailErr, 'Format email belum valid.');
+    } else {
+      setInlineFieldError(loginEmailEl, loginEmailErr, '');
     }
-    setLoginPagePane('login');
   });
+  loginEmailEl?.addEventListener('input', () => setInlineFieldError(loginEmailEl, loginEmailErr, ''));
+  loginPassEl?.addEventListener('input', () => setInlineFieldError(loginPassEl, loginPassErr, ''));
 
-  // Login submit
   document.getElementById('lp-form-login')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const email = (document.getElementById('lp-login-email')?.value || '').trim();
-    const password = document.getElementById('lp-login-password')?.value || '';
+    const email = (loginEmailEl?.value || '').trim();
+    const password = loginPassEl?.value || '';
     const errBox = document.getElementById('lp-login-error');
     const btn = document.getElementById('lp-btn-submit-login');
     const btnLabel = document.getElementById('lp-btn-submit-login-text');
     pendingLoginError = '';
-    if (errBox) errBox.classList.add('d-none');
+    errBox?.classList.add('d-none');
 
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      const msg = 'Masukkan alamat email yang valid terlebih dahulu.';
-      showLoginPageError(msg);
-      showToast(msg, 'error');
+      setInlineFieldError(loginEmailEl, loginEmailErr, 'Masukkan alamat email yang valid.');
+      loginEmailEl?.focus();
       return;
     }
     if (!password) {
-      const msg = 'Password wajib diisi.';
-      showLoginPageError(msg);
-      showToast(msg, 'error');
+      setInlineFieldError(loginPassEl, loginPassErr, 'Password wajib diisi.');
+      loginPassEl?.focus();
       return;
     }
 
@@ -566,24 +680,30 @@ function bindLoginPageEvents() {
     }
   });
 
-  // Forgot password submit
+  // Forgot Password
+  const forgotEmailEl = document.getElementById('lp-forgot-email');
+  const forgotEmailErr = document.getElementById('lp-forgot-email-err');
+  forgotEmailEl?.addEventListener('blur', () => {
+    const val = forgotEmailEl.value.trim();
+    setInlineFieldError(
+      forgotEmailEl,
+      forgotEmailErr,
+      val && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val) ? 'Format email belum valid.' : ''
+    );
+  });
+
   document.getElementById('lp-form-forgot')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const emailEl = document.getElementById('lp-forgot-email');
     const errBox = document.getElementById('lp-forgot-error');
     const okBox = document.getElementById('lp-forgot-success');
     const btn = document.getElementById('lp-btn-submit-forgot');
-    const email = (emailEl?.value || '').trim();
+    const email = (forgotEmailEl?.value || '').trim();
     errBox?.classList.add('d-none');
     okBox?.classList.add('d-none');
 
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      const msg = 'Masukkan alamat email yang valid terlebih dahulu.';
-      if (errBox) {
-        errBox.textContent = msg;
-        errBox.classList.remove('d-none');
-      }
-      showToast(msg, 'error');
+      setInlineFieldError(forgotEmailEl, forgotEmailErr, 'Masukkan alamat email yang valid terlebih dahulu.');
+      forgotEmailEl?.focus();
       return;
     }
 
@@ -611,26 +731,71 @@ function bindLoginPageEvents() {
     }
   });
 
-  const signupEmailInput = document.getElementById('lp-signup-email');
-  const validateSignupStudentEmail = (showWhenEmpty = false) => {
-    const val = (signupEmailInput?.value || '').trim().toLowerCase();
-    const errEl = document.getElementById('lp-signup-email-err');
-    const wrapEl = document.getElementById('lp-signup-email-wrap');
-    const invalid = val ? !STUDENT_EMAIL_RE.test(val) : showWhenEmpty;
-    if (errEl) errEl.classList.toggle('d-none', !invalid);
-    if (wrapEl) wrapEl.classList.toggle('border-red-500', invalid);
+  // Inline Signup Validation
+  const signupEmailEl = document.getElementById('lp-signup-email');
+  const signupEmailErr = document.getElementById('lp-signup-email-err');
+  const signupPhoneEl = document.getElementById('lp-signup-phone');
+  const signupPhoneErr = document.getElementById('lp-signup-phone-err');
+  const signupPassEl = document.getElementById('lp-signup-pass');
+  const signupPassErr = document.getElementById('lp-signup-pass-err');
+  const signupPass2El = document.getElementById('lp-signup-pass2');
+  const signupPass2Err = document.getElementById('lp-signup-pass2-err');
+
+  const validateSignupStudentEmail = (showEmpty = false) => {
+    const val = (signupEmailEl?.value || '').trim().toLowerCase();
+    const invalid = val ? !STUDENT_EMAIL_RE.test(val) : showEmpty;
+    setInlineFieldError(
+      signupEmailEl,
+      signupEmailErr,
+      invalid ? 'Gunakan akun student anda (@student.umn.ac.id)' : ''
+    );
     return !invalid;
   };
-  signupEmailInput?.addEventListener('input', () => validateSignupStudentEmail(false));
-  signupEmailInput?.addEventListener('blur', () => validateSignupStudentEmail(false));
+  const validatePhone = (showEmpty = false) => {
+    const raw = (signupPhoneEl?.value || '').trim();
+    const norm = normalizePhone62(raw);
+    const invalid = raw ? norm.length < 10 : showEmpty;
+    setInlineFieldError(
+      signupPhoneEl,
+      signupPhoneErr,
+      invalid ? 'Masukkan nomor HP / WhatsApp aktif minimal 10 digit.' : ''
+    );
+    return !invalid;
+  };
+  const validatePass = (showEmpty = false) => {
+    const p1 = signupPassEl?.value || '';
+    const invalid = p1 ? p1.length < 6 : showEmpty;
+    setInlineFieldError(signupPassEl, signupPassErr, invalid ? 'Password minimal 6 karakter.' : '');
+    return !invalid;
+  };
+  const validatePass2 = (showEmpty = false) => {
+    const p1 = signupPassEl?.value || '';
+    const p2 = signupPass2El?.value || '';
+    const invalid = (p2 || showEmpty) && p1 !== p2;
+    setInlineFieldError(signupPass2El, signupPass2Err, invalid ? 'Konfirmasi password belum cocok.' : '');
+    return !invalid;
+  };
 
-  // Applicant signup submit
+  signupEmailEl?.addEventListener('input', () => validateSignupStudentEmail(false));
+  signupEmailEl?.addEventListener('blur', () => validateSignupStudentEmail(false));
+  signupPhoneEl?.addEventListener('input', (e) => {
+    updatePhoneHint(e.target.value);
+    if (signupPhoneErr && !signupPhoneErr.classList.contains('d-none')) validatePhone(false);
+  });
+  signupPhoneEl?.addEventListener('blur', () => validatePhone(false));
+  signupPassEl?.addEventListener('input', () => {
+    validatePass(false);
+    if (signupPass2El?.value) validatePass2(false);
+  });
+  signupPassEl?.addEventListener('blur', () => validatePass(false));
+  signupPass2El?.addEventListener('input', () => validatePass2(false));
+  signupPass2El?.addEventListener('blur', () => validatePass2(false));
+
   document.getElementById('lp-form-signup')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const email = (document.getElementById('lp-signup-email')?.value || '').trim().toLowerCase();
-    const rawPhone = (document.getElementById('lp-signup-phone')?.value || '').trim();
-    const pass = document.getElementById('lp-signup-pass')?.value || '';
-    const pass2 = document.getElementById('lp-signup-pass2')?.value || '';
+    const email = (signupEmailEl?.value || '').trim().toLowerCase();
+    const rawPhone = (signupPhoneEl?.value || '').trim();
+    const pass = signupPassEl?.value || '';
     const errBox = document.getElementById('lp-signup-error');
     const btn = document.getElementById('lp-btn-submit-signup');
 
@@ -644,28 +809,14 @@ function bindLoginPageEvents() {
     };
     errBox?.classList.add('d-none');
 
-    if (!validateSignupStudentEmail(true)) {
-      showErr('Gunakan akun student anda (@student.umn.ac.id)');
-      signupEmailInput?.focus();
-      return;
-    }
+    if (!validateSignupStudentEmail(true)) { signupEmailEl?.focus(); return; }
+    if (!validatePhone(true)) { signupPhoneEl?.focus(); return; }
+    if (!validatePass(true)) { signupPassEl?.focus(); return; }
+    if (!validatePass2(true)) { signupPass2El?.focus(); return; }
     const phone = normalizePhone62(rawPhone);
-    if (!phone || phone.length < 10) {
-      showErr('Masukkan nomor HP / WhatsApp aktif yang valid (min. 10 digit).');
-      return;
-    }
-    if (pass.length < 6) {
-      showErr('Password minimal 6 karakter.');
-      return;
-    }
-    if (pass !== pass2) {
-      showErr('Konfirmasi password tidak cocok.');
-      return;
-    }
 
     if (btn) { btn.disabled = true; btn.textContent = 'Membuat akun...'; }
 
-    // Re-verify Oprec status before creating Auth user
     await fetchPublicOprecStatus(true);
     if (!isPublicOprecOpen()) {
       showErr('Pendaftaran sedang ditutup atau sudah melewati batas waktu.');
@@ -683,7 +834,6 @@ function bindLoginPageEvents() {
       createdUser = user;
       const now = serverNow();
 
-      // Sequential writes so RTDB rules on applicants/$uid can verify registry/$uid/periodId
       await set(ref(db, `recruitment/registry/${user.uid}`), {
         periodId,
         email,
@@ -725,7 +875,6 @@ function bindLoginPageEvents() {
       }
     } catch (err) {
       state.applicantSignupInProgress = false;
-      // Avoid leaving an orphan Auth account if RTDB rejected registry write (e.g. Oprec closed mid-submit)
       if (createdUser && !registryWritten) {
         try { await createdUser.delete(); } catch (_) {}
       }
@@ -734,8 +883,8 @@ function bindLoginPageEvents() {
       }
       if (err?.code === 'auth/email-already-in-use') {
         setLoginPagePane('login');
-        const loginEmailEl = document.getElementById('lp-login-email');
-        if (loginEmailEl) loginEmailEl.value = email;
+        const nextEmailEl = document.getElementById('lp-login-email');
+        if (nextEmailEl) nextEmailEl.value = email;
         showLoginPageError('Email ini sudah terdaftar. Silakan login menggunakan akun kamu.');
         showToast('Email sudah terdaftar. Silakan login.', 'info');
         return;

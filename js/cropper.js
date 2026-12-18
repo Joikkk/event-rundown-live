@@ -9,6 +9,8 @@ import {
 } from './ui-kit.js';
 import {
   closeModal,
+  cvBadge,
+  cvIcon,
   isHeicImageFile,
   normalizeImageFileForBrowser,
   openModal,
@@ -16,7 +18,7 @@ import {
   showToast
 } from './utils.js';
 
-// ---------- 7D-4. ADD / EDIT / DELETE PIC MODAL, 1:1 PHOTO CROPPER & FIREBASE CRUD ----------
+// ---------- 1:1 PHOTO CROPPER & FIREBASE PIC/APPLICANT UPLOAD ----------
 async function loadImageFileForCrop(file) {
   const isHeic = isHeicImageFile(file);
   if (!file || (!isHeic && (!file.type || !file.type.startsWith('image/')))) {
@@ -87,7 +89,6 @@ function rotatePicCrop90() {
   const session = state.picCropSession;
   if (!session) return;
   session.rotationDeg = (session.rotationDeg + 90) % 360;
-  // Rotate current framing offset 90° clockwise so focus stays intuitive
   const prevX = session.offsetX;
   session.offsetX = -session.offsetY;
   session.offsetY = prevX;
@@ -132,11 +133,9 @@ function drawPicCropCanvas() {
   ctx.save();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  // 1. Dark canvas background
-  ctx.fillStyle = '#05070A';
+  ctx.fillStyle = '#0A1729';
   ctx.fillRect(0, 0, stageSize, stageSize);
 
-  // 2. Draw user photo with current pan, rotation, and zoom
   ctx.save();
   ctx.translate(halfStage + offsetX, halfStage + offsetY);
   ctx.rotate((rotationDeg * Math.PI) / 180);
@@ -146,23 +145,21 @@ function drawPicCropCanvas() {
   ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
   ctx.restore();
 
-  // 3. Dimmed outer mask outside the 1:1 square
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
-  ctx.fillRect(0, 0, stageSize, cropY); // Top
-  ctx.fillRect(0, cropY + cropSize, stageSize, stageSize - (cropY + cropSize)); // Bottom
-  ctx.fillRect(0, cropY, cropX, cropSize); // Left
-  ctx.fillRect(cropX + cropSize, cropY, stageSize - (cropX + cropSize), cropSize); // Right
+  ctx.fillStyle = 'rgba(1, 39, 80, 0.58)';
+  ctx.fillRect(0, 0, stageSize, cropY);
+  ctx.fillRect(0, cropY + cropSize, stageSize, stageSize - (cropY + cropSize));
+  ctx.fillRect(0, cropY, cropX, cropSize);
+  ctx.fillRect(cropX + cropSize, cropY, stageSize - (cropX + cropSize), cropSize);
 
-  // 4. Soft circular avatar preview mask inside 1:1 square (highlights exact circular profile area)
   ctx.save();
   ctx.beginPath();
   ctx.rect(cropX, cropY, cropSize, cropSize);
   ctx.arc(halfStage, halfStage, cropSize / 2, 0, Math.PI * 2, true);
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.44)';
+  ctx.fillStyle = 'rgba(1, 39, 80, 0.36)';
   ctx.fill('evenodd');
   ctx.restore();
 
-  // 5. Rule-of-thirds 3x3 grid inside 1:1 square
+  // Rule-of-thirds 3x3 guide lines
   ctx.save();
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
   ctx.lineWidth = 1;
@@ -178,43 +175,28 @@ function drawPicCropCanvas() {
   ctx.lineTo(cropX + cropSize, cropY + third * 2);
   ctx.stroke();
 
-  // 6. Subtle 1:1 square outline & inscribed circle guide ring
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.48)';
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.50)';
   ctx.strokeRect(cropX + 0.5, cropY + 0.5, cropSize - 1, cropSize - 1);
 
   ctx.beginPath();
   ctx.arc(halfStage, halfStage, cropSize / 2 - 0.5, 0, Math.PI * 2);
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
-  ctx.lineWidth = 1.25;
+  ctx.strokeStyle = 'rgba(242, 201, 76, 0.85)';
+  ctx.lineWidth = 1.4;
   ctx.stroke();
 
-  // 7. Bold white corner L-brackets (LINE-style 1:1 frame)
   const bLen = Math.max(16, Math.round(cropSize * 0.085));
   const x1 = cropX;
   const y1 = cropY;
   const x2 = cropX + cropSize;
   const y2 = cropY + cropSize;
-  ctx.strokeStyle = '#FFFFFF';
+  ctx.strokeStyle = '#F2C94C';
   ctx.lineWidth = 3.2;
   ctx.lineCap = 'square';
   ctx.beginPath();
-  // Top-left
-  ctx.moveTo(x1, y1 + bLen);
-  ctx.lineTo(x1, y1);
-  ctx.lineTo(x1 + bLen, y1);
-  // Top-right
-  ctx.moveTo(x2 - bLen, y1);
-  ctx.lineTo(x2, y1);
-  ctx.lineTo(x2, y1 + bLen);
-  // Bottom-left
-  ctx.moveTo(x1, y2 - bLen);
-  ctx.lineTo(x1, y2);
-  ctx.lineTo(x1 + bLen, y2);
-  // Bottom-right
-  ctx.moveTo(x2 - bLen, y2);
-  ctx.lineTo(x2, y2);
-  ctx.lineTo(x2, y2 - bLen);
+  ctx.moveTo(x1, y1 + bLen); ctx.lineTo(x1, y1); ctx.lineTo(x1 + bLen, y1);
+  ctx.moveTo(x2 - bLen, y1); ctx.lineTo(x2, y1); ctx.lineTo(x2, y1 + bLen);
+  ctx.moveTo(x1, y2 - bLen); ctx.lineTo(x1, y2); ctx.lineTo(x1 + bLen, y2);
+  ctx.moveTo(x2 - bLen, y2); ctx.lineTo(x2, y2); ctx.lineTo(x2, y2 - bLen);
   ctx.stroke();
   ctx.restore();
 
@@ -223,7 +205,6 @@ function drawPicCropCanvas() {
 
 function bindPicCropCanvasInteractions(canvas) {
   if (!canvas) return;
-
   const getLocalPos = (clientX, clientY) => {
     const rect = canvas.getBoundingClientRect();
     return { x: clientX - rect.left, y: clientY - rect.top };
@@ -234,8 +215,7 @@ function bindPicCropCanvasInteractions(canvas) {
     if (!session) return;
     e.preventDefault();
     try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
-    const pos = getLocalPos(e.clientX, e.clientY);
-    session.pointers.set(e.pointerId, pos);
+    session.pointers.set(e.pointerId, getLocalPos(e.clientX, e.clientY));
   });
 
   canvas.addEventListener('pointermove', (e) => {
@@ -295,7 +275,6 @@ function bindPicCropCanvasInteractions(canvas) {
   canvas.addEventListener('pointerup', releasePointer);
   canvas.addEventListener('pointercancel', releasePointer);
 
-  // Desktop scroll-wheel zoom centered on pointer
   canvas.addEventListener('wheel', (e) => {
     const session = state.picCropSession;
     if (!session) return;
@@ -339,10 +318,10 @@ async function pastePicPhotoFromClipboard() {
         return;
       }
     }
-    showToast('Tidak ada foto di clipboard. Salin gambar/screenshot terlebih dahulu.', 'error');
+    showToast('Tidak ada foto di clipboard. Salin gambar terlebih dahulu.', 'error');
   } catch (err) {
     if (err && err.name === 'NotAllowedError') {
-      showToast('Izin baca clipboard ditolak browser. Gunakan Ctrl + V atau klik pilih file.', 'error');
+      showToast('Izin baca clipboard ditolak browser. Gunakan Ctrl + V atau pilih file.', 'error');
     } else {
       showToast('Gagal membaca clipboard. Gunakan Ctrl + V atau pilih file foto.', 'error');
     }
@@ -361,60 +340,44 @@ function openPicPhotoPickerModal() {
   if (!mount) return;
 
   mount.innerHTML = `
-    <div class="px-5 py-3.5 border-b border-line flex items-center justify-between shrink-0 bg-surface">
+    <div class="cv-modal-head flex items-center justify-between gap-3">
       <div class="flex items-center gap-2">
-        <h3 class="text-sm sm:text-base font-bold text-white">Upload Foto Profil</h3>
-        <span class="px-2 py-0.5 rounded-md bg-brand/15 border border-brand/35 font-mono text-[11px] font-bold text-brand">1:1</span>
+        <h3 class="cv-modal-title">Upload Foto Profil</h3>
+        ${cvBadge('Rasio 1:1', 'navy')}
       </div>
-      <button type="button" data-action="pic-crop-cancel" class="text-slate-400 hover:text-white text-2xl leading-none px-1" aria-label="Tutup">&times;</button>
+      <button type="button" data-action="pic-crop-cancel" class="cv-btn-icon" aria-label="Tutup dialog" title="Tutup">
+        ${cvIcon('x', 18)}
+      </button>
     </div>
 
-    <div class="p-5 sm:p-6 space-y-4 bg-[#0B0F15]">
-      <!-- Dashed Cyan Upload / Drag-Drop / Paste Zone (Matches Import Dropzone UI) -->
-      <div id="pic-photo-dropzone" tabindex="0" class="rounded-2xl border-2 border-dashed border-brand/85 hover:border-brand bg-canvas/80 p-6 sm:p-8 text-center transition-colors cursor-pointer focus:outline-none focus:border-brand">
-        <div class="space-y-3">
-          <div class="w-12 h-12 mx-auto rounded-xl bg-elevated border border-line-strong flex items-center justify-center text-brand">
-            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-              <polyline points="17 8 12 3 7 8"></polyline>
-              <line x1="12" y1="3" x2="12" y2="15"></line>
-            </svg>
-          </div>
-          <div class="text-sm sm:text-base font-bold text-white leading-snug">
-            Klik untuk pilih file, tarik ke sini, atau tekan
-            <span class="inline-block px-2 py-0.5 mx-0.5 rounded-md bg-elevated border border-line-strong font-mono text-brand-soft text-xs align-middle">Ctrl + V</span>
-            untuk paste foto
-          </div>
-          <p class="text-xs text-slate-400 leading-relaxed max-w-xs mx-auto">
-            Mendukung <strong class="text-slate-200">Foto / Screenshot</strong> (JPG, PNG, WEBP, HEIC/HEIF). Foto yang dipilih atau di-paste akan langsung masuk ke editor crop 1:1.
-          </p>
+    <div class="cv-modal-body space-y-4">
+      <div id="pic-photo-dropzone" tabindex="0" class="cv-dropzone space-y-3">
+        <div class="w-12 h-12 mx-auto rounded-xl bg-[#EBF1F7] text-[#012750] flex items-center justify-center">
+          ${cvIcon('upload', 22)}
         </div>
+        <div class="text-sm font-bold">
+          Klik untuk pilih file, tarik ke sini, atau tekan
+          <span class="inline-block px-2 py-0.5 mx-0.5 rounded-md bg-white border border-slate-300 text-xs font-bold tnum">Ctrl + V</span>
+        </div>
+        <p class="text-xs text-slate-500 max-w-xs mx-auto leading-relaxed">
+          Mendukung JPG, PNG, WebP, dan HEIC/HEIF. Foto langsung masuk ke editor crop 1:1.
+        </p>
       </div>
 
-      <!-- Quick Buttons (Especially helpful on Mobile/HP where Ctrl+V is unavailable) -->
       <div class="grid grid-cols-2 gap-2.5">
-        <button type="button" data-action="pic-photo-browse" class="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-elevated hover:bg-slate-700 border border-line-strong text-xs sm:text-sm font-bold text-white transition-colors">
-          <svg class="w-4 h-4 text-brand shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-            <polyline points="17 8 12 3 7 8"></polyline>
-            <line x1="12" y1="3" x2="12" y2="15"></line>
-          </svg>
+        <button type="button" data-action="pic-photo-browse" class="cv-btn cv-btn-secondary w-full">
+          ${cvIcon('upload', 16)}
           <span>Pilih File</span>
         </button>
-        <button type="button" data-action="pic-photo-paste-clipboard" class="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-brand/15 hover:bg-brand/25 border border-brand/50 text-xs sm:text-sm font-bold text-brand-soft transition-colors">
-          <svg class="w-4 h-4 text-brand shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path>
-            <rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect>
-          </svg>
+        <button type="button" data-action="pic-photo-paste-clipboard" class="cv-btn cv-btn-primary w-full">
+          ${cvIcon('clipboard', 16)}
           <span>Paste Foto</span>
         </button>
       </div>
     </div>
 
-    <div class="px-5 py-3.5 border-t border-line bg-surface flex items-center justify-end shrink-0">
-      <button type="button" data-action="pic-crop-cancel" class="px-4 py-2 rounded-lg bg-elevated hover:bg-slate-700 text-sm font-semibold text-slate-200 transition-colors">
-        Batal
-      </button>
+    <div class="cv-modal-foot flex items-center justify-end">
+      <button type="button" data-action="pic-crop-cancel" class="cv-btn cv-btn-secondary cv-btn-sm">Batal</button>
     </div>
   `;
 
@@ -422,15 +385,14 @@ function openPicPhotoPickerModal() {
   const photoInput = document.getElementById('pic-form-photo-input');
   if (dropzone) {
     bindDropzone(dropzone, photoInput, (file) => openPicCropModal(file), {
-      dragClasses: ['bg-brand/10', 'border-brand'],
+      dragClasses: ['is-dragover'],
       bindInputChange: false
     });
   }
 
   openModal('modal-pic-crop');
   setTimeout(() => {
-    const dz = document.getElementById('pic-photo-dropzone');
-    if (dz) dz.focus();
+    document.getElementById('pic-photo-dropzone')?.focus();
   }, 40);
 }
 
@@ -450,7 +412,7 @@ async function openPicCropModal(file) {
       try { URL.revokeObjectURL(state.picCropSession.objectUrl); } catch (_) {}
     }
 
-    const stageSize = Math.max(240, Math.min(360, window.innerWidth - 52, window.innerHeight - 290));
+    const stageSize = 280;
     const cropSize = Math.round(stageSize * 0.84);
 
     state.picCropMode = 'crop';
@@ -470,57 +432,50 @@ async function openPicCropModal(file) {
     if (!mount) return;
 
     mount.innerHTML = `
-      <div class="px-5 py-3.5 border-b border-line flex items-center justify-between shrink-0 bg-surface">
+      <div class="cv-modal-head flex items-center justify-between gap-3">
         <div class="flex items-center gap-2">
-          <h3 class="text-sm sm:text-base font-bold text-white">Atur Foto Profil</h3>
-          <span class="px-2 py-0.5 rounded-md bg-brand/15 border border-brand/35 font-mono text-[11px] font-bold text-brand">1:1</span>
+          <h3 class="cv-modal-title">Atur Foto Profil</h3>
+          ${cvBadge('Crop 1:1', 'navy')}
         </div>
-        <button type="button" data-action="pic-crop-cancel" class="text-slate-400 hover:text-white text-2xl leading-none px-1" aria-label="Tutup">&times;</button>
+        <button type="button" data-action="pic-crop-cancel" class="cv-btn-icon" aria-label="Tutup dialog" title="Tutup">
+          ${cvIcon('x', 18)}
+        </button>
       </div>
 
-      <div class="p-4 sm:p-5 flex flex-col items-center gap-3.5 overflow-y-auto bg-[#05070A]">
-        <div class="relative rounded-xl overflow-hidden border border-line-strong shadow-2xl bg-[#05070A]">
+      <div class="cv-modal-body flex flex-col items-center gap-4">
+        <div class="cv-crop-stage">
           <canvas id="pic-crop-canvas" class="block touch-none cursor-grab active:cursor-grabbing select-none"></canvas>
         </div>
 
-        <p class="text-[11px] text-slate-400 text-center">
-          Geser foto untuk mengatur posisi &bull; Cubit atau gunakan slider untuk zoom
+        <p class="text-xs text-slate-500 text-center">
+          Geser foto untuk mengatur posisi &bull; Gunakan tombol atau slider untuk zoom
         </p>
 
-        <!-- Zoom Slider Row -->
-        <div class="w-full max-w-[360px] flex items-center gap-2.5 px-1">
-          <button type="button" data-action="pic-crop-zoom-out" class="w-8 h-8 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-slate-200 flex items-center justify-center shrink-0 transition-colors" title="Perkecil">
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+        <div class="w-full max-w-[340px] flex items-center gap-2.5">
+          <button type="button" data-action="pic-crop-zoom-out" class="cv-btn-icon border border-slate-300" title="Perkecil" aria-label="Perkecil zoom">
+            ${cvIcon('zoomOut', 18)}
           </button>
-          <input id="pic-crop-zoom" type="range" min="1" max="4" step="0.01" value="1.00" class="flex-1 accent-[#02c3f9] cursor-pointer" aria-label="Zoom foto" />
-          <button type="button" data-action="pic-crop-zoom-in" class="w-8 h-8 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-slate-200 flex items-center justify-center shrink-0 transition-colors" title="Perbesar">
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+          <input id="pic-crop-zoom" type="range" min="1" max="4" step="0.01" value="1.00" class="flex-1 accent-[#012750] cursor-pointer" aria-label="Zoom foto" />
+          <button type="button" data-action="pic-crop-zoom-in" class="cv-btn-icon border border-slate-300" title="Perbesar" aria-label="Perbesar zoom">
+            ${cvIcon('zoomIn', 18)}
           </button>
-          <span id="pic-crop-zoom-label" class="font-mono text-xs font-bold text-slate-300 w-10 text-right">1.0×</span>
+          <span id="pic-crop-zoom-label" class="tnum text-xs font-bold w-11 text-right">1.0×</span>
         </div>
 
-        <!-- Rotate 90° & Reset Toolbar -->
-        <div class="w-full max-w-[360px] flex items-center justify-center gap-3 pt-0.5">
-          <button type="button" data-action="pic-crop-rotate" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-elevated hover:bg-slate-700 border border-line-strong text-xs font-semibold text-white transition-colors" title="Putar 90°">
-            <svg class="w-4 h-4 text-brand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 12a9 9 0 1 1-2.64-6.36"></path>
-              <polyline points="21 3 21 9 15 9"></polyline>
-            </svg>
-            Putar 90&deg;
+        <div class="flex items-center justify-center gap-2.5">
+          <button type="button" data-action="pic-crop-rotate" class="cv-btn cv-btn-secondary cv-btn-sm" title="Putar 90 derajat">
+            ${cvIcon('rotateCw', 16)}
+            <span>Putar 90&deg;</span>
           </button>
-          <button type="button" data-action="pic-crop-reset" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-elevated hover:bg-slate-700 border border-line text-xs font-semibold text-slate-300 hover:text-white transition-colors" title="Reset posisi &amp; zoom">
+          <button type="button" data-action="pic-crop-reset" class="cv-btn cv-btn-ghost cv-btn-sm" title="Reset posisi & zoom">
             Reset
           </button>
         </div>
       </div>
 
-      <div class="px-5 py-3.5 border-t border-line bg-surface flex items-center justify-end gap-2.5 shrink-0">
-        <button type="button" data-action="pic-crop-cancel" class="px-4 py-2 rounded-lg bg-elevated hover:bg-slate-700 text-sm font-semibold text-slate-200 transition-colors">
-          Batal
-        </button>
-        <button type="button" data-action="pic-crop-apply" class="px-5 py-2 rounded-lg bg-brand hover:bg-brand-hover text-slate-950 text-sm font-extrabold transition-colors">
-          Gunakan Foto
-        </button>
+      <div class="cv-modal-foot flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
+        <button type="button" data-action="pic-crop-cancel" class="cv-btn cv-btn-secondary">Batal</button>
+        <button type="button" data-action="pic-crop-apply" class="cv-btn cv-btn-primary">Gunakan Foto</button>
       </div>
     `;
 
@@ -558,7 +513,7 @@ function applyPicCrop() {
   outCanvas.width = outSize;
   outCanvas.height = outSize;
   const octx = outCanvas.getContext('2d');
-  octx.fillStyle = '#090B0E';
+  octx.fillStyle = '#FFFFFF';
   octx.fillRect(0, 0, outSize, outSize);
   octx.imageSmoothingEnabled = true;
   octx.imageSmoothingQuality = 'high';

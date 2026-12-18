@@ -33,15 +33,18 @@ import {
   addMinutesToHHMM,
   calculateDelayMinutes,
   computeRoomStats,
+  cvIcon,
   escapeHtml,
   filterRoomsForCurrentUser,
   formatCountdown,
+  formatDateLongId,
   formatDateReadable,
   formatDelayDuration,
   formatHHMMSS,
   getActiveRoomList,
   getEffectiveRoomSnapshot,
   getHistoryRoomList,
+  getInitials,
   getLiveEffectiveDelay,
   getSortedItems,
   handleWriteError,
@@ -54,6 +57,14 @@ import {
 } from './utils.js';
 
 // ---------- 7.0. DESKTOP WORKSPACE VIEW (ADMIN + DESKTOP ONLY, DYNAMIC DOM) ----------
+function getGreetingPrefix(nowMs = serverNow()) {
+  const hr = new Date(nowMs).getHours();
+  if (hr < 11) return 'Selamat pagi';
+  if (hr < 15) return 'Selamat siang';
+  if (hr < 19) return 'Selamat sore';
+  return 'Selamat malam';
+}
+
 function renderWorkspaceView(shouldRender) {
   const wsEl = document.getElementById('view-workspace');
   if (!wsEl) return;
@@ -66,296 +77,210 @@ function renderWorkspaceView(shouldRender) {
   }
 
   wsEl.classList.remove('d-none');
+  const nowMs = serverNow();
   const canJadwal = hasPermission('picSchedulesRead');
   const canAbsensi = hasPermission('picAttendanceRead');
   const canPics = hasPermission('picsRead');
+  const canEdufair = canAccessEdufair();
   const canRecruitment = canAccessRecruitment();
   const hasSelfPortal = canAccessSelfPortal();
-  const permSig = `${canJadwal ? 1 : 0}${canAbsensi ? 1 : 0}${canPics ? 1 : 0}${canRecruitment ? 1 : 0}${hasSelfPortal ? 1 : 0}`;
+
+  const activeRooms = filterRoomsForCurrentUser(getActiveRoomList()).map((r) => getEffectiveRoomSnapshot(r, nowMs));
+  const liveRooms = activeRooms.filter((r) => r.showState === 'live');
+  const delayedRooms = liveRooms.filter((r) => {
+    const st = computeRoomStats(r);
+    if (!st.activeItem) return (r.currentDelayMinutes || 0) > 0;
+    return getLiveEffectiveDelay(st.activeItem, nowMs).isDelayed;
+  });
+
   const totalPics = Object.keys(state.pics || {}).length;
-  const picCountEl = document.getElementById('ws-pic-count-pill');
-  if (wsEl.dataset.mounted === 'true' && wsEl.dataset.permSig === permSig && wsEl.children.length > 0) {
-    if (picCountEl) picCountEl.textContent = `${totalPics} PIC`;
-    return;
-  }
+  const actorName = isMasterUser() ? 'Master' : getActorLabel();
+  const firstName = String(actorName || 'Tim Camvis').trim().split(/\s+/)[0] || 'Tim Camvis';
+  const greeting = getGreetingPrefix(nowMs);
+  const todayLabel = formatDateLongId(nowMs, true);
+  const isOffline = !state.connected;
+
+  const recLoadedCount = state.recruitmentLoaded
+    ? Object.values(state.recruitmentApplicants || {}).filter((a) => a && a.status !== 'deleted').length
+    : null;
+  const oprecMeta = state.publicOprecStatus || {};
+  const recSubText = recLoadedCount !== null
+    ? `${recLoadedCount} pendaftar tercatat`
+    : (oprecMeta.loaded
+        ? `${oprecMeta.name || 'Oprec'} • ${oprecMeta.isOpen ? 'Pendaftaran dibuka' : 'Pendaftaran ditutup'}`
+        : 'Kelola periode Oprec, form registrasi, seleksi, & jadwal.');
 
   const recapTitle = hasSelfPortal ? 'Recap Absen' : 'Absensi PIC';
   const recapDesc = hasSelfPortal
-    ? 'Verifikasi kehadiran PIC/BPH, approval, pantau budget event, & kelola status Paid.'
+    ? 'Verifikasi kehadiran PIC/BPH, approval, pantau budget event, & status Paid.'
     : 'Verifikasi kehadiran PIC/BPH, pantau budget event, & kelola PIC Fee.';
 
   wsEl.innerHTML = `
-    <div class="min-h-[calc(100vh-11.5rem)] flex items-center py-6 lg:py-8">
-      <div class="w-full grid grid-cols-1 lg:grid-cols-12 gap-8 xl:gap-10 items-center">
-        <!-- Left Column: Hero, 3 Application Cards & Data PIC Access -->
-        <div class="lg:col-span-6 xl:col-span-5 space-y-6">
-          <div class="space-y-2.5">
-            <div class="space-y-1">
-              <div class="text-lg sm:text-xl font-medium text-slate-400">Welcome to</div>
-              <h1 class="text-4xl sm:text-5xl font-extrabold tracking-tight text-white leading-[1.1]">
-                Camvis <span class="text-brand">Workspace.</span>
-              </h1>
-            </div>
-            <p class="text-sm sm:text-base text-slate-400 pt-1">
-              Satu platform untuk seluruh kebutuhan operasional Campus Visit.
-            </p>
-            <div class="pt-3">
-              <div class="w-11 h-[3px] rounded-full bg-brand"></div>
-            </div>
-          </div>
-
-          <div class="space-y-3.5 max-w-xl">
-            <p class="text-sm text-slate-400">Pilih aplikasi yang ingin Anda gunakan.</p>
-
-            <!-- Card 1: Rundown Monitor (Clean, no status badge) -->
-            <button type="button" data-action="workspace-open-monitor" class="w-full text-left group bg-surface hover:bg-elevated/80 border border-line hover:border-brand/60 rounded-2xl p-5 flex items-center justify-between gap-4 transition-all duration-200 shadow-sm hover:shadow-[0_10px_30px_rgba(2,195,249,0.10)]">
-              <div class="flex items-center gap-4 min-w-0">
-                <div class="w-14 h-14 rounded-xl bg-brand/12 border border-brand/25 text-brand flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                  <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="2" y="3" width="20" height="14" rx="2"></rect>
-                    <polyline points="6 10 9.5 10 11 7 13.5 13 15 10 18 10"></polyline>
-                    <line x1="8" y1="21" x2="16" y2="21"></line>
-                    <line x1="12" y1="17" x2="12" y2="21"></line>
-                  </svg>
-                </div>
-                <div class="min-w-0">
-                  <div class="text-base font-bold text-white group-hover:text-brand-soft transition-colors">Rundown Monitor</div>
-                  <p class="text-sm text-slate-400 mt-1 leading-relaxed">Pantau dan kelola jalannya rundown kegiatan secara real-time.</p>
-                </div>
-              </div>
-              <svg class="w-5 h-5 text-brand shrink-0 group-hover:translate-x-1 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="9 18 15 12 9 6"></polyline>
-              </svg>
-            </button>
-
-            ${canJadwal ? `
-            <!-- Card 2: Jadwal PIC -->
-            <button type="button" data-action="workspace-open-jadwal" class="w-full text-left group bg-surface hover:bg-elevated/80 border border-line hover:border-orange-500/55 rounded-2xl p-5 flex items-center justify-between gap-4 transition-all duration-200 shadow-sm hover:shadow-[0_10px_30px_rgba(251,146,60,0.08)]">
-              <div class="flex items-center gap-4 min-w-0">
-                <div class="w-14 h-14 rounded-xl bg-orange-500/12 border border-orange-500/25 text-orange-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                  <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                    <line x1="16" y1="2" x2="16" y2="6"></line>
-                    <line x1="8" y1="2" x2="8" y2="6"></line>
-                    <line x1="3" y1="10" x2="21" y2="10"></line>
-                    <path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"></path>
-                  </svg>
-                </div>
-                <div class="min-w-0">
-                  <div class="flex items-center gap-2 flex-wrap">
-                    <span class="text-base font-bold text-white group-hover:text-orange-300 transition-colors">Jadwal PIC</span>
-                  </div>
-                  <p class="text-sm text-slate-400 mt-1 leading-relaxed">Cek ketersediaan jadwal PIC berdasarkan tanggal &amp; jam acara.</p>
-                </div>
-              </div>
-              <svg class="w-5 h-5 text-brand shrink-0 group-hover:translate-x-1 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="9 18 15 12 9 6"></polyline>
-              </svg>
-            </button>` : ''}
-
-            ${canAbsensi ? `
-            <!-- Card 3: Recap Absen / Absensi PIC & Event Budget (Dalam Pengembangan) -->
-            <button type="button" data-action="workspace-open-absensi" class="w-full text-left group bg-surface hover:bg-elevated/80 border border-line hover:border-emerald-500/55 rounded-2xl p-5 flex items-center justify-between gap-4 transition-all duration-200 shadow-sm hover:shadow-[0_10px_30px_rgba(16,185,129,0.08)]">
-              <div class="flex items-center gap-4 min-w-0">
-                <div class="w-14 h-14 rounded-xl bg-emerald-500/12 border border-emerald-500/25 text-emerald-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                  <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
-                    <rect x="9" y="3" width="6" height="4" rx="1"></rect>
-                    <polyline points="9 14 11 16 15 12"></polyline>
-                  </svg>
-                </div>
-                <div class="min-w-0">
-                  <div class="flex items-center gap-2 flex-wrap">
-                    <span class="text-base font-bold text-white group-hover:text-emerald-300 transition-colors">${recapTitle}</span>
-                    <span class="inline-flex items-center px-2 py-0.5 rounded-full bg-orange-500/15 border border-orange-500/35 text-[10px] font-bold uppercase tracking-wider text-orange-300">Dalam Pengembangan</span>
-                  </div>
-                  <p class="text-sm text-slate-400 mt-1 leading-relaxed">${recapDesc}</p>
-                </div>
-              </div>
-              <svg class="w-5 h-5 text-brand/75 group-hover:text-brand shrink-0 group-hover:translate-x-1 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="9 18 15 12 9 6"></polyline>
-              </svg>
-            </button>` : ''}
-
-            ${hasSelfPortal ? `
-            <!-- Personal Portal Quick Access (BPH & Ca-BPH: Absensi Pribadi + Profil Saya) -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-              <button type="button" data-action="member-open-attendance" class="text-left group bg-canvas/90 hover:bg-surface border border-line hover:border-emerald-500/50 rounded-xl px-4 py-3 flex items-center justify-between gap-2.5 transition-all">
-                <div class="flex items-center gap-2.5 min-w-0">
-                  <div class="w-8 h-8 rounded-lg bg-elevated border border-line-strong text-emerald-400 flex items-center justify-center shrink-0">
-                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
-                      <rect x="9" y="3" width="6" height="4" rx="1"></rect>
-                      <polyline points="9 14 11 16 15 12"></polyline>
-                    </svg>
-                  </div>
-                  <div class="min-w-0">
-                    <div class="text-xs sm:text-sm font-bold text-slate-100 group-hover:text-emerald-300 transition-colors">Absensi</div>
-                    <div class="text-[11px] text-slate-400 truncate">Kehadiran &amp; fee pribadi</div>
-                  </div>
-                </div>
-                <svg class="w-3.5 h-3.5 text-slate-400 group-hover:text-emerald-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="9 18 15 12 9 6"></polyline></svg>
-              </button>
-              <button type="button" data-action="member-open-profile" class="text-left group bg-canvas/90 hover:bg-surface border border-line hover:border-brand/50 rounded-xl px-4 py-3 flex items-center justify-between gap-2.5 transition-all">
-                <div class="flex items-center gap-2.5 min-w-0">
-                  <div class="w-8 h-8 rounded-lg bg-elevated border border-line-strong text-brand flex items-center justify-center shrink-0">
-                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-                      <circle cx="12" cy="7" r="4"></circle>
-                    </svg>
-                  </div>
-                  <div class="min-w-0">
-                    <div class="text-xs sm:text-sm font-bold text-slate-100 group-hover:text-brand-soft transition-colors">Profil Saya</div>
-                    <div class="text-[11px] text-slate-400 truncate">Profil, jadwal &amp; password</div>
-                  </div>
-                </div>
-                <svg class="w-3.5 h-3.5 text-slate-400 group-hover:text-brand shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="9 18 15 12 9 6"></polyline></svg>
-              </button>
-            </div>` : ''}
-
-            ${canAccessEdufair() ? `
-            <div class="pt-1">
-              <button type="button" data-action="workspace-open-edufair" class="w-full text-left group bg-canvas/90 hover:bg-surface border border-line hover:border-brand/50 rounded-xl px-4 py-3.5 flex items-center justify-between gap-3 transition-all">
-                <div class="flex items-center gap-3 min-w-0">
-                  <div class="w-9 h-9 rounded-lg bg-elevated border border-line-strong text-brand flex items-center justify-center shrink-0">
-                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M22 10v6M2 10l10-5 10 5-10 5z"></path>
-                      <path d="M6 12v5c3 3 9 3 12 0v-5"></path>
-                    </svg>
-                  </div>
-                  <div class="min-w-0">
-                    <div class="text-sm font-bold text-slate-100 group-hover:text-brand-soft transition-colors">Edufair</div>
-                    <div class="text-xs text-slate-400 truncate">List Edufair, BS Transport &amp; rekap absensi sekolah</div>
-                  </div>
-                </div>
-                <svg class="w-4 h-4 text-brand group-hover:translate-x-0.5 transition-transform shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="9 18 15 12 9 6"></polyline>
-                </svg>
-              </button>
-            </div>` : ''}
-
-            ${canRecruitment ? `
-            <div class="pt-1">
-              <button type="button" data-action="workspace-open-recruitment" class="w-full text-left group bg-canvas/90 hover:bg-surface border border-line hover:border-emerald-500/50 rounded-xl px-4 py-3.5 flex items-center justify-between gap-3 transition-all">
-                <div class="flex items-center gap-3 min-w-0">
-                  <div class="w-9 h-9 rounded-lg bg-elevated border border-line-strong text-emerald-400 flex items-center justify-center shrink-0">
-                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                      <circle cx="8.5" cy="7" r="4"></circle>
-                      <line x1="20" y1="8" x2="20" y2="14"></line>
-                      <line x1="23" y1="11" x2="17" y2="11"></line>
-                    </svg>
-                  </div>
-                  <div class="min-w-0">
-                    <div class="text-sm font-bold text-slate-100 group-hover:text-emerald-300 transition-colors">Recruitment (Oprec)</div>
-                    <div class="text-xs text-slate-400 truncate">Kelola folder Oprec, form registrasi, progres pendaftar, &amp; follow-up</div>
-                  </div>
-                </div>
-                <svg class="w-4 h-4 text-emerald-400 group-hover:translate-x-0.5 transition-transform shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="9 18 15 12 9 6"></polyline>
-                </svg>
-              </button>
-            </div>` : ''}
-
-            ${canPics ? `
-            <!-- Bottom Centralized Master Data Access: Data PIC -->
-            <div class="pt-1">
-              <button type="button" data-action="workspace-open-pic-data" class="w-full text-left group bg-canvas/90 hover:bg-surface border border-line hover:border-brand/50 rounded-xl px-4 py-3.5 flex items-center justify-between gap-3 transition-all">
-                <div class="flex items-center gap-3 min-w-0">
-                  <div class="w-9 h-9 rounded-lg bg-elevated border border-line-strong text-brand flex items-center justify-center shrink-0">
-                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                      <circle cx="9" cy="7" r="4"></circle>
-                      <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-                      <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-                    </svg>
-                  </div>
-                  <div class="min-w-0">
-                    <div class="text-sm font-bold text-slate-100 group-hover:text-brand-soft transition-colors">Data PIC</div>
-                    <div class="text-xs text-slate-400 truncate">Kelola master data, kontak, rekening, &amp; jadwal mingguan seluruh PIC</div>
-                  </div>
-                </div>
-                <div class="flex items-center gap-2 shrink-0">
-                  <span id="ws-pic-count-pill" class="font-mono text-[11px] font-bold px-2 py-0.5 rounded-md bg-elevated border border-line text-slate-300">${totalPics} PIC</span>
-                  <svg class="w-4 h-4 text-brand group-hover:translate-x-0.5 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="9 18 15 12 9 6"></polyline>
-                  </svg>
-                </div>
-              </button>
-            </div>` : ''}
-          </div>
+    <div class="max-w-6xl mx-auto py-4 sm:py-6 space-y-6">
+      <!-- Greeting & Date Hero Header -->
+      <div class="cv-card p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="space-y-1.5">
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-400">${escapeHtml(todayLabel)}</div>
+          <h1 class="font-display text-2xl sm:text-3xl font-bold text-white leading-tight">
+            ${escapeHtml(greeting)}, ${escapeHtml(firstName)}
+          </h1>
+          <p class="text-sm text-slate-400">Pilih modul operasional Campus Visit UMN yang ingin kamu kelola.</p>
         </div>
-
-        <!-- Right Column: Enlarged Glowing Cyan UMN Building Blueprint -->
-        <div class="lg:col-span-6 xl:col-span-7 flex flex-col items-center justify-center">
-          <div class="w-full max-w-[660px] relative select-none" aria-hidden="true">
-            <svg viewBox="0 0 600 520" class="w-full h-auto drop-shadow-[0_24px_60px_rgba(2,195,249,0.14)]" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <defs>
-                <radialGradient id="ws-glow" cx="50%" cy="50%" r="50%">
-                  <stop offset="0%" stop-color="#02c3f9" stop-opacity="0.16"/>
-                  <stop offset="65%" stop-color="#02c3f9" stop-opacity="0.03"/>
-                  <stop offset="100%" stop-color="#090B0E" stop-opacity="0"/>
-                </radialGradient>
-                <radialGradient id="ws-ground" cx="50%" cy="50%" r="50%">
-                  <stop offset="0%" stop-color="#02c3f9" stop-opacity="0.22"/>
-                  <stop offset="100%" stop-color="#02c3f9" stop-opacity="0"/>
-                </radialGradient>
-              </defs>
-
-              <!-- Soft Ambient Glow & Orbit Rings -->
-              <circle cx="300" cy="260" r="248" fill="url(#ws-glow)"/>
-              <circle cx="300" cy="260" r="236" stroke="#1E293B" stroke-width="1" opacity="0.6"/>
-              <circle cx="300" cy="260" r="204" stroke="#263345" stroke-width="1.2" stroke-dasharray="4 7" opacity="0.8"/>
-
-              <!-- Subtle Base Reflection Under Towers -->
-              <ellipse cx="300" cy="454" rx="205" ry="28" fill="url(#ws-ground)"/>
-
-              <!-- Floating Accent Orbit Dots -->
-              <circle cx="164" cy="54" r="3.8" fill="#02c3f9"/>
-              <circle cx="434" cy="60" r="3.8" fill="#02c3f9"/>
-              <circle cx="64" cy="264" r="3.8" fill="#02c3f9"/>
-              <circle cx="536" cy="252" r="3.4" fill="#38BDF8"/>
-
-              <!-- Glowing Cyan UMN Building Blueprint (Enlarged Hero Scale) -->
-              <image href="./umn-twin-towers.webp?v=5" x="78" y="28" width="444" height="460" preserveAspectRatio="xMidYMid meet" />
-
-              <!-- Floating Tile 1: Top-Left Cyan Rundown Monitor -->
-              <g>
-                <rect x="20" y="92" width="78" height="78" rx="18" fill="#0F2635" fill-opacity="0.92" stroke="#02c3f9" stroke-opacity="0.55" stroke-width="1.6"/>
-                <rect x="40" y="113" width="38" height="27" rx="5" stroke="#02c3f9" stroke-width="2.3"/>
-                <polyline points="46,126.5 52.5,126.5 56,120 60.5,133 64,126.5 71.5,126.5" stroke="#02c3f9" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
-                <line x1="51" y1="148" x2="67" y2="148" stroke="#02c3f9" stroke-width="2.3" stroke-linecap="round"/>
-              </g>
-
-              <!-- Floating Tile 2: Top-Right Orange Jadwal PIC -->
-              <g>
-                <rect x="476" y="76" width="78" height="78" rx="18" fill="#2A1D13" fill-opacity="0.92" stroke="#FB923C" stroke-opacity="0.55" stroke-width="1.6"/>
-                <rect x="498" y="100" width="34" height="32" rx="5" stroke="#FB923C" stroke-width="2.3"/>
-                <line x1="507" y1="94" x2="507" y2="104" stroke="#FB923C" stroke-width="2.3" stroke-linecap="round"/>
-                <line x1="523" y1="94" x2="523" y2="104" stroke="#FB923C" stroke-width="2.3" stroke-linecap="round"/>
-                <line x1="498" y1="110" x2="532" y2="110" stroke="#FB923C" stroke-width="2.1"/>
-                <circle cx="507" cy="119" r="1.7" fill="#FB923C"/>
-                <circle cx="515" cy="119" r="1.7" fill="#FB923C"/>
-                <circle cx="523" cy="119" r="1.7" fill="#FB923C"/>
-                <circle cx="507" cy="126" r="1.7" fill="#FB923C"/>
-                <circle cx="515" cy="126" r="1.7" fill="#FB923C"/>
-              </g>
-
-              <!-- Floating Tile 3: Bottom-Right Emerald Absensi PIC -->
-              <g>
-                <rect x="502" y="334" width="78" height="78" rx="18" fill="#0F2A21" fill-opacity="0.92" stroke="#34D399" stroke-opacity="0.55" stroke-width="1.6"/>
-                <rect x="525" y="355" width="32" height="38" rx="5" stroke="#34D399" stroke-width="2.3"/>
-                <rect x="533" y="349" width="16" height="9" rx="3" fill="#0F2A21" stroke="#34D399" stroke-width="2.1"/>
-                <polyline points="534,375 539,380.5 549,369.5" stroke="#34D399" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-              </g>
-            </svg>
-          </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="cv-badge cv-badge-navy">${escapeHtml(actorName)}</span>
         </div>
       </div>
+
+      ${isOffline ? `
+        <div class="rounded-xl bg-[#FEF3F2] border border-[#F04438]/40 px-4 py-3 flex items-center gap-2.5 text-xs sm:text-sm font-semibold text-[#B42318]">
+          ${cvIcon('wifiOff', 16)}
+          <span>Offline. Perubahan akan disinkronkan saat koneksi kembali.</span>
+        </div>
+      ` : ''}
+
+      <!-- Primary Operational Grid -->
+      <section class="space-y-3">
+        <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-400 px-0.5">Operasional Utama</h2>
+        <div class="cv-ws-grid">
+          <!-- Wide Featured Card: Rundown Monitor -->
+          <button type="button" data-action="workspace-open-monitor" class="cv-ws-card is-wide">
+            <div class="flex items-start justify-between gap-4">
+              <div class="flex items-start gap-3.5 min-w-0">
+                <span class="cv-ws-icon">${cvIcon('radio', 20)}</span>
+                <div class="min-w-0 space-y-1">
+                  <div class="text-base font-extrabold text-white">Rundown Monitor</div>
+                  <p class="text-xs sm:text-sm text-slate-400 leading-relaxed">
+                    Pantau jalannya rundown kegiatan di tiap ruangan secara real-time.
+                  </p>
+                </div>
+              </div>
+              <span class="text-slate-400 shrink-0">${cvIcon('chevronRight', 18)}</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 pt-3 border-t border-line/70 text-xs font-bold tnum">
+              <span class="cv-badge cv-badge-navy">${activeRooms.length} ruangan aktif</span>
+              <span class="cv-badge ${liveRooms.length > 0 ? 'cv-badge-success' : 'cv-badge-neutral'}">${liveRooms.length} live</span>
+              <span class="cv-badge ${delayedRooms.length > 0 ? 'cv-badge-danger' : 'cv-badge-neutral'}">${delayedRooms.length} delay</span>
+            </div>
+          </button>
+
+          ${canJadwal ? `
+            <button type="button" data-action="workspace-open-jadwal" class="cv-ws-card">
+              <div class="flex items-start justify-between gap-3">
+                <div class="flex items-start gap-3 min-w-0">
+                  <span class="cv-ws-icon">${cvIcon('calendar', 20)}</span>
+                  <div class="min-w-0 space-y-1">
+                    <div class="text-base font-bold text-white">Jadwal PIC</div>
+                    <p class="text-xs text-slate-400 leading-relaxed">Cek ketersediaan jadwal PIC berdasarkan tanggal &amp; jam acara.</p>
+                  </div>
+                </div>
+                <span class="text-slate-400 shrink-0">${cvIcon('chevronRight', 18)}</span>
+              </div>
+            </button>
+          ` : ''}
+
+          ${canAbsensi ? `
+            <button type="button" data-action="workspace-open-absensi" class="cv-ws-card">
+              <div class="flex items-start justify-between gap-3">
+                <div class="flex items-start gap-3 min-w-0">
+                  <span class="cv-ws-icon">${cvIcon('clipboard', 20)}</span>
+                  <div class="min-w-0 space-y-1">
+                    <div class="text-base font-bold text-white">${escapeHtml(recapTitle)}</div>
+                    <p class="text-xs text-slate-400 leading-relaxed">${escapeHtml(recapDesc)}</p>
+                  </div>
+                </div>
+                <span class="text-slate-400 shrink-0">${cvIcon('chevronRight', 18)}</span>
+              </div>
+            </button>
+          ` : ''}
+
+          ${canEdufair ? `
+            <button type="button" data-action="workspace-open-edufair" class="cv-ws-card">
+              <div class="flex items-start justify-between gap-3">
+                <div class="flex items-start gap-3 min-w-0">
+                  <span class="cv-ws-icon">${cvIcon('school', 20)}</span>
+                  <div class="min-w-0 space-y-1">
+                    <div class="text-base font-bold text-white">Edufair</div>
+                    <p class="text-xs text-slate-400 leading-relaxed">List Edufair, BS Transport &amp; rekap absensi sekolah.</p>
+                  </div>
+                </div>
+                <span class="text-slate-400 shrink-0">${cvIcon('chevronRight', 18)}</span>
+              </div>
+            </button>
+          ` : ''}
+
+          ${canRecruitment ? `
+            <button type="button" data-action="workspace-open-recruitment" class="cv-ws-card">
+              <div class="flex items-start justify-between gap-3">
+                <div class="flex items-start gap-3 min-w-0">
+                  <span class="cv-ws-icon">${cvIcon('userPlus', 20)}</span>
+                  <div class="min-w-0 space-y-1">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="text-base font-bold text-white">Recruitment (Oprec)</span>
+                      ${oprecMeta.loaded ? `<span class="cv-badge ${oprecMeta.isOpen ? 'cv-badge-success' : 'cv-badge-neutral'}">${oprecMeta.isOpen ? 'Dibuka' : 'Ditutup'}</span>` : ''}
+                    </div>
+                    <p class="text-xs text-slate-400 leading-relaxed">${escapeHtml(recSubText)}</p>
+                  </div>
+                </div>
+                <span class="text-slate-400 shrink-0">${cvIcon('chevronRight', 18)}</span>
+              </div>
+            </button>
+          ` : ''}
+
+          ${canPics ? `
+            <button type="button" data-action="workspace-open-pic-data" class="cv-ws-card">
+              <div class="flex items-start justify-between gap-3">
+                <div class="flex items-start gap-3 min-w-0">
+                  <span class="cv-ws-icon">${cvIcon('users', 20)}</span>
+                  <div class="min-w-0 space-y-1">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="text-base font-bold text-white">Data PIC</span>
+                      <span id="ws-pic-count-pill" class="cv-badge cv-badge-neutral tnum">${totalPics} PIC</span>
+                    </div>
+                    <p class="text-xs text-slate-400 leading-relaxed">Master data, kontak, rekening &amp; jadwal mingguan seluruh PIC.</p>
+                  </div>
+                </div>
+                <span class="text-slate-400 shrink-0">${cvIcon('chevronRight', 18)}</span>
+              </div>
+            </button>
+          ` : ''}
+        </div>
+      </section>
+
+      ${hasSelfPortal ? `
+        <!-- Personal Portal Quick Access (BPH / Ca-BPH) -->
+        <section class="space-y-3">
+          <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-400 px-0.5">Personal</h2>
+          <div class="cv-ws-grid">
+            <button type="button" data-action="member-open-attendance" class="cv-ws-card">
+              <div class="flex items-start justify-between gap-3">
+                <div class="flex items-start gap-3 min-w-0">
+                  <span class="cv-ws-icon">${cvIcon('checkCircle', 20)}</span>
+                  <div class="min-w-0 space-y-1">
+                    <div class="text-base font-bold text-white">Absensi</div>
+                    <p class="text-xs text-slate-400 leading-relaxed">Catat kehadiran &amp; pantau fee pribadi kamu.</p>
+                  </div>
+                </div>
+                <span class="text-slate-400 shrink-0">${cvIcon('chevronRight', 18)}</span>
+              </div>
+            </button>
+            <button type="button" data-action="member-open-profile" class="cv-ws-card">
+              <div class="flex items-start justify-between gap-3">
+                <div class="flex items-start gap-3 min-w-0">
+                  <span class="cv-ws-icon">${cvIcon('user', 20)}</span>
+                  <div class="min-w-0 space-y-1">
+                    <div class="text-base font-bold text-white">Profil Saya</div>
+                    <p class="text-xs text-slate-400 leading-relaxed">Profil, jadwal kuliah &amp; pengaturan password akun.</p>
+                  </div>
+                </div>
+                <span class="text-slate-400 shrink-0">${cvIcon('chevronRight', 18)}</span>
+              </div>
+            </button>
+          </div>
+        </section>
+      ` : ''}
     </div>
   `;
   wsEl.dataset.mounted = 'true';
-  wsEl.dataset.permSig = permSig;
 }
 
 // ---------- 7.0B. MOBILE BOTTOM NAVIGATION BAR (ADMIN / BPH / CA-BPH + MOBILE/APK ONLY, DYNAMIC DOM) ----------
@@ -378,6 +303,21 @@ function closeMobileMenuSheet() {
   }, 240);
 }
 
+function buildSheetRowHtml(item) {
+  return `
+    <button type="button" data-action="mobile-menu-sheet-nav" data-route="${item.route}"${item.active ? ' aria-current="page"' : ''}
+      class="camvis-sheet-row${item.active ? ' is-active' : ''}">
+      <div class="camvis-sheet-row-left">
+        <span class="camvis-sheet-icon-box">
+          ${item.icon}
+        </span>
+        <span class="camvis-sheet-row-label">${escapeHtml(item.label)}</span>
+      </div>
+      <span class="camvis-sheet-chevron">${cvIcon('chevronRight', 18)}</span>
+    </button>
+  `;
+}
+
 function openMobileMenuSheet() {
   if (!(state.isAdmin && isMobileOrStandalone())) return;
   const sheetRoot = document.getElementById('mobile-menu-sheet-root');
@@ -386,140 +326,43 @@ function openMobileMenuSheet() {
 
   const canViewKas = canViewUangKasLedger();
   const hasSelfPortal = canAccessSelfPortal();
-  const menuItems = [];
+  const operationalItems = [];
+  const personalItems = [];
 
   if (canViewKas) {
-    menuItems.push({
-      route: 'uang-kas',
-      label: 'Uang Kas',
-      active: state.view === 'uang-kas',
-      icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="2" y="6" width="20" height="12" rx="2"></rect>
-        <circle cx="12" cy="12" r="2.5"></circle>
-        <path d="M6 12h.01M18 12h.01"></path>
-      </svg>`
-    });
+    operationalItems.push({ route: 'uang-kas', label: 'Uang Kas', active: state.view === 'uang-kas', icon: cvIcon('dollar', 18) });
   }
-
   if (canAccessEdufair()) {
-    menuItems.push({
-      route: 'bs-edufair',
-      label: 'Edufair',
-      active: state.view === 'bs-edufair',
-      icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M14 22v-4a2 2 0 1 0-4 0v4"></path>
-        <path d="m18 10 4 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-8l4-2"></path>
-        <path d="M18 5v17"></path>
-        <path d="m4 6 8-4 8 4"></path>
-        <path d="M6 5v17"></path>
-        <circle cx="12" cy="9" r="2"></circle>
-      </svg>`
-    });
+    operationalItems.push({ route: 'bs-edufair', label: 'Edufair', active: state.view === 'bs-edufair', icon: cvIcon('school', 18) });
   }
-
   if (canAccessRecruitment()) {
-    menuItems.push({
-      route: 'recruitment',
-      label: 'Recruitment',
-      active: state.view === 'recruitment',
-      icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-        <circle cx="8.5" cy="7" r="4"></circle>
-        <line x1="20" y1="8" x2="20" y2="14"></line>
-        <line x1="23" y1="11" x2="17" y2="11"></line>
-      </svg>`
-    });
+    operationalItems.push({ route: 'recruitment', label: 'Recruitment', active: state.view === 'recruitment', icon: cvIcon('userPlus', 18) });
   }
-
   if (canViewRegulerRecap()) {
-    menuItems.push({
-      route: 'reguler',
-      label: 'Reguler',
-      active: state.view === 'reguler',
-      icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-        <line x1="16" y1="2" x2="16" y2="6"></line>
-        <line x1="8" y1="2" x2="8" y2="6"></line>
-        <line x1="3" y1="10" x2="21" y2="10"></line>
-        <path d="m9 16 2 2 4-4"></path>
-      </svg>`
-    });
+    operationalItems.push({ route: 'reguler', label: 'Reguler', active: state.view === 'reguler', icon: cvIcon('calendar', 18) });
   }
-
   if (hasPermission('picsRead')) {
-    menuItems.push({
-      route: 'pic-data',
-      label: 'Data PIC',
-      active: state.view === 'pic-data' || state.view === 'pic-detail',
-      icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M18 21a8 8 0 0 0-16 0"></path>
-        <circle cx="10" cy="8" r="5"></circle>
-        <path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3"></path>
-      </svg>`
-    });
+    operationalItems.push({ route: 'pic-data', label: 'Data PIC', active: state.view === 'pic-data' || state.view === 'pic-detail', icon: cvIcon('users', 18) });
   }
-
   if (isMasterUser()) {
-    menuItems.push({
+    operationalItems.push({
       route: 'accounts',
-      label: 'Accounts',
+      label: 'Account Management',
       active: state.view === 'accounts' || state.view === 'account-detail' || state.view === 'account-logs',
-      icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-      </svg>`
+      icon: cvIcon('shield', 18)
     });
   }
 
   if (hasSelfPortal) {
-    menuItems.push({
-      route: 'my-attendance',
-      label: 'Absensi Saya',
-      active: state.view === 'my-attendance',
-      icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M8 2v4"></path>
-        <path d="M16 2v4"></path>
-        <rect width="18" height="18" x="3" y="4" rx="2"></rect>
-        <path d="M3 10h18"></path>
-        <path d="m9 16 2 2 4-4"></path>
-      </svg>`
-    });
+    personalItems.push({ route: 'my-attendance', label: 'Absensi Saya', active: state.view === 'my-attendance', icon: cvIcon('clipboard', 18) });
     if (canSubmitOwnUangKasPayment()) {
-      menuItems.push({
-        route: 'my-uang-kas',
-        label: 'Uang Kas Saya',
-        active: state.view === 'my-uang-kas',
-        icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="2" y="6" width="20" height="12" rx="2"></rect>
-          <circle cx="12" cy="12" r="2.5"></circle>
-          <path d="M6 12h.01M18 12h.01"></path>
-        </svg>`
-      });
+      personalItems.push({ route: 'my-uang-kas', label: 'Uang Kas Saya', active: state.view === 'my-uang-kas', icon: cvIcon('dollar', 18) });
     }
-    menuItems.push({
-      route: 'my-profile',
-      label: 'Profil Saya',
-      active: state.view === 'my-profile',
-      icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="12" cy="8" r="5"></circle>
-        <path d="M20 21a8 8 0 0 0-16 0"></path>
-      </svg>`
-    });
+    personalItems.push({ route: 'my-profile', label: 'Profil Saya', active: state.view === 'my-profile', icon: cvIcon('user', 18) });
   }
 
-  const rowsHtml = menuItems.map((item) => `
-    <button type="button" data-action="mobile-menu-sheet-nav" data-route="${item.route}"${item.active ? ' aria-current="page"' : ''}
-      class="camvis-sheet-row${item.active ? ' is-active' : ''}">
-      <div class="camvis-sheet-row-left">
-        <span class="camvis-sheet-icon-box">
-          ${item.icon}
-        </span>
-        <span class="camvis-sheet-row-label">${item.label}</span>
-      </div>
-      <svg class="camvis-sheet-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-        <path d="m9 18 6-6-6-6"></path>
-      </svg>
-    </button>
-  `).join('');
+  const actorName = isMasterUser() ? 'Master Camvis' : getActorLabel();
+  const roleLabel = isMasterUser() ? 'Mode Master' : (state.accountRole === 'bph' ? 'BPH' : (state.accountRole === 'ca-bph' ? 'Ca-BPH' : 'Admin'));
 
   sheetRoot.innerHTML = `
     <div class="camvis-sheet-root">
@@ -530,15 +373,31 @@ function openMobileMenuSheet() {
           <div class="camvis-sheet-header-row">
             <h2 class="camvis-sheet-title">Menu</h2>
             <button type="button" data-action="mobile-menu-sheet-close" aria-label="Tutup Menu" class="camvis-sheet-close">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M18 6 6 18"></path>
-                <path d="m6 6 12 12"></path>
-              </svg>
+              ${cvIcon('x', 18)}
             </button>
           </div>
         </div>
-        <div class="camvis-sheet-list">
-          ${rowsHtml}
+        <div class="camvis-sheet-list space-y-1">
+          ${operationalItems.length > 0 ? `
+            <div class="cv-sheet-group-label">Operasional</div>
+            ${operationalItems.map(buildSheetRowHtml).join('')}
+          ` : ''}
+          ${personalItems.length > 0 ? `
+            <div class="cv-sheet-group-label">Personal</div>
+            ${personalItems.map(buildSheetRowHtml).join('')}
+          ` : ''}
+          <div class="cv-sheet-identity">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-9 h-9 rounded-full bg-[#012750] text-[#F2C94C] text-xs font-extrabold inline-flex items-center justify-center shrink-0">
+                ${escapeHtml(getInitials(actorName))}
+              </span>
+              <div class="min-w-0">
+                <div class="text-sm font-bold text-white truncate">${escapeHtml(actorName)}</div>
+                <div class="text-xs text-slate-400 truncate">${escapeHtml(state.user?.email || roleLabel)}</div>
+              </div>
+            </div>
+            <span class="cv-badge cv-badge-navy shrink-0">${escapeHtml(roleLabel)}</span>
+          </div>
         </div>
       </div>
     </div>
@@ -608,7 +467,7 @@ function renderMobileBottomNav() {
   if (!shouldMount) {
     root.innerHTML = '';
     closeMobileMenuSheet();
-    document.body.classList.remove('pb-24');
+    document.body.classList.remove('pb-24', 'has-mobile-bnav');
     if (toastContainer) {
       toastContainer.classList.remove('bottom-24');
       toastContainer.classList.add('bottom-5');
@@ -616,7 +475,7 @@ function renderMobileBottomNav() {
     return;
   }
 
-  document.body.classList.add('pb-24');
+  document.body.classList.add('pb-24', 'has-mobile-bnav');
   if (toastContainer) {
     toastContainer.classList.remove('bottom-5');
     toastContainer.classList.add('bottom-24');
@@ -631,19 +490,15 @@ function renderMobileBottomNav() {
     'my-profile', 'my-attendance', 'my-uang-kas'
   ].includes(state.view);
 
-  // Unified 4-tab mobile layout for BPH, Ca-BPH, Admin, Master: Monitor | Jadwal | Rekap | Menu (+ Bottom Sheet)
+  const activeRoomCount = filterRoomsForCurrentUser(getActiveRoomList()).length;
+
   const compactTabs = [
     {
       action: 'bottom-nav-monitor',
       label: 'Monitor',
       active: isMonitorActive,
-      icon: `<svg class="camvis-compact-bnav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="12" cy="10" r="1"></circle>
-        <path d="M22 12v3a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"></path>
-        <path d="M12 17v4"></path>
-        <path d="M8 21h8"></path>
-        <circle cx="19" cy="5" r="2"></circle>
-      </svg>`
+      badge: activeRoomCount,
+      icon: cvIcon('radio', 20)
     }
   ];
 
@@ -652,34 +507,16 @@ function renderMobileBottomNav() {
       action: 'bottom-nav-jadwal',
       label: 'Jadwal',
       active: isJadwalActive,
-      icon: `<svg class="camvis-compact-bnav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M8 2v4"></path>
-        <path d="M16 2v4"></path>
-        <rect width="18" height="18" x="3" y="4" rx="2"></rect>
-        <path d="M3 10h18"></path>
-        <path d="M8 14h.01"></path>
-        <path d="M12 14h.01"></path>
-        <path d="M16 14h.01"></path>
-        <path d="M8 18h.01"></path>
-        <path d="M12 18h.01"></path>
-        <path d="M16 18h.01"></path>
-      </svg>`
+      icon: cvIcon('calendar', 20)
     });
   }
 
   if (hasPermission('picAttendanceRead')) {
     compactTabs.push({
       action: 'bottom-nav-absensi',
-      label: 'Absensi',
+      label: canAccessSelfPortal() ? 'Rekap' : 'Absensi',
       active: isAbsensiActive,
-      icon: `<svg class="camvis-compact-bnav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-        <rect width="8" height="4" x="8" y="2" rx="1" ry="1"></rect>
-        <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path>
-        <path d="M12 11h4"></path>
-        <path d="M12 16h4"></path>
-        <path d="M8 11h.01"></path>
-        <path d="M8 16h.01"></path>
-      </svg>`
+      icon: cvIcon('clipboard', 20)
     });
   }
 
@@ -687,25 +524,22 @@ function renderMobileBottomNav() {
     action: 'mobile-menu-sheet-open',
     label: 'Menu',
     active: isMenuActive,
-    icon: `<svg class="camvis-compact-bnav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-      <rect width="7" height="7" x="3" y="3" rx="1"></rect>
-      <rect width="7" height="7" x="14" y="3" rx="1"></rect>
-      <rect width="7" height="7" x="14" y="14" rx="1"></rect>
-      <rect width="7" height="7" x="3" y="14" rx="1"></rect>
-    </svg>`
+    icon: cvIcon('menu', 20)
   });
 
   const compactHtml = compactTabs.map((t) => `
-    <button type="button" data-action="${t.action}"${t.active ? ' aria-current="page"' : ''} class="camvis-compact-bnav-btn${t.active ? ' is-active' : ''}">
-      ${t.icon}
-      <span class="camvis-compact-bnav-label">${t.label}</span>
-      ${t.active ? '<span class="camvis-compact-bnav-bar"></span>' : ''}
+    <button type="button" data-action="${t.action}"${t.active ? ' aria-current="page"' : ''} class="cv-bnav-btn${t.active ? ' is-active' : ''}">
+      <span class="relative inline-flex items-center justify-center">
+        ${t.icon}
+        ${typeof t.badge === 'number' && t.badge > 0 ? `<span class="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#F2C94C] text-[#012750] text-[10px] font-extrabold leading-4 text-center tnum">${t.badge}</span>` : ''}
+      </span>
+      <span class="cv-bnav-label">${escapeHtml(t.label)}</span>
     </button>
   `).join('');
 
   root.innerHTML = `
-    <nav aria-label="Navigasi Bawah" class="camvis-compact-bnav">
-      <div class="camvis-compact-bnav-inner" style="grid-template-columns:repeat(${compactTabs.length},minmax(0,1fr));">
+    <nav aria-label="Navigasi Bawah" class="cv-bottom-nav">
+      <div class="cv-bnav-inner" style="grid-template-columns:repeat(${compactTabs.length},minmax(0,1fr));">
         ${compactHtml}
       </div>
     </nav>
@@ -717,75 +551,27 @@ function renderMemberMobileBottomNav() {
   const toastContainer = document.getElementById('toast-container');
   if (!root || !isMemberUser() || !isMobileOrStandalone()) return;
 
-  document.body.classList.add('pb-24');
+  document.body.classList.add('pb-24', 'has-mobile-bnav');
   if (toastContainer) {
     toastContainer.classList.remove('bottom-5');
     toastContainer.classList.add('bottom-24');
   }
 
   const tabs = [
-    {
-      action: 'bottom-nav-monitor',
-      label: 'Monitor',
-      active: state.view === 'monitor' || state.view === 'room',
-      icon: `<svg class="camvis-compact-bnav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="2" y="3" width="20" height="14" rx="2"></rect>
-        <line x1="8" y1="21" x2="16" y2="21"></line>
-        <line x1="12" y1="17" x2="12" y2="21"></line>
-      </svg>`
-    },
-    {
-      action: 'member-open-edufair',
-      label: 'Edufair',
-      active: state.view === 'my-edufair',
-      icon: `<svg class="camvis-compact-bnav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M14 22v-4a2 2 0 1 0-4 0v4"></path>
-        <path d="m18 10 4 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-8l4-2"></path>
-        <path d="M18 5v17"></path>
-        <path d="m4 6 8-4 8 4"></path>
-        <path d="M6 5v17"></path>
-        <circle cx="12" cy="9" r="2"></circle>
-      </svg>`
-    },
-    {
-      action: 'member-open-attendance',
-      label: 'Absensi',
-      active: state.view === 'my-attendance',
-      icon: `<svg class="camvis-compact-bnav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
-        <rect x="9" y="3" width="6" height="4" rx="1"></rect>
-        <polyline points="9 14 11 16 15 12"></polyline>
-      </svg>`
-    },
-    {
-      action: 'member-open-uang-kas',
-      label: 'Uang Kas',
-      active: state.view === 'my-uang-kas',
-      icon: `<svg class="camvis-compact-bnav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="2" y="6" width="20" height="12" rx="2"></rect>
-        <circle cx="12" cy="12" r="2.5"></circle>
-        <path d="M6 12h.01M18 12h.01"></path>
-      </svg>`
-    },
-    {
-      action: 'member-open-profile',
-      label: 'Profile',
-      active: state.view === 'my-profile',
-      icon: `<svg class="camvis-compact-bnav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-        <circle cx="12" cy="7" r="4"></circle>
-      </svg>`
-    }
+    { action: 'bottom-nav-monitor', label: 'Monitor', active: state.view === 'monitor' || state.view === 'room', icon: cvIcon('radio', 20) },
+    { action: 'member-open-edufair', label: 'Edufair', active: state.view === 'my-edufair', icon: cvIcon('school', 20) },
+    { action: 'member-open-attendance', label: 'Absensi', active: state.view === 'my-attendance', icon: cvIcon('clipboard', 20) },
+    { action: 'member-open-uang-kas', label: 'Uang Kas', active: state.view === 'my-uang-kas', icon: cvIcon('dollar', 20) },
+    { action: 'member-open-profile', label: 'Profile', active: state.view === 'my-profile', icon: cvIcon('user', 20) }
   ];
 
   root.innerHTML = `
-    <nav aria-label="Navigasi Bawah Member" class="camvis-compact-bnav">
-      <div class="camvis-compact-bnav-inner" data-cols="5" style="grid-template-columns:repeat(5,minmax(0,1fr));">
+    <nav aria-label="Navigasi Bawah Member" class="cv-bottom-nav">
+      <div class="cv-bnav-inner" data-cols="5" style="grid-template-columns:repeat(5,minmax(0,1fr));">
         ${tabs.map((t) => `
-          <button type="button" data-action="${t.action}"${t.active ? ' aria-current="page"' : ''} class="camvis-compact-bnav-btn${t.active ? ' is-active' : ''}">
+          <button type="button" data-action="${t.action}"${t.active ? ' aria-current="page"' : ''} class="cv-bnav-btn${t.active ? ' is-active' : ''}">
             ${t.icon}
-            <span class="camvis-compact-bnav-label">${t.label}</span>
-            ${t.active ? '<span class="camvis-compact-bnav-bar"></span>' : ''}
+            <span class="cv-bnav-label">${escapeHtml(t.label)}</span>
           </button>
         `).join('')}
       </div>

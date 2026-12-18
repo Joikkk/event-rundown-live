@@ -84,11 +84,14 @@ import {
   calculateDelayMinutes,
   checkItemGap,
   clampText,
+  closeConfirmModal,
   closeModal,
+  cvIcon,
   escapeHtml,
   filterRoomsForCurrentUser,
   getActiveRoomList,
   getHistoryRoomList,
+  getInitials,
   getSortedItems,
   handleWriteError,
   hideGlobalAlert,
@@ -189,16 +192,29 @@ function extractClipboardImageFile(clipData, prefix) {
 // Connection Status
 onValue(ref(db, '.info/connected'), (snap) => {
   state.connected = snap.val() === true;
+  const iconWrap = document.getElementById('sync-icon-wrap');
   const dot = document.getElementById('sync-dot');
   const txt = document.getElementById('sync-text');
   if (state.connected) {
-    dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-live-dot';
-    txt.textContent = 'LIVE SYNC';
-    txt.className = 'hidden sm:inline tracking-wide uppercase text-[11px] text-emerald-300 font-bold';
+    if (iconWrap) {
+      iconWrap.className = 'inline-flex items-center text-[#5FD3A0]';
+      iconWrap.innerHTML = cvIcon('wifi', 14);
+    }
+    if (dot) dot.className = 'hidden w-2 h-2 rounded-full bg-emerald-400 animate-live-dot';
+    if (txt) {
+      txt.textContent = 'LIVE SYNC';
+      txt.className = 'sr-only sm:not-sr-only tracking-wide uppercase text-[11px] text-[#5FD3A0] font-bold';
+    }
   } else {
-    dot.className = 'w-2 h-2 rounded-full bg-orange-400';
-    txt.textContent = 'OFFLINE';
-    txt.className = 'hidden sm:inline tracking-wide uppercase text-[11px] text-orange-300 font-bold';
+    if (iconWrap) {
+      iconWrap.className = 'inline-flex items-center text-[#FF9C94]';
+      iconWrap.innerHTML = cvIcon('wifiOff', 14);
+    }
+    if (dot) dot.className = 'hidden w-2 h-2 rounded-full bg-orange-400';
+    if (txt) {
+      txt.textContent = 'OFFLINE';
+      txt.className = 'sr-only sm:not-sr-only tracking-wide uppercase text-[11px] text-[#FF9C94] font-bold';
+    }
   }
 });
 
@@ -355,6 +371,8 @@ function purgeProtectedDOM() {
   if (recModalRoot) recModalRoot.innerHTML = '';
   const fbModalRoot = document.getElementById('fb-editor-modal-root');
   if (fbModalRoot) fbModalRoot.innerHTML = '';
+  const applyModalRoot = document.getElementById('apply-modal-root');
+  if (applyModalRoot) applyModalRoot.innerHTML = '';
   document.getElementById('cv-preview-modal-root')?.remove();
   document.body.classList.remove('cv-print-active');
   const picFormMount = document.getElementById('pic-form-mount');
@@ -1199,6 +1217,7 @@ function updateAuthUI() {
   const btnLogin = document.getElementById('btn-open-login');
   const adminBar = document.getElementById('admin-user-bar');
   const emailLabel = document.getElementById('admin-email-label');
+  const avatarEl = document.getElementById('admin-avatar-initials');
   const modePill = document.getElementById('header-mode-pill');
   const brandBtn = document.getElementById('btn-brand-home');
   const btnMasterAccounts = document.getElementById('btn-master-accounts');
@@ -1213,48 +1232,51 @@ function updateAuthUI() {
   if (isSignedIn) {
     btnLogin.classList.add('d-none');
     adminBar.classList.remove('d-none');
-    emailLabel.textContent = masterActive ? 'Master' : (applicantActive ? (state.applicantData?.fullName || state.user?.email || 'Pendaftar') : getActorLabel());
-    emailLabel.title = state.user?.email || '';
+    const actorDisplayName = masterActive
+      ? 'Master Camvis'
+      : (applicantActive ? (state.applicantData?.fullName || state.user?.email || 'Pendaftar') : getActorLabel());
+    emailLabel.textContent = actorDisplayName;
+    emailLabel.title = state.user?.email || actorDisplayName;
+    if (avatarEl) {
+      avatarEl.textContent = getInitials(actorDisplayName);
+    }
 
     if (masterActive) {
-      modePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span><span class="text-amber-300">Mode Master</span>`;
-      modePill.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-500/15 border border-amber-400/50 text-[11px] font-bold tracking-wide uppercase shadow-[0_0_16px_rgba(245,158,11,0.16)]';
+      modePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-[#F2C94C]"></span><span>Mode Master</span>`;
+      modePill.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F2C94C]/20 border border-[#F2C94C]/55 text-[#FFF8E1] text-[11px] font-bold tracking-wide uppercase';
       modePill.title = 'Mode Master Aktif (Full Control)';
     } else if (applicantActive) {
-      modePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span><span class="text-emerald-300">Pendaftar</span>`;
-      modePill.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-500/15 border border-emerald-400/45 text-[11px] font-bold tracking-wide uppercase';
+      modePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-[#F2C94C]"></span><span>Pendaftar</span>`;
+      modePill.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F2C94C] text-[#012750] text-[11px] font-extrabold tracking-wide uppercase';
       modePill.title = 'Akun Pendaftar Open Recruitment';
     } else if (memberActive) {
-      if (state.accountRole === 'ex-bph') {
-        modePill.innerHTML = `<span class="w-2 h-2 rounded-full role-dot-exbph"></span><span>Ex-BPH</span>`;
-        modePill.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md role-badge-exbph text-[11px] font-bold tracking-wide uppercase';
-        modePill.title = `Akun Ex-BPH — ${getActorLabel()}`;
-      } else {
-        modePill.innerHTML = `<span class="w-2 h-2 rounded-full role-dot-member"></span><span>Member</span>`;
-        modePill.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md role-badge-member text-[11px] font-bold tracking-wide uppercase';
-        modePill.title = `Akun Member (PIC) — ${getActorLabel()}`;
-      }
+      const mLabel = state.accountRole === 'ex-bph' ? 'Ex-BPH' : 'Member';
+      modePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-[#5FD3A0]"></span><span>${mLabel}</span>`;
+      modePill.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 border border-white/25 text-white text-[11px] font-bold tracking-wide uppercase';
+      modePill.title = `Akun ${mLabel} — ${getActorLabel()}`;
     } else if (caBphActive) {
-      modePill.innerHTML = `<span class="w-2 h-2 rounded-full role-dot-cabph"></span><span>Ca-BPH</span>`;
-      modePill.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md role-badge-cabph text-[11px] font-bold tracking-wide uppercase';
+      modePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-[#5FD3A0]"></span><span>Ca-BPH</span>`;
+      modePill.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 border border-white/25 text-white text-[11px] font-bold tracking-wide uppercase';
       modePill.title = `Ca-BPH — ${getActorLabel()}`;
     } else if (bphActive) {
-      modePill.innerHTML = `<span class="w-2 h-2 rounded-full role-dot-bph"></span><span>BPH</span>`;
-      modePill.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md role-badge-bph text-[11px] font-bold tracking-wide uppercase';
+      modePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-[#5FD3A0]"></span><span>BPH</span>`;
+      modePill.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 border border-white/25 text-white text-[11px] font-bold tracking-wide uppercase';
       modePill.title = `BPH — ${getActorLabel()}`;
     } else {
-      modePill.innerHTML = `<span class="w-2 h-2 rounded-full role-dot-admin"></span><span>Mode Admin</span>`;
-      modePill.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md role-badge-admin text-[11px] font-bold tracking-wide uppercase';
+      modePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-[#5FD3A0]"></span><span>Mode Admin</span>`;
+      modePill.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 border border-white/25 text-white text-[11px] font-bold tracking-wide uppercase';
       modePill.title = `Mode Admin Aktif (${getActorLabel()})`;
     }
     if (brandBtn) {
-      brandBtn.title = (memberActive || caBphActive || isMobileOrStandalone()) ? 'Rundown Monitor' : 'Kembali ke Camvis Workspace';
+      brandBtn.title = applicantActive
+        ? 'Ringkasan Pendaftaran'
+        : ((memberActive || caBphActive || isMobileOrStandalone()) ? 'Rundown Monitor' : 'Kembali ke Camvis Workspace');
     }
   } else {
     btnLogin.classList.remove('d-none');
     adminBar.classList.add('d-none');
-    modePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-slate-400"></span><span>Mode Viewer</span>`;
-    modePill.className = 'hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-elevated border border-line text-[11px] font-bold tracking-wide uppercase text-slate-300';
+    modePill.innerHTML = `<span class="w-2 h-2 rounded-full bg-white/60"></span><span>Mode Viewer</span>`;
+    modePill.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/12 border border-white/20 text-white text-[11px] font-bold tracking-wide uppercase';
     modePill.title = 'Mode Viewer (Publik)';
     if (brandBtn) {
       brandBtn.title = 'Beranda Camvis';
@@ -1274,16 +1296,28 @@ function updateAuthUI() {
     el.classList.toggle('d-none', !masterActive);
   });
 
-  // Simplify topbar exclusively for Pendaftar (hide theme toggle, Live Sync, clock)
-  ['btn-theme-toggle', 'sync-indicator', 'header-clock-box'].forEach((id) => {
-    document.getElementById(id)?.classList.toggle('d-none', applicantActive);
+  // Simplify topbar exclusively for Pendaftar (hide theme toggles, Live Sync, clock)
+  ['theme-seg-desktop', 'btn-theme-toggle', 'sync-indicator', 'header-clock-box'].forEach((id) => {
+    const node = document.getElementById(id);
+    if (!node) return;
+    if (id === 'theme-seg-desktop') {
+      node.classList.toggle('md:inline-flex', !applicantActive);
+      node.classList.toggle('d-none', applicantActive);
+    } else if (id === 'header-clock-box') {
+      node.classList.toggle('sm:flex', !applicantActive);
+      node.classList.toggle('d-none', applicantActive);
+    } else {
+      node.classList.toggle('d-none', applicantActive);
+    }
   });
 
-  // Activate 3-section grouped desktop sidebar exclusively for Ca-BPH & BPH
-  const isGroupedSidebarRole = caBphActive || bphActive;
-  const desktopNavEl = document.getElementById('desktop-main-nav');
-  if (desktopNavEl) {
-    desktopNavEl.classList.toggle('is-grouped-rail', isGroupedSidebarRole);
+  // Show Personal sidebar group & Workspace footer link cleanly per role
+  const personalGroup = document.getElementById('rail-group-personal');
+  if (personalGroup) personalGroup.classList.toggle('d-none', !selfPortalActive);
+
+  const backWsBtn = document.getElementById('nav-back-workspace');
+  if (backWsBtn) {
+    backWsBtn.classList.toggle('d-none', !(state.isAdmin && !isCaBphUser()));
   }
 
   // Distinguish management "Recap Absensi" from personal "Absensi" for BPH / Ca-BPH
@@ -1312,12 +1346,8 @@ function updateAuthUI() {
 
   if (btnMasterAccounts) {
     const isAccountsView = state.view === 'accounts' || state.view === 'account-detail' || state.view === 'account-logs';
-    btnMasterAccounts.classList.toggle('bg-amber-400', masterActive && isAccountsView);
-    btnMasterAccounts.classList.toggle('text-slate-950', masterActive && isAccountsView);
-    btnMasterAccounts.classList.toggle('border-amber-300', masterActive && isAccountsView);
-    btnMasterAccounts.classList.toggle('bg-amber-500/15', !(masterActive && isAccountsView));
-    btnMasterAccounts.classList.toggle('text-amber-300', !(masterActive && isAccountsView));
-    btnMasterAccounts.classList.toggle('border-amber-400/50', !(masterActive && isAccountsView));
+    btnMasterAccounts.classList.toggle('ring-2', masterActive && isAccountsView);
+    btnMasterAccounts.classList.toggle('ring-white', masterActive && isAccountsView);
   }
 
   // Fine-grained RBAC visibility overrides for logged-in Admin / BPH / Ca-BPH accounts
@@ -2055,12 +2085,11 @@ function closeTopActiveOverlay() {
   // 2. Confirm modal (highest priority)
   const confirmModal = document.getElementById('modal-confirm');
   if (confirmModal && !confirmModal.classList.contains('d-none')) {
-    state.confirmCallback = null;
-    closeModal('modal-confirm');
+    closeConfirmModal();
     return true;
   }
-  // 3. Dynamic modal containers (Recruitment, Form Builder, Accounts, Calendar popups)
-  const dynamicRoots = ['fb-editor-modal-root', 'rec-modal-root', 'account-modal-root'];
+  // 3. Dynamic modal containers (Recruitment, Form Builder, Accounts, Applicant Portal, Calendar popups)
+  const dynamicRoots = ['apply-modal-root', 'fb-editor-modal-root', 'rec-modal-root', 'account-modal-root'];
   for (const rid of dynamicRoots) {
     const r = document.getElementById(rid);
     if (r && r.children.length > 0) {
@@ -2146,7 +2175,7 @@ window.addEventListener('camvis:overlay-open', () => {
 });
 
 // Observe dynamic modal roots & bottom sheet so opening them pushes a mobile back entry
-['mobile-menu-sheet-root', 'rec-modal-root', 'fb-editor-modal-root', 'account-modal-root'].forEach((rid) => {
+['mobile-menu-sheet-root', 'apply-modal-root', 'rec-modal-root', 'fb-editor-modal-root', 'account-modal-root'].forEach((rid) => {
   const el = document.getElementById(rid);
   if (!el || typeof MutationObserver === 'undefined') return;
   let hadChildren = el.children.length > 0;
@@ -2295,11 +2324,12 @@ function renderAll() {
   const isMemberPortalActive = isMemberProfileActive || isMemberAttendanceActive || isMemberUangKasActive || isMemberEdufairActive;
   const isRundownModule = state.view === 'monitor' || state.view === 'room' || isHistoryActive;
 
-  // Hide app chrome (top bar & footer) on Full-Screen Login Page & keep Login strictly Dark Mode
+  // Hide app chrome (top bar & footer) on Full-Screen Login Page & enforce strict Light Mode on Auth & Applicant Portal
   const topHeader = document.querySelector('header.camvis-top-bar');
   if (topHeader) topHeader.classList.toggle('d-none', isLoginView);
   document.body.classList.toggle('is-login-page', isLoginView);
-  const targetTheme = isLoginView ? 'dark' : (userPreferredTheme || 'light');
+  document.body.classList.toggle('is-apply-page', isApplyActive);
+  const targetTheme = (isLoginView || isApplyActive) ? 'light' : (userPreferredTheme || 'light');
   if (document.documentElement.dataset.theme !== targetTheme) {
     applyTheme(targetTheme, { persist: false, animate: false });
   }
@@ -2515,16 +2545,16 @@ function setNavBtnStyle(id, active) {
   } else {
     el.removeAttribute('aria-current');
   }
-  if (el.classList.contains('camvis-rail-item')) {
+  if (el.classList.contains('cv-nav-item') || el.classList.contains('camvis-rail-item')) {
     el.classList.toggle('is-active', isActive);
     return;
   }
   if (isActive) {
-    el.classList.add('bg-elevated', 'text-white', 'border', 'border-line-strong');
-    el.classList.remove('text-slate-400', 'hover:text-white', 'hover:bg-elevated/50', 'border-transparent');
+    el.classList.add('bg-white/20', 'text-white', 'border', 'border-white/30');
+    el.classList.remove('text-white/70', 'hover:text-white', 'hover:bg-white/10', 'border-transparent');
   } else {
-    el.classList.remove('bg-elevated', 'text-white', 'border-line-strong');
-    el.classList.add('text-slate-400', 'hover:text-white', 'hover:bg-elevated/50', 'border-transparent');
+    el.classList.remove('bg-white/20', 'text-white', 'border-white/30');
+    el.classList.add('text-white/70', 'hover:text-white', 'hover:bg-white/10', 'border-transparent');
   }
 }
 
@@ -2540,27 +2570,28 @@ function syncMetaThemeColor() {
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (!metaTheme) return;
   const isLight = document.documentElement.dataset.theme === 'light';
-  metaTheme.setAttribute('content', isLight ? '#EDE8DF' : '#040A14');
+  metaTheme.setAttribute('content', isLight ? '#012750' : '#0A1729');
 }
 
 function triggerThemeTransition() {
   const root = document.documentElement;
   root.classList.add('camvis-theme-transition');
-  // Force style flush so starting colors are committed before flipping attributes
   void root.offsetWidth;
   clearTimeout(themeTransitionTimer);
   themeTransitionTimer = setTimeout(() => {
     root.classList.remove('camvis-theme-transition');
-  }, 380);
+  }, 260);
 }
 
 function applyTheme(mode, { persist = true, animate = false } = {}) {
   const isLight = mode === 'light';
+  const target = isLight ? 'light' : 'dark';
   const root = document.documentElement;
   if (animate) triggerThemeTransition();
-  root.dataset.theme = isLight ? 'light' : 'dark';
-  root.dataset.uiStyle = 'glassmorphism';
+  root.dataset.theme = target;
+  root.dataset.uiStyle = 'camvis';
   root.classList.toggle('dark', !isLight);
+  root.classList.toggle('theme-dark', !isLight);
 
   syncMetaThemeColor();
 
@@ -2576,9 +2607,15 @@ function applyTheme(mode, { persist = true, animate = false } = {}) {
     btn.setAttribute('title', isLight ? 'Beralih ke Dark Mode' : 'Beralih ke White Mode');
   }
 
+  document.querySelectorAll('[data-set-theme]').forEach((segBtn) => {
+    const active = segBtn.dataset.setTheme === target;
+    segBtn.classList.toggle('is-active', active);
+    segBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+
   if (persist) {
     try {
-      localStorage.setItem(THEME_STORAGE_KEY, isLight ? 'light' : 'dark');
+      localStorage.setItem(THEME_STORAGE_KEY, target);
     } catch (_) {}
   }
 }
@@ -2590,17 +2627,28 @@ let userPreferredTheme = 'light';
   try {
     const raw = localStorage.getItem(THEME_STORAGE_KEY);
     if (raw === 'light' || raw === 'dark') saved = raw;
-    localStorage.setItem(UI_STYLE_STORAGE_KEY, 'glassmorphism');
+    localStorage.setItem(UI_STYLE_STORAGE_KEY, 'camvis');
   } catch (_) {}
   userPreferredTheme = saved;
-  document.documentElement.dataset.uiStyle = 'glassmorphism';
+  document.documentElement.dataset.uiStyle = 'camvis';
   const h = (window.location.hash || '').toLowerCase();
-  const isInitialLoginHash = !h || h === '#' || h === '#login' || h === '#daftar';
-  applyTheme(isInitialLoginHash ? 'dark' : saved, { persist: false, animate: false });
+  const isInitialPublicOrPortalHash = !h || h === '#' || h === '#login' || h === '#daftar' || h === '#apply';
+  applyTheme(isInitialPublicOrPortalHash ? 'light' : saved, { persist: false, animate: false });
 })();
 
 document.getElementById('btn-theme-toggle')?.addEventListener('click', () => {
+  if (document.body.classList.contains('is-login-page') || document.body.classList.contains('is-apply-page')) return;
   const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+  userPreferredTheme = next;
+  applyTheme(next, { persist: true, animate: true });
+});
+
+document.addEventListener('click', (e) => {
+  const segBtn = e.target.closest('[data-set-theme]');
+  if (!segBtn) return;
+  if (document.body.classList.contains('is-login-page') || document.body.classList.contains('is-apply-page')) return;
+  const next = segBtn.dataset.setTheme === 'dark' ? 'dark' : 'light';
+  if (document.documentElement.dataset.theme === next) return;
   userPreferredTheme = next;
   applyTheme(next, { persist: true, animate: true });
 });
@@ -2639,6 +2687,7 @@ if (retryLoadBtn) {
 document.getElementById('btn-master-accounts').addEventListener('click', () => {
   if (isMasterUser()) navigateTo('accounts');
 });
+document.getElementById('nav-back-workspace')?.addEventListener('click', () => navigateTo('workspace'));
 
 // Live gap check in Item Modal
 document.getElementById('item-input-start').addEventListener('input', updateItemGapWarningUI);
@@ -2714,12 +2763,16 @@ document.getElementById('btn-empty-login').addEventListener('click', () => {
 });
 
 document.getElementById('btn-logout').addEventListener('click', () => {
+  const isApplicant = isApplicantUser();
   openConfirm({
-    title: 'Konfirmasi Logout',
-    message: 'Apakah kamu yakin ingin logout?',
-    okText: 'Ya, Logout',
+    title: isApplicant ? 'Keluar dari akun pendaftar?' : 'Keluar dari Camvis?',
+    message: isApplicant
+      ? 'Jawaban yang sudah tersimpan tidak hilang. Kamu bisa login lagi kapan saja.'
+      : 'Kamu perlu login lagi untuk mengakses modul internal.',
+    impacts: isApplicant ? [] : ['Aktivitas logout dicatat di log akun.'],
+    okText: 'Keluar',
     cancelText: 'Batal',
-    danger: true,
+    danger: !isApplicant,
     onConfirm: async () => {
       try {
         if (!isApplicantUser()) {
@@ -2731,7 +2784,7 @@ document.getElementById('btn-logout').addEventListener('click', () => {
         }
         await resetSessionState({ accountStatus: 'guest', clearActivity: true, stopIdle: true });
         await signOut(auth);
-        showToast('Berhasil logout.', 'info');
+        showToast('Berhasil keluar.', 'info');
       } catch (err) {
         showToast('Gagal logout: ' + err.message, 'error');
       }
@@ -3288,14 +3341,21 @@ document.getElementById('btn-scroll-active').addEventListener('click', () => {
 });
 
 // Confirm Modal Buttons
-document.getElementById('btn-confirm-cancel').addEventListener('click', () => {
-  state.confirmCallback = null;
-  closeModal('modal-confirm');
+document.getElementById('btn-confirm-cancel')?.addEventListener('click', closeConfirmModal);
+document.getElementById('btn-confirm-close')?.addEventListener('click', closeConfirmModal);
+document.getElementById('confirm-type-input')?.addEventListener('input', (e) => {
+  const okBtn = document.getElementById('btn-confirm-ok');
+  if (!okBtn || !state._confirmExpected) return;
+  okBtn.disabled = e.target.value.trim() !== state._confirmExpected;
 });
-document.getElementById('btn-confirm-ok').addEventListener('click', async () => {
+document.getElementById('btn-confirm-ok')?.addEventListener('click', async () => {
   const okBtn = document.getElementById('btn-confirm-ok');
   const cancelBtn = document.getElementById('btn-confirm-cancel');
   if (okBtn?.disabled) return;
+  if (state._confirmExpected) {
+    const typed = (document.getElementById('confirm-type-input')?.value || '').trim();
+    if (typed !== state._confirmExpected) return;
+  }
   const cb = state.confirmCallback;
   state.confirmCallback = null;
   const prevLabel = okBtn ? okBtn.textContent : '';
@@ -3312,7 +3372,7 @@ document.getElementById('btn-confirm-ok').addEventListener('click', async () => 
       okBtn.textContent = prevLabel || 'Ya, Lanjutkan';
     }
     if (cancelBtn) cancelBtn.disabled = false;
-    closeModal('modal-confirm');
+    closeConfirmModal();
   }
 });
 
@@ -3409,6 +3469,15 @@ document.addEventListener('click', (e) => {
     if (e.target.dataset.fbBackdrop === '1') {
       const fbRoot = document.getElementById('fb-editor-modal-root');
       if (fbRoot) fbRoot.innerHTML = '';
+      return;
+    }
+    if (e.target.dataset.applyBackdrop === '1') {
+      const applyRoot = document.getElementById('apply-modal-root');
+      if (applyRoot) applyRoot.innerHTML = '';
+      return;
+    }
+    if (e.target.id === 'modal-confirm') {
+      closeConfirmModal();
       return;
     }
     e.target.classList.add('d-none');
@@ -3927,8 +3996,7 @@ document.addEventListener('keydown', (e) => {
       return;
     }
     if (!document.getElementById('modal-confirm').classList.contains('d-none')) {
-      state.confirmCallback = null;
-      closeModal('modal-confirm');
+      closeConfirmModal();
       return;
     }
     if (document.getElementById('modal-bulk-accounts')) {
@@ -3942,6 +4010,11 @@ document.addEventListener('keydown', (e) => {
     if (document.getElementById('cv-preview-modal-root')) {
       document.getElementById('cv-preview-modal-root').remove();
       document.body.classList.remove('cv-print-active');
+      return;
+    }
+    const applyRoot = document.getElementById('apply-modal-root');
+    if (applyRoot && applyRoot.innerHTML !== '') {
+      applyRoot.innerHTML = '';
       return;
     }
     const fbRoot = document.getElementById('fb-editor-modal-root');
