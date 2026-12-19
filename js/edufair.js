@@ -442,15 +442,36 @@ function renderListEdufairTabHtml(sortedItems, todayStr) {
   return `
     <div class="space-y-4">
       ${canManage ? `
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <p class="text-xs text-slate-400">Urutan otomatis: Hari ini di atas, lanjut tanggal mendatang (urut naik), lalu tanggal lewat (terdekat ke terjauh).</p>
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div class="cv-edu-sort-banner order-2 sm:order-1 flex-1 min-w-0">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="12" y1="16" x2="12" y2="12"></line>
+              <line x1="12" y1="8" x2="12.01" y2="8"></line>
+            </svg>
+            <span>Urutan otomatis: Hari ini di atas, lanjut tanggal mendatang (urut naik), lalu tanggal lewat (terdekat ke terjauh).</span>
+          </div>
           <button type="button" data-action="edufair-toggle-add"
-            class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs sm:text-sm font-extrabold transition-colors">
-            ${edufairState.addOpen ? 'Tutup Form' : '+ Add Edufair'}
+            class="order-1 sm:order-2 w-full sm:w-auto min-h-[40px] sm:min-h-[36px] px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors">
+            ${edufairState.addOpen ? `
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+              <span>Tutup Form</span>
+            ` : `
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+              <span class="sm:hidden">Tambah Edufair</span>
+              <span class="hidden sm:inline">Add Edufair</span>
+            `}
           </button>
         </div>
       ` : `
-        <p class="text-xs text-slate-400">Klik <strong>Assign Saya</strong> pada jadwal Edufair yang Anda ikuti.</p>
+        <div class="cv-edu-sort-banner">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="12" y1="16" x2="12" y2="12"></line>
+            <line x1="12" y1="8" x2="12.01" y2="8"></line>
+          </svg>
+          <span>Klik <strong>Assign Saya</strong> pada jadwal Edufair yang Anda ikuti.</span>
+        </div>
       `}
 
       ${canManage && edufairState.addOpen ? `
@@ -483,7 +504,7 @@ function renderListEdufairTabHtml(sortedItems, todayStr) {
               <button type="button" role="switch" aria-checked="${edufairState.addTransport ? 'true' : 'false'}"
                 data-action="edufair-toggle-add-transport"
                 class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors ${
-                  edufairState.addTransport ? 'bg-brand border-brand' : 'bg-elevated border-line-strong'
+                  edufairState.addTransport ? 'cv-edu-switch-on' : 'bg-elevated border-line-strong'
                 }">
                 <span class="inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
                   edufairState.addTransport ? 'translate-x-5' : 'translate-x-1'
@@ -552,150 +573,199 @@ function renderListEdufairTabHtml(sortedItems, todayStr) {
 
             const hasDeficit = item.uangTransport && item.bsReturnAmount < 0;
             const deficitAmt = hasDeficit ? Math.abs(item.bsReturnAmount) : 0;
+            const showFinStrip = Boolean(item.uangTransport || item.realisasiStatus === 'approved');
+            const tfText = item.uangTransport ? formatRupiah(item.bsTfAmount) : '-';
+            const realText = item.realisasiStatus === 'approved' ? formatRupiah(item.realisasiAmount) : '-';
+            const sisaText = item.uangTransport ? formatSignedRupiah(item.bsReturnAmount) : '-';
+            const sisaClass = hasDeficit ? (item.bsDeficitPaid ? 'is-realisasi' : 'is-deficit') : '';
+            const hasMenu = Boolean(canEditItem || (canManage && !isClearLocked && !isReqPending && !isReqDeclined) || canDelete);
+
+            const switchHtml = (canEditItem && !isReqPending) ? `
+              <label class="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-canvas border border-line text-[11px] font-bold text-slate-200 cursor-pointer shrink-0">
+                <span class="whitespace-nowrap">Uang Transport</span>
+                <button type="button" role="switch" aria-checked="${item.uangTransport ? 'true' : 'false'}"
+                  data-action="edufair-toggle-transport" data-id="${escapeHtml(item.id)}"
+                  class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
+                    item.uangTransport ? 'cv-edu-switch-on' : 'bg-elevated border-line-strong'
+                  }">
+                  <span class="inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
+                    item.uangTransport ? 'translate-x-4' : 'translate-x-0.5'
+                  }"></span>
+                </button>
+              </label>
+            ` : '';
 
             return `
               <div class="bg-surface border ${isCancelled || isReqDeclined ? 'border-red-500/35 opacity-75' : (isReqPending ? 'border-amber-400/55' : (hasDeficit && !item.bsDeficitPaid ? 'border-red-500/50' : (isToday ? 'border-brand/50' : 'border-line')))} rounded-2xl p-4 sm:p-5 space-y-3">
-                <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-3">
-                  <div class="min-w-0 space-y-1.5">
-                    <div class="flex items-center gap-2 flex-wrap">
-                      <h3 class="text-base font-extrabold ${isCancelled || isReqDeclined ? 'line-through text-slate-400' : 'text-white'}">${escapeHtml(item.schoolName)}</h3>
-                      ${isReqPending ? '<span class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/45 text-amber-300 text-[10px] font-extrabold uppercase">Menunggu Approval</span>' : ''}
-                      ${isReqDeclined ? '<span class="px-2 py-0.5 rounded-full bg-red-500/15 border border-red-500/40 text-red-300 text-[10px] font-extrabold uppercase">Declined</span>' : ''}
-                      ${!isReqPending && !isReqDeclined && isToday && !isCancelled ? '<span class="px-2 py-0.5 rounded-full bg-brand/20 border border-brand/50 text-brand-soft text-[10px] font-extrabold uppercase">Hari Ini</span>' : ''}
-                      ${isCancelled ? '<span class="px-2 py-0.5 rounded-full bg-red-500/15 border border-red-500/40 text-red-300 text-[10px] font-extrabold uppercase">Cancel</span>' : ''}
-                      ${item.transportRequested && !item.uangTransport && !isCancelled && !isReqDeclined ? `<span class="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/45 text-sky-300 text-[10px] font-extrabold uppercase">Request Transport${item.transportRequestedAmount > 0 ? `: ${escapeHtml(formatRupiah(item.transportRequestedAmount))}` : ''}</span>` : ''}
-                      ${item.realisasiStatus === 'pending' && !isCancelled ? `<span class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/45 text-amber-300 text-[10px] font-extrabold uppercase">Realisasi Menunggu Approval (${escapeHtml(formatRupiah(item.realisasiAmount))})</span>` : ''}
-                      ${hasDeficit && !isCancelled ? (
-                        item.bsDeficitPaid
-                          ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-extrabold uppercase">Kekurangan Ditransfer (${escapeHtml(formatRupiah(deficitAmt))})${item.bsDeficitPaidBy ? ` • ${escapeHtml(item.bsDeficitPaidBy)}` : ''}</span>`
-                          : `<span class="px-2 py-0.5 rounded-full bg-red-500/15 border border-red-500/45 text-red-300 text-[10px] font-extrabold uppercase">Kurang ke PIC: ${escapeHtml(formatRupiah(deficitAmt))} (Belum Ditransfer)</span>`
-                      ) : ''}
-                      ${item.bsStatus === 'clear' ? '<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-extrabold uppercase">Clear • Terkunci</span>' : ''}
+                <div class="cv-edu-card-grid">
+                  <!-- Left Column: School, Badges, Meta & PICs -->
+                  <div class="min-w-0 space-y-2">
+                    <div class="flex items-start justify-between gap-2">
+                      <div class="min-w-0 space-y-1.5">
+                        <div class="flex items-center gap-2 flex-wrap">
+                          <h3 class="text-base sm:text-lg font-semibold leading-snug ${isCancelled || isReqDeclined ? 'line-through text-slate-400' : 'text-white'}">${escapeHtml(item.schoolName)}</h3>
+                          ${isReqPending ? '<span class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/45 text-amber-300 text-[10px] font-extrabold uppercase">Menunggu Approval</span>' : ''}
+                          ${isReqDeclined ? '<span class="px-2 py-0.5 rounded-full bg-red-500/15 border border-red-500/40 text-red-300 text-[10px] font-extrabold uppercase">Declined</span>' : ''}
+                          ${!isReqPending && !isReqDeclined && isToday && !isCancelled ? '<span class="px-2 py-0.5 rounded-full bg-brand/20 border border-brand/50 text-brand-soft text-[10px] font-extrabold uppercase">Hari Ini</span>' : ''}
+                          ${isCancelled ? '<span class="px-2 py-0.5 rounded-full bg-red-500/15 border border-red-500/40 text-red-300 text-[10px] font-extrabold uppercase">Cancel</span>' : ''}
+                          ${item.transportRequested && !item.uangTransport && !isCancelled && !isReqDeclined ? `<span class="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/45 text-sky-300 text-[10px] font-extrabold uppercase">Request Transport${item.transportRequestedAmount > 0 ? `: ${escapeHtml(formatRupiah(item.transportRequestedAmount))}` : ''}</span>` : ''}
+                          ${item.realisasiStatus === 'pending' && !isCancelled ? `<span class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/45 text-amber-300 text-[10px] font-extrabold uppercase">Realisasi Menunggu Approval (${escapeHtml(formatRupiah(item.realisasiAmount))})</span>` : ''}
+                          ${hasDeficit && !isCancelled ? (
+                            item.bsDeficitPaid
+                              ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-extrabold uppercase">Kekurangan Ditransfer (${escapeHtml(formatRupiah(deficitAmt))})${item.bsDeficitPaidBy ? ` • ${escapeHtml(item.bsDeficitPaidBy)}` : ''}</span>`
+                              : `<span class="px-2 py-0.5 rounded-full bg-red-500/15 border border-red-500/45 text-red-300 text-[10px] font-extrabold uppercase">Kurang ke PIC: ${escapeHtml(formatRupiah(deficitAmt))} (Belum Ditransfer)</span>`
+                          ) : ''}
+                          ${item.bsStatus === 'clear' ? '<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-extrabold uppercase">Clear • Terkunci</span>' : ''}
+                        </div>
+                      </div>
+                      ${switchHtml ? `<div class="lg:hidden">${switchHtml}</div>` : ''}
                     </div>
-                    <div class="text-xs text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono tabular-nums">
-                      <span>Tanggal: <strong class="text-slate-200">${escapeHtml(item.date ? formatDateReadable(item.date) : '-')}</strong></span>
-                      <span>Jam Berangkat: <strong class="text-slate-200">${escapeHtml(item.departureTime || '-')}</strong></span>
-                      ${item.requestedBy ? `<span class="font-sans">Request oleh: <strong class="text-slate-200">${escapeHtml(item.requestedBy)}</strong></span>` : ''}
-                      ${item.uangTransport ? `<span>TF Transport: <strong class="text-sky-300">${escapeHtml(formatRupiah(item.bsTfAmount))}</strong></span>` : ''}
-                      ${item.realisasiStatus === 'approved' ? `<span>Realisasi: <strong class="text-emerald-300">${escapeHtml(formatRupiah(item.realisasiAmount))}</strong></span>` : ''}
-                      ${item.uangTransport && item.bsReturnAmount !== 0 ? `<span>Balik: <strong class="${item.bsReturnAmount < 0 ? (item.bsDeficitPaid ? 'text-emerald-300' : 'text-red-300') : 'text-slate-200'}">${escapeHtml(formatSignedRupiah(item.bsReturnAmount))}</strong></span>` : ''}
+
+                    <div class="text-xs text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <span class="inline-flex items-center gap-1 tabular-nums">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 opacity-80" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                        <strong class="text-slate-200">${escapeHtml(item.date ? formatDateReadable(item.date) : '-')}</strong>
+                      </span>
+                      <span class="inline-flex items-center gap-1 tabular-nums">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 opacity-80" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                        <strong class="text-slate-200">${escapeHtml(item.departureTime || '-')}</strong>
+                      </span>
+                      ${item.requestedBy ? `
+                        <span class="inline-flex items-center gap-1">
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 opacity-80" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+                          <span class="hidden sm:inline">Request oleh:</span><span class="sm:hidden">Request:</span> <strong class="text-slate-200">${escapeHtml(item.requestedBy)}</strong>
+                        </span>
+                      ` : ''}
                     </div>
-                    <div class="flex items-center gap-1.5 flex-wrap pt-0.5">
+
+                    <div class="flex items-center gap-1.5 flex-wrap">
                       <span class="text-[11px] font-semibold text-slate-400">PIC:</span>
                       ${picChips || '<span class="text-[11px] text-slate-500 italic">Belum ada PIC</span>'}
                     </div>
                   </div>
 
-                  <div class="flex flex-wrap items-center gap-2 shrink-0">
-                    ${canManage && isReqPending && !isCancelled ? `
-                      <button type="button" data-action="edufair-approve-request" data-id="${escapeHtml(item.id)}"
-                        class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-extrabold transition-colors">
-                        Approve
-                      </button>
-                      <button type="button" data-action="edufair-decline-request" data-id="${escapeHtml(item.id)}"
-                        class="px-3 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-red-300 text-[11px] font-bold transition-colors">
-                        Decline
-                      </button>
-                    ` : ''}
-
-                    ${canEditItem && !isReqPending && item.transportRequested && !item.uangTransport ? `
-                      <button type="button" data-action="edufair-approve-transport" data-id="${escapeHtml(item.id)}"
-                        class="px-2.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-[11px] font-extrabold transition-colors">
-                        Approve Transport
-                      </button>
-                    ` : ''}
-
-                    ${canEditItem && item.realisasiStatus === 'pending' ? `
-                      <button type="button" data-action="edufair-toggle-realisasi-edit" data-id="${escapeHtml(item.id)}"
-                        class="px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/45 text-amber-300 text-[11px] font-bold transition-colors">
-                        ${isEditingRealisasi ? 'Tutup Realisasi' : 'Review Realisasi'}
-                      </button>
-                    ` : ''}
-
-                    ${canEditItem && hasDeficit && !item.bsDeficitPaid ? `
-                      <button type="button" data-action="edufair-confirm-deficit-paid" data-id="${escapeHtml(item.id)}"
-                        class="px-2.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-extrabold transition-colors">
-                        Konfirmasi Transfer Kurang
-                      </button>
-                    ` : ''}
-
-                    ${canEditItem && !isReqPending ? `
-                      <label class="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-canvas border border-line text-[11px] font-bold text-slate-200 cursor-pointer">
-                        <span>Uang Transport</span>
-                        <button type="button" role="switch" aria-checked="${item.uangTransport ? 'true' : 'false'}"
-                          data-action="edufair-toggle-transport" data-id="${escapeHtml(item.id)}"
-                          class="relative inline-flex h-5 w-9 items-center rounded-full border transition-colors ${
-                            item.uangTransport ? 'bg-brand border-brand' : 'bg-elevated border-line-strong'
-                          }">
-                          <span class="inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
-                            item.uangTransport ? 'translate-x-4' : 'translate-x-0.5'
-                          }"></span>
-                        </button>
-                      </label>
-                    ` : ''}
-
-                    ${canEditRealisasiInList && !isReqPending && item.uangTransport ? `
-                      <button type="button" data-action="edufair-toggle-bs-edit" data-id="${escapeHtml(item.id)}"
-                        class="px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors ${
-                          isEditingReturn
-                            ? 'bg-brand/20 border-brand/50 text-brand-soft'
-                            : 'bg-sky-500/15 hover:bg-sky-500/25 border-sky-500/40 text-sky-300'
-                        }">
-                        ${isEditingReturn ? 'Tutup' : (isRealisasiApproved ? 'Edit Realisasi (Admin)' : 'Realisasi')}
-                      </button>
-                    ` : ''}
-
-                    ${canSelfAssign && !isCancelled && !isReqPending && !isReqDeclined ? (
-                      hasSelfSubmittedAbsen
-                        ? '<span class="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold">✓ Sudah Absen</span>'
-                        : `<button type="button" data-action="edufair-self-assign" data-id="${escapeHtml(item.id)}"
-                            class="px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors ${
-                              isSelfAssigned
-                                ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-300'
-                                : 'bg-brand/15 hover:bg-brand/25 border-brand/50 text-brand-soft'
-                            }">
-                            ${isSelfAssigned ? '✓ Ter-assign (Batal)' : '+ Assign Saya'}
-                          </button>`
-                    ) : ''}
-
-                    ${canEditItem ? `
-                      <button type="button" data-action="edufair-toggle-pic-edit" data-id="${escapeHtml(item.id)}"
-                        class="px-2.5 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-[11px] font-bold text-slate-200">
-                        ${isEditingPics ? 'Tutup PIC' : 'Atur PIC'}
-                      </button>
-                    ` : ''}
-
-                    ${(canEditItem || (canManage && !isClearLocked && !isReqPending && !isReqDeclined) || canDelete) ? `
-                      <details class="camvis-row-menu relative inline-block text-left">
-                        <summary aria-label="Menu Aksi Edufair" class="px-2.5 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-[11px] font-bold text-slate-200 select-none inline-flex items-center gap-1">
-                          <span>&#8943;</span>
-                        </summary>
-                        <div class="camvis-row-menu-pop flex flex-col gap-1">
-                          ${canEditItem ? `
-                            <button type="button" data-action="edufair-toggle-detail-edit" data-id="${escapeHtml(item.id)}"
-                              class="w-full text-left px-2.5 py-2 rounded-lg text-xs font-bold text-slate-200 transition-colors">
-                              ${isEditingDetail ? 'Tutup Edit' : 'Edit Jadwal'}
-                            </button>
-                          ` : ''}
-                          ${canManage && !isClearLocked && !isReqPending && !isReqDeclined ? `
-                            <button type="button" data-action="edufair-toggle-cancel" data-id="${escapeHtml(item.id)}"
-                              class="w-full text-left px-2.5 py-2 rounded-lg text-xs font-bold transition-colors ${
-                                isCancelled
-                                  ? 'text-emerald-300 hover:bg-emerald-500/15'
-                                  : 'text-amber-300 hover:bg-amber-500/15'
-                              }">
-                              ${isCancelled ? 'Aktifkan' : 'Cancel'}
-                            </button>
-                          ` : ''}
-                          ${canDelete ? `
-                            <button type="button" data-action="edufair-delete" data-id="${escapeHtml(item.id)}"
-                              class="w-full text-left px-2.5 py-2 rounded-lg text-xs font-bold text-red-300 hover:bg-red-500/15 transition-colors">
-                              Hapus
-                            </button>
-                          ` : ''}
+                  <!-- Center Column: 3 Equal Financial Stat Boxes -->
+                  <div class="min-w-0">
+                    ${showFinStrip ? `
+                      <div class="cv-edu-fin-strip">
+                        <div class="cv-edu-stat-box">
+                          <div class="cv-edu-stat-label">TF Transport</div>
+                          <div class="cv-edu-stat-val">${escapeHtml(tfText)}</div>
                         </div>
-                      </details>
-                    ` : ''}
+                        <div class="cv-edu-stat-box">
+                          <div class="cv-edu-stat-label">Realisasi</div>
+                          <div class="cv-edu-stat-val ${item.realisasiStatus === 'approved' ? 'is-realisasi' : ''}">${escapeHtml(realText)}</div>
+                        </div>
+                        <div class="cv-edu-stat-box">
+                          <div class="cv-edu-stat-label">Sisa / Balik</div>
+                          <div class="cv-edu-stat-val ${sisaClass}">${escapeHtml(sisaText)}</div>
+                        </div>
+                      </div>
+                    ` : `
+                      <div class="hidden lg:block text-xs text-slate-500 italic text-center">Tanpa Uang Transport</div>
+                    `}
+                  </div>
+
+                  <!-- Right Column: Toggle (desktop) + Action Row -->
+                  <div class="flex flex-col lg:items-end gap-2 shrink-0">
+                    ${switchHtml ? `<div class="hidden lg:flex justify-end">${switchHtml}</div>` : ''}
+
+                    <div class="cv-edu-actions-footer lg:justify-end">
+                      ${canManage && isReqPending && !isCancelled ? `
+                        <button type="button" data-action="edufair-approve-request" data-id="${escapeHtml(item.id)}"
+                          class="cv-edu-sec-btn px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-extrabold transition-colors inline-flex items-center">
+                          Approve
+                        </button>
+                        <button type="button" data-action="edufair-decline-request" data-id="${escapeHtml(item.id)}"
+                          class="cv-edu-sec-btn px-3 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-red-300 text-[11px] font-bold transition-colors inline-flex items-center">
+                          Decline
+                        </button>
+                      ` : ''}
+
+                      ${canEditItem && !isReqPending && item.transportRequested && !item.uangTransport ? `
+                        <button type="button" data-action="edufair-approve-transport" data-id="${escapeHtml(item.id)}"
+                          class="cv-edu-sec-btn px-2.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-[11px] font-extrabold transition-colors inline-flex items-center">
+                          Approve Transport
+                        </button>
+                      ` : ''}
+
+                      ${canEditItem && item.realisasiStatus === 'pending' ? `
+                        <button type="button" data-action="edufair-toggle-realisasi-edit" data-id="${escapeHtml(item.id)}"
+                          class="cv-edu-sec-btn px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/45 text-amber-300 text-[11px] font-bold transition-colors inline-flex items-center">
+                          ${isEditingRealisasi ? 'Tutup Realisasi' : 'Review Realisasi'}
+                        </button>
+                      ` : ''}
+
+                      ${canEditItem && hasDeficit && !item.bsDeficitPaid ? `
+                        <button type="button" data-action="edufair-confirm-deficit-paid" data-id="${escapeHtml(item.id)}"
+                          class="cv-edu-sec-btn px-2.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-extrabold transition-colors inline-flex items-center">
+                          Konfirmasi Transfer Kurang
+                        </button>
+                      ` : ''}
+
+                      ${canSelfAssign && !isCancelled && !isReqPending && !isReqDeclined ? (
+                        hasSelfSubmittedAbsen
+                          ? '<span class="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold inline-flex items-center">✓ Sudah Absen</span>'
+                          : `<button type="button" data-action="edufair-self-assign" data-id="${escapeHtml(item.id)}"
+                              class="cv-edu-sec-btn px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors inline-flex items-center ${
+                                isSelfAssigned
+                                  ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-300'
+                                  : 'bg-brand/15 hover:bg-brand/25 border-brand/50 text-brand-soft'
+                              }">
+                              ${isSelfAssigned ? '✓ Ter-assign (Batal)' : '+ Assign Saya'}
+                            </button>`
+                      ) : ''}
+
+                      ${canEditItem ? `
+                        <button type="button" data-action="edufair-toggle-pic-edit" data-id="${escapeHtml(item.id)}"
+                          class="cv-edu-sec-btn px-2.5 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-[11px] font-bold text-slate-200 inline-flex items-center whitespace-nowrap">
+                          ${isEditingPics ? 'Tutup PIC' : 'Atur PIC'}
+                        </button>
+                      ` : ''}
+
+                      ${canEditRealisasiInList && !isReqPending && item.uangTransport ? `
+                        <button type="button" data-action="edufair-toggle-bs-edit" data-id="${escapeHtml(item.id)}"
+                          class="cv-edu-sec-btn px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors inline-flex items-center whitespace-nowrap ${
+                            isEditingReturn
+                              ? 'bg-brand/20 border-brand/50 text-brand-soft'
+                              : 'bg-sky-500/15 hover:bg-sky-500/25 border-sky-500/40 text-sky-300'
+                          }">
+                          ${isEditingReturn ? 'Tutup' : (isRealisasiApproved ? 'Edit Realisasi (Admin)' : 'Realisasi')}
+                        </button>
+                      ` : ''}
+
+                      ${hasMenu ? `
+                        <details class="camvis-row-menu relative inline-block text-left shrink-0">
+                          <summary aria-label="Menu Aksi Edufair" class="px-2.5 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-[11px] font-bold text-slate-200 select-none inline-flex items-center gap-1">
+                            <span>&#8943;</span>
+                          </summary>
+                          <div class="camvis-row-menu-pop flex flex-col gap-1">
+                            ${canEditItem ? `
+                              <button type="button" data-action="edufair-toggle-detail-edit" data-id="${escapeHtml(item.id)}"
+                                class="w-full text-left px-2.5 py-2 rounded-lg text-xs font-bold text-slate-200 transition-colors">
+                                ${isEditingDetail ? 'Tutup Edit' : 'Edit Jadwal'}
+                              </button>
+                            ` : ''}
+                            ${canManage && !isClearLocked && !isReqPending && !isReqDeclined ? `
+                              <button type="button" data-action="edufair-toggle-cancel" data-id="${escapeHtml(item.id)}"
+                                class="w-full text-left px-2.5 py-2 rounded-lg text-xs font-bold transition-colors ${
+                                  isCancelled
+                                    ? 'text-emerald-300 hover:bg-emerald-500/15'
+                                    : 'text-amber-300 hover:bg-amber-500/15'
+                                }">
+                                ${isCancelled ? 'Aktifkan' : 'Cancel'}
+                              </button>
+                            ` : ''}
+                            ${canDelete ? `
+                              <button type="button" data-action="edufair-delete" data-id="${escapeHtml(item.id)}"
+                                class="w-full text-left px-2.5 py-2 rounded-lg text-xs font-bold text-red-300 hover:bg-red-500/15 transition-colors">
+                                Hapus
+                              </button>
+                            ` : ''}
+                          </div>
+                        </details>
+                      ` : ''}
+                    </div>
                   </div>
                 </div>
 
@@ -1279,14 +1349,11 @@ function renderEdufairView({ force = false } = {}) {
             <span class="camvis-dev-badge inline-flex items-center px-2.5 py-0.5 rounded-full bg-orange-500/15 border border-orange-500/35 text-[10px] font-bold uppercase tracking-wider text-orange-300">Dalam Pengembangan</span>
           </div>
         </div>
-        <div class="flex items-center gap-1.5 flex-wrap">
+        <div class="cv-edu-tabs" role="tablist" aria-label="Pilih tampilan Edufair">
           ${tabs.map((t) => `
-            <button type="button" data-action="edufair-tab" data-tab="${t.key}"
-              class="px-3.5 py-1.5 rounded-xl border text-xs font-extrabold transition-colors ${
-                edufairState.tab === t.key
-                  ? 'bg-brand border-brand text-slate-950'
-                  : 'bg-surface border-line text-slate-300 hover:text-white'
-              }">
+            <button type="button" role="tab" aria-selected="${edufairState.tab === t.key ? 'true' : 'false'}"
+              data-action="edufair-tab" data-tab="${t.key}"
+              class="cv-edu-tab-btn ${edufairState.tab === t.key ? 'is-active' : ''}">
               ${escapeHtml(t.label)}
             </button>
           `).join('')}
