@@ -2535,6 +2535,19 @@ html[data-theme="light"] .text-green-400 {
 html[data-theme="dark"] .cv-reguler-full-yes {
   color: #34D399;
 }
+.cv-absensi-pic-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+@media (min-width: 1024px) {
+  .cv-absensi-pic-row {
+    display: grid;
+    grid-template-columns: minmax(180px, 1.5fr) minmax(150px, 1.15fr) minmax(110px, 0.8fr) minmax(110px, 0.85fr) auto;
+    align-items: center;
+    gap: 0.75rem;
+  }
+}
 html[data-theme="light"] .text-teal-300,
 html[data-theme="light"] .text-teal-400 {
   color: #0F766E !important;

@@ -2412,10 +2412,17 @@ function renderAll() {
   document.body.classList.toggle('has-mobile-subnav', showMobileSubNav);
 
   // Update Nav Badges
+  const activeCount = visibleActiveRooms.length;
   const activeBadge = document.getElementById('badge-active-count');
-  if (activeBadge) activeBadge.textContent = visibleActiveRooms.length;
+  if (activeBadge) {
+    activeBadge.textContent = activeCount;
+    activeBadge.classList.toggle('d-none', activeCount === 0);
+  }
   const mobileActiveBadge = document.getElementById('badge-active-count-mobile');
-  if (mobileActiveBadge) mobileActiveBadge.textContent = visibleActiveRooms.length;
+  if (mobileActiveBadge) {
+    mobileActiveBadge.textContent = activeCount;
+    mobileActiveBadge.classList.toggle('d-none', activeCount === 0);
+  }
 
   // Update Nav Active Styling
   const isMonitorTab = state.view === 'monitor' || state.view === 'room';

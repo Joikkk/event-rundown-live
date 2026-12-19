@@ -2473,23 +2473,25 @@ function renderAllEventsBudgetTabHtml(canWrite) {
 
         const detailHtml = isExpanded ? `
           <div class="border-t border-line bg-canvas/60">
-            <div class="px-4 sm:px-5 py-3.5 border-b border-line flex flex-wrap items-center justify-between gap-2.5 bg-surface/60">
+            <div class="px-4 sm:px-5 py-3.5 border-b border-line bg-surface/60 space-y-2.5">
               <div class="text-[11px] text-slate-400 leading-relaxed">
                 Status <strong class="text-slate-200">Transfer Event</strong> menandakan dana event (gross sebelum potongan telat) sudah ditransfer ke BPH. Untuk menandai pembayaran ke masing-masing PIC, gunakan tab <strong class="text-emerald-300">PIC Fee</strong>.
               </div>
-              <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-line/60">
                 ${canWrite ? `
-                  <button type="button" data-action="absensi-rename-event-group" data-evg-id="${escapeHtml(ev.id)}"
-                    class="px-3 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-xs font-semibold text-slate-200 transition-colors">
-                    Rename Grup
-                  </button>
-                  <button type="button" data-action="absensi-edit-event-assign" data-evg-id="${escapeHtml(ev.id)}"
-                    class="px-3 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-xs font-semibold text-slate-200 transition-colors">
-                    Kelola Assign PIC
-                  </button>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" data-action="absensi-rename-event-group" data-evg-id="${escapeHtml(ev.id)}"
+                      class="px-3 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-xs font-semibold text-slate-200 transition-colors">
+                      Rename Grup
+                    </button>
+                    <button type="button" data-action="absensi-edit-event-assign" data-evg-id="${escapeHtml(ev.id)}"
+                      class="px-3 py-1.5 rounded-lg bg-elevated hover:bg-slate-700 border border-line-strong text-xs font-semibold text-slate-200 transition-colors">
+                      Kelola Assign PIC
+                    </button>
+                  </div>
                   <button type="button" data-action="absensi-toggle-transfer" data-evg-id="${escapeHtml(ev.id)}"
                     title="Status transfer dana event ke BPH (terpisah dari status bayar ke masing-masing PIC)"
-                    class="px-3 py-1.5 rounded-lg border text-xs font-extrabold uppercase tracking-wide transition-colors flex items-center gap-1.5 ${
+                    class="px-3 py-1.5 rounded-lg border text-xs font-extrabold uppercase tracking-wide transition-colors inline-flex items-center gap-1.5 shrink-0 ${
                       isTransferPaid
                         ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-300'
                         : 'bg-orange-500/15 hover:bg-elevated border-orange-500/40 text-orange-300'
@@ -2532,26 +2534,15 @@ function renderAllEventsBudgetTabHtml(canWrite) {
                     ? `Hadir${rec.checkedInAt ? ` (${formatHHMM(new Date(rec.checkedInAt))}${rec.checkedInMethod === 'manual' ? ' • Manual' : ' • Auto'})` : ''}`
                     : 'Belum Hadir';
                   return `
-                    <div class="px-4 sm:px-5 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3 hover:bg-elevated/50 transition-colors">
+                    <div class="cv-absensi-pic-row px-4 sm:px-5 py-3 hover:bg-elevated/50 transition-colors">
                       <div class="min-w-0 space-y-1">
                         <div class="flex items-center gap-2 flex-wrap">
-                          <span class="text-sm font-bold text-white">${escapeHtml(rec.picName)}</span>
+                          <span class="text-sm font-bold text-white truncate">${escapeHtml(rec.picName)}</span>
                           ${renderAssigneeRoleBadge(rec.assigneeRole)}
                         </div>
-                        <div class="flex flex-wrap items-center gap-2 text-xs">
-                          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold ${isPresent ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35' : 'bg-elevated text-slate-400 border border-slate-600'}">
-                            ${escapeHtml(checkinLabel)}
-                          </span>
-                          ${renderStatusBadge(st)}
-                          ${rec.lateMinutes > 0 && rec.approvalStatus !== 'declined' ? `
-                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/40">
-                              Telat ${rec.lateMinutes} mnt (-${escapeHtml(formatRupiah(rec.lateDeduction))})
-                            </span>
-                          ` : ''}
-                          ${isPresent && !ev.isFinished && rec.approvalStatus === 'pending' ? `
-                            <span class="text-[11px] text-slate-500 italic">Approval aktif setelah event selesai</span>
-                          ` : ''}
-                        </div>
+                        ${isPresent && !ev.isFinished && rec.approvalStatus === 'pending' ? `
+                          <div class="text-[11px] text-slate-500 italic">Approval aktif setelah event selesai</div>
+                        ` : ''}
                         ${rec.approvalStatus === 'declined' && rec.declineReason ? `
                           <div class="text-xs text-red-300 bg-red-950/40 border border-red-700/60 rounded-lg px-2.5 py-1.5 mt-1">
                             <strong>Alasan Decline:</strong> ${escapeHtml(rec.declineReason)}
@@ -2559,15 +2550,31 @@ function renderAllEventsBudgetTabHtml(canWrite) {
                         ` : ''}
                       </div>
 
-                      <div class="flex flex-wrap items-center justify-between lg:justify-end gap-2 shrink-0">
-                        <div class="text-right mr-1">
-                          <div class="font-mono text-sm font-extrabold ${rec.approvalStatus === 'declined' ? 'text-slate-500 line-through' : 'text-white'}">
-                            ${escapeHtml(formatRupiah(rec.grossFee))}
-                          </div>
-                          ${rec.lateMinutes > 0 && rec.approvalStatus !== 'declined' ? `
-                            <div class="text-[10px] font-mono text-amber-300">Net PIC: ${escapeHtml(formatRupiah(rec.netFee))}</div>
-                          ` : ''}
+                      <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold whitespace-nowrap ${isPresent ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35' : 'bg-elevated text-slate-400 border border-slate-600'}">
+                          ${escapeHtml(checkinLabel)}
+                        </span>
+                        ${rec.lateMinutes > 0 && rec.approvalStatus !== 'declined' ? `
+                          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold whitespace-nowrap bg-amber-500/15 text-amber-300 border border-amber-500/40">
+                            Telat ${rec.lateMinutes} mnt (-${escapeHtml(formatRupiah(rec.lateDeduction))})
+                          </span>
+                        ` : ''}
+                      </div>
+
+                      <div class="flex items-center lg:justify-center">
+                        ${renderStatusBadge(st)}
+                      </div>
+
+                      <div class="text-left lg:text-right whitespace-nowrap">
+                        <div class="font-mono text-sm font-extrabold tabular-nums ${rec.approvalStatus === 'declined' ? 'text-slate-500 line-through' : 'text-white'}">
+                          ${escapeHtml(formatRupiah(rec.grossFee))}
                         </div>
+                        ${rec.lateMinutes > 0 && rec.approvalStatus !== 'declined' ? `
+                          <div class="text-[10px] font-mono tabular-nums text-amber-300">Net PIC: ${escapeHtml(formatRupiah(rec.netFee))}</div>
+                        ` : ''}
+                      </div>
+
+                      <div class="flex flex-wrap items-center lg:justify-end gap-1.5 shrink-0">
                         ${(canEditFee || canEditLate) ? `
                           <button type="button" data-action="absensi-edit-fee-late" data-pic-id="${escapeHtml(rec.picId)}" data-evg-id="${escapeHtml(ev.id)}"
                             title="${canEditFee ? 'Edit nominal fee (sebelum Approve) atau atur menit keterlambatan' : 'Fee sudah dikunci (Approved); hanya dapat mengatur menit keterlambatan'}"
