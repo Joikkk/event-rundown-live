@@ -442,17 +442,9 @@ function renderListEdufairTabHtml(sortedItems, todayStr) {
   return `
     <div class="space-y-4">
       ${canManage ? `
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div class="cv-edu-sort-banner order-2 sm:order-1 flex-1 min-w-0">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" aria-hidden="true">
-              <circle cx="12" cy="12" r="10"></circle>
-              <line x1="12" y1="16" x2="12" y2="12"></line>
-              <line x1="12" y1="8" x2="12.01" y2="8"></line>
-            </svg>
-            <span>Urutan otomatis: Hari ini di atas, lanjut tanggal mendatang (urut naik), lalu tanggal lewat (terdekat ke terjauh).</span>
-          </div>
+        <div class="flex justify-end">
           <button type="button" data-action="edufair-toggle-add"
-            class="order-1 sm:order-2 w-full sm:w-auto min-h-[40px] sm:min-h-[36px] px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors">
+            class="w-full sm:w-auto min-h-[40px] sm:min-h-[36px] px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-slate-950 text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors">
             ${edufairState.addOpen ? `
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
               <span>Tutup Form</span>
@@ -464,14 +456,7 @@ function renderListEdufairTabHtml(sortedItems, todayStr) {
           </button>
         </div>
       ` : `
-        <div class="cv-edu-sort-banner">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" aria-hidden="true">
-            <circle cx="12" cy="12" r="10"></circle>
-            <line x1="12" y1="16" x2="12" y2="12"></line>
-            <line x1="12" y1="8" x2="12.01" y2="8"></line>
-          </svg>
-          <span>Klik <strong>Assign Saya</strong> pada jadwal Edufair yang Anda ikuti.</span>
-        </div>
+        <p class="text-xs text-slate-400">Klik <strong>Assign Saya</strong> pada jadwal Edufair yang Anda ikuti.</p>
       `}
 
       ${canManage && edufairState.addOpen ? `
@@ -581,16 +566,12 @@ function renderListEdufairTabHtml(sortedItems, todayStr) {
             const hasMenu = Boolean(canEditItem || (canManage && !isClearLocked && !isReqPending && !isReqDeclined) || canDelete);
 
             const switchHtml = (canEditItem && !isReqPending) ? `
-              <label class="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-canvas border border-line text-[11px] font-bold text-slate-200 cursor-pointer shrink-0">
+              <label class="inline-flex items-center gap-2.5 text-xs font-semibold text-slate-200 cursor-pointer shrink-0 select-none">
                 <span class="whitespace-nowrap">Uang Transport</span>
                 <button type="button" role="switch" aria-checked="${item.uangTransport ? 'true' : 'false'}"
                   data-action="edufair-toggle-transport" data-id="${escapeHtml(item.id)}"
-                  class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
-                    item.uangTransport ? 'cv-edu-switch-on' : 'bg-elevated border-line-strong'
-                  }">
-                  <span class="inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
-                    item.uangTransport ? 'translate-x-4' : 'translate-x-0.5'
-                  }"></span>
+                  class="cv-edu-switch ${item.uangTransport ? 'cv-edu-switch-on' : ''}">
+                  <span class="cv-edu-switch-thumb"></span>
                 </button>
               </label>
             ` : '';

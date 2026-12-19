@@ -2688,13 +2688,41 @@ html[data-theme="dark"] .cv-edu-stat-val.is-deficit {
     justify-content: center;
   }
 }
-.cv-edu-switch-on {
-  background-color: #D97706;
-  border-color: #B45309;
+.cv-edu-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 40px;
+  height: 22px;
+  border-radius: 9999px;
+  background-color: #CBD5E1;
+  border: 0;
+  padding: 0;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color 150ms ease;
 }
-html[data-theme="dark"] .cv-edu-switch-on {
+html[data-theme="dark"] .cv-edu-switch {
+  background-color: #334155;
+}
+.cv-edu-switch.cv-edu-switch-on {
   background-color: #F59E0B;
-  border-color: #D97706;
+}
+html[data-theme="dark"] .cv-edu-switch.cv-edu-switch-on {
+  background-color: #F59E0B;
+}
+.cv-edu-switch-thumb {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background-color: #FFFFFF;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.22);
+  transform: translateX(3px);
+  transition: transform 150ms ease;
+}
+.cv-edu-switch.cv-edu-switch-on .cv-edu-switch-thumb {
+  transform: translateX(21px);
 }
 html[data-theme="light"] .text-teal-300,
 html[data-theme="light"] .text-teal-400 {
