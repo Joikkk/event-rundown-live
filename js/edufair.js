@@ -593,25 +593,20 @@ function renderListEdufairTabHtml(sortedItems, todayStr) {
                 <div class="cv-edu-card-grid">
                   <!-- Left Column: School, Badges, Meta & PICs -->
                   <div class="min-w-0 space-y-2">
-                    <div class="flex items-start justify-between gap-2">
-                      <div class="min-w-0 space-y-1.5">
-                        <div class="flex items-center gap-2 flex-wrap">
-                          <h3 class="text-base sm:text-lg font-semibold leading-snug ${isCancelled || isReqDeclined ? 'line-through text-slate-400' : 'text-white'}">${escapeHtml(item.schoolName)}</h3>
-                          ${isReqPending ? '<span class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/45 text-amber-300 text-[10px] font-extrabold uppercase">Menunggu Approval</span>' : ''}
-                          ${isReqDeclined ? '<span class="px-2 py-0.5 rounded-full bg-red-500/15 border border-red-500/40 text-red-300 text-[10px] font-extrabold uppercase">Declined</span>' : ''}
-                          ${!isReqPending && !isReqDeclined && isToday && !isCancelled ? '<span class="px-2 py-0.5 rounded-full bg-brand/20 border border-brand/50 text-brand-soft text-[10px] font-extrabold uppercase">Hari Ini</span>' : ''}
-                          ${isCancelled ? '<span class="px-2 py-0.5 rounded-full bg-red-500/15 border border-red-500/40 text-red-300 text-[10px] font-extrabold uppercase">Cancel</span>' : ''}
-                          ${item.transportRequested && !item.uangTransport && !isCancelled && !isReqDeclined ? `<span class="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/45 text-sky-300 text-[10px] font-extrabold uppercase">Request Transport${item.transportRequestedAmount > 0 ? `: ${escapeHtml(formatRupiah(item.transportRequestedAmount))}` : ''}</span>` : ''}
-                          ${item.realisasiStatus === 'pending' && !isCancelled ? `<span class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/45 text-amber-300 text-[10px] font-extrabold uppercase">Realisasi Menunggu Approval (${escapeHtml(formatRupiah(item.realisasiAmount))})</span>` : ''}
-                          ${hasDeficit && !isCancelled ? (
-                            item.bsDeficitPaid
-                              ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-extrabold uppercase">Kekurangan Ditransfer (${escapeHtml(formatRupiah(deficitAmt))})${item.bsDeficitPaidBy ? ` • ${escapeHtml(item.bsDeficitPaidBy)}` : ''}</span>`
-                              : `<span class="px-2 py-0.5 rounded-full bg-red-500/15 border border-red-500/45 text-red-300 text-[10px] font-extrabold uppercase">Kurang ke PIC: ${escapeHtml(formatRupiah(deficitAmt))} (Belum Ditransfer)</span>`
-                          ) : ''}
-                          ${item.bsStatus === 'clear' ? '<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-extrabold uppercase">Clear • Terkunci</span>' : ''}
-                        </div>
-                      </div>
-                      ${switchHtml ? `<div class="lg:hidden">${switchHtml}</div>` : ''}
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <h3 class="text-base sm:text-lg font-semibold leading-snug ${isCancelled || isReqDeclined ? 'line-through text-slate-400' : 'text-white'}">${escapeHtml(item.schoolName)}</h3>
+                      ${isReqPending ? '<span class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/45 text-amber-300 text-[10px] font-extrabold uppercase">Menunggu Approval</span>' : ''}
+                      ${isReqDeclined ? '<span class="px-2 py-0.5 rounded-full bg-red-500/15 border border-red-500/40 text-red-300 text-[10px] font-extrabold uppercase">Declined</span>' : ''}
+                      ${!isReqPending && !isReqDeclined && isToday && !isCancelled ? '<span class="px-2 py-0.5 rounded-full bg-brand/20 border border-brand/50 text-brand-soft text-[10px] font-extrabold uppercase">Hari Ini</span>' : ''}
+                      ${isCancelled ? '<span class="px-2 py-0.5 rounded-full bg-red-500/15 border border-red-500/40 text-red-300 text-[10px] font-extrabold uppercase">Cancel</span>' : ''}
+                      ${item.transportRequested && !item.uangTransport && !isCancelled && !isReqDeclined ? `<span class="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/45 text-sky-300 text-[10px] font-extrabold uppercase">Request Transport${item.transportRequestedAmount > 0 ? `: ${escapeHtml(formatRupiah(item.transportRequestedAmount))}` : ''}</span>` : ''}
+                      ${item.realisasiStatus === 'pending' && !isCancelled ? `<span class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/45 text-amber-300 text-[10px] font-extrabold uppercase">Realisasi Menunggu Approval (${escapeHtml(formatRupiah(item.realisasiAmount))})</span>` : ''}
+                      ${hasDeficit && !isCancelled ? (
+                        item.bsDeficitPaid
+                          ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-extrabold uppercase">Kekurangan Ditransfer (${escapeHtml(formatRupiah(deficitAmt))})${item.bsDeficitPaidBy ? ` • ${escapeHtml(item.bsDeficitPaidBy)}` : ''}</span>`
+                          : `<span class="px-2 py-0.5 rounded-full bg-red-500/15 border border-red-500/45 text-red-300 text-[10px] font-extrabold uppercase">Kurang ke PIC: ${escapeHtml(formatRupiah(deficitAmt))} (Belum Ditransfer)</span>`
+                      ) : ''}
+                      ${item.bsStatus === 'clear' ? '<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-extrabold uppercase">Clear • Terkunci</span>' : ''}
                     </div>
 
                     <div class="text-xs text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -659,11 +654,11 @@ function renderListEdufairTabHtml(sortedItems, todayStr) {
                     `}
                   </div>
 
-                  <!-- Right Column: Actions (with Uang Transport switch directly above Edit Realisasi on desktop) -->
-                  <div class="flex flex-col lg:items-end gap-2 shrink-0">
-                    ${(switchHtml && !hasRealisasiBtn) ? `<div class="hidden lg:flex justify-end">${switchHtml}</div>` : ''}
+                  <!-- Right Column: Single Toggle on Top + Aligned Action Row -->
+                  <div class="flex flex-col items-stretch lg:items-end gap-2.5 shrink-0">
+                    ${switchHtml ? `<div class="flex items-center justify-end">${switchHtml}</div>` : ''}
 
-                    <div class="cv-edu-actions-footer lg:items-end lg:justify-end">
+                    <div class="cv-edu-actions-footer lg:justify-end">
                       ${canManage && isReqPending && !isCancelled ? `
                         <button type="button" data-action="edufair-approve-request" data-id="${escapeHtml(item.id)}"
                           class="cv-edu-sec-btn px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-extrabold transition-colors inline-flex items-center">
@@ -716,11 +711,7 @@ function renderListEdufairTabHtml(sortedItems, todayStr) {
                         </button>
                       ` : ''}
 
-                      ${hasRealisasiBtn ? (
-                        switchHtml
-                          ? `<div class="cv-edu-realisasi-stack">${switchHtml}${realisasiBtnHtml}</div>`
-                          : realisasiBtnHtml
-                      ) : ''}
+                      ${realisasiBtnHtml}
 
                       ${hasMenu ? `
                         <details class="camvis-row-menu relative inline-block text-left shrink-0">
