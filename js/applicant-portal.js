@@ -141,6 +141,7 @@ function subscribeApplicantData(periodId, uid) {
     }),
     onValue(ref(db, `recruitment/periods/${periodId}/photos/${uid}`), (snap) => {
       state.applicantPhoto = snap.val() || '';
+      try { window.dispatchEvent(new CustomEvent('camvis:avatar-updated')); } catch (_) {}
       rerender();
     }),
     onValue(ref(db, `recruitment/periods/${periodId}/results/${uid}`), (snap) => {
@@ -1637,13 +1638,9 @@ async function renderApplyCvPreviewModal() {
         </div>
         <div class="cv-modal-foot flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
           <button type="button" data-action="apply-close-modal" class="cv-btn cv-btn-ghost">Tutup</button>
-          <button type="button" data-action="apply-fullscreen-cv" class="cv-btn cv-btn-secondary">
-            ${cvIcon('eye', 16)}
-            <span>Lihat CV</span>
-          </button>
           <button type="button" data-action="apply-download-cv" class="cv-btn cv-btn-gold">
             ${cvIcon('download', 16)}
-            <span>Unduh CV (PDF)</span>
+            <span>Unduh CV</span>
           </button>
         </div>
       </div>

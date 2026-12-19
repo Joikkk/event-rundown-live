@@ -108,10 +108,12 @@ function subscribeMemberPicData(picId) {
     ref(db, `picProfiles/${picId}`),
     (snap) => {
       state.memberProfile = snap.val() || {};
+      try { window.dispatchEvent(new CustomEvent('camvis:avatar-updated')); } catch (_) {}
       scheduleRender();
     },
     () => {
       state.memberProfile = {};
+      try { window.dispatchEvent(new CustomEvent('camvis:avatar-updated')); } catch (_) {}
       scheduleRender();
     }
   ));

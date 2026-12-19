@@ -336,15 +336,6 @@ function renderLoginPageView({ isDaftarRoute = false, keepPane = false, force = 
             </div>
           ` : ''}
 
-          ${currentPane !== 'forgot' ? `
-            <div data-oprec="open" class="${oprecOpen ? '' : 'd-none'} cv-auth-segmented" role="tablist" aria-label="Pilih mode autentikasi">
-              <button id="lp-tab-login" type="button" role="tab" aria-selected="${currentPane === 'login' ? 'true' : 'false'}"
-                class="cv-auth-seg-btn ${currentPane === 'login' ? 'is-active' : ''}">Masuk</button>
-              <button id="lp-tab-signup" type="button" role="tab" aria-selected="${currentPane === 'signup' ? 'true' : 'false'}"
-                class="cv-auth-seg-btn ${currentPane === 'signup' ? 'is-active' : ''}">Daftar PIC</button>
-            </div>
-          ` : ''}
-
           ${currentPane === 'login' ? renderLoginPaneHtml(oprecOpen, genLabel) : ''}
           ${currentPane === 'forgot' ? renderForgotPaneHtml() : ''}
           ${currentPane === 'signup' ? renderSignupPaneHtml(oprecOpen, genLabel, deadlineText) : ''}
@@ -373,11 +364,6 @@ function renderLoginPageView({ isDaftarRoute = false, keepPane = false, force = 
     }
   });
 
-  if (currentPane === 'signup') {
-    const phoneInput = document.getElementById('lp-signup-phone');
-    if (phoneInput?.value) updatePhoneHint(phoneInput.value);
-  }
-
   const restoredErr = pendingLoginError || existingErrMsg;
   if (restoredErr && currentPane === 'login') {
     showLoginPageError(restoredErr, { scroll: false });
@@ -401,7 +387,14 @@ function eyeToggleIconsHtml(prefix) {
   `;
 }
 
+function formatCampusVisitGenLabel(genLabel) {
+  const clean = String(genLabel || '').trim();
+  if (!clean) return 'Gen Baru';
+  return /^gen\b/i.test(clean) ? clean : `Gen ${clean}`;
+}
+
 function renderLoginPaneHtml(oprecOpen, genLabel) {
+  const formattedGen = formatCampusVisitGenLabel(genLabel);
   return `
     <div id="lp-login-pane" class="space-y-5">
       <div class="space-y-1">
@@ -415,7 +408,7 @@ function renderLoginPaneHtml(oprecOpen, genLabel) {
         <div>
           <label for="lp-login-email" class="cv-label">Email</label>
           <input id="lp-login-email" type="email" required autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false"
-            placeholder="nama@umn.ac.id atau @student.umn.ac.id"
+            placeholder="Masukkan email"
             class="cv-input cv-input-lg" aria-describedby="lp-login-email-err" />
           <p id="lp-login-email-err" class="d-none cv-field-err"></p>
         </div>
@@ -444,11 +437,10 @@ function renderLoginPaneHtml(oprecOpen, genLabel) {
         </button>
       </form>
 
-      <div data-oprec="open" class="${oprecOpen ? '' : 'd-none'} pt-4 border-t border-slate-200 space-y-2.5 text-center">
-        <p class="text-xs text-slate-600">Calon anggota baru belum punya akun?</p>
+      <div data-oprec="open" class="${oprecOpen ? '' : 'd-none'} pt-4 border-t border-slate-200">
         <button id="lp-btn-open-signup" type="button" class="cv-btn cv-btn-gold w-full">
           ${cvIcon('userPlus', 18)}
-          <span>Daftar sebagai PIC Camvis ${escapeHtml(genLabel)}</span>
+          <span>Daftar sebagai PIC Campus Visit ${escapeHtml(formattedGen)}</span>
         </button>
       </div>
     </div>
@@ -474,7 +466,7 @@ function renderForgotPaneHtml() {
         <div>
           <label for="lp-forgot-email" class="cv-label">Email Akun Terdaftar</label>
           <input id="lp-forgot-email" type="email" required autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false"
-            placeholder="nama@student.umn.ac.id"
+            placeholder="Masukkan email"
             class="cv-input cv-input-lg" aria-describedby="lp-forgot-email-err" />
           <p id="lp-forgot-email-err" class="d-none cv-field-err"></p>
         </div>
@@ -488,47 +480,48 @@ function renderForgotPaneHtml() {
 }
 
 function renderSignupPaneHtml(oprecOpen, genLabel, deadlineText) {
+  const formattedGen = formatCampusVisitGenLabel(genLabel);
   return `
     <div id="lp-signup-pane" class="space-y-5">
       <div class="space-y-1">
-        <h2 class="font-display text-xl sm:text-2xl font-bold text-[#0F172A]">Daftar PIC Camvis ${escapeHtml(genLabel)}</h2>
-        <p class="text-sm text-slate-600">
-          Gunakan email <strong class="text-[#012750]">@student.umn.ac.id</strong> untuk membuat akun pendaftar.
-        </p>
+        <button id="lp-btn-back-login" type="button" class="cv-btn cv-btn-ghost cv-btn-sm !px-0 text-[#013266]">
+          ${cvIcon('arrowLeft', 16)}
+          <span>Kembali ke Masuk</span>
+        </button>
+        <h2 class="font-display text-xl sm:text-2xl font-bold text-[#0F172A] mt-1">Daftar PIC Campus Visit ${escapeHtml(formattedGen)}</h2>
         ${deadlineText ? `<p class="text-xs font-bold text-[#8A6100]">Batas akhir: ${escapeHtml(deadlineText)}</p>` : ''}
       </div>
 
       <div data-oprec="closed" class="${oprecOpen ? 'd-none' : ''} rounded-xl bg-[#FEF9E7] border border-[#D4AF37]/50 p-4 space-y-2">
         <p class="text-sm font-bold text-[#8A6100]">Pendaftaran Open Recruitment telah ditutup</p>
         <p class="text-xs text-slate-600">Sudah punya akun? Masuk untuk memantau status seleksi kamu.</p>
-        <button id="lp-btn-back-login" type="button" class="cv-btn cv-btn-primary cv-btn-sm">Masuk ke Akun</button>
+        <button id="lp-btn-back-login-closed" type="button" class="cv-btn cv-btn-primary cv-btn-sm">Masuk ke Akun</button>
       </div>
 
       <form id="lp-form-signup" data-oprec="open" autocomplete="off" novalidate class="${oprecOpen ? '' : 'd-none'} space-y-4">
         <div id="lp-signup-error" role="alert" class="d-none p-3.5 rounded-xl bg-[#FEF3F2] border border-[#B42318]/30 text-xs sm:text-sm font-semibold text-[#B42318]"></div>
 
         <div>
-          <label for="lp-signup-email" class="cv-label">Email Student UMN</label>
+          <label for="lp-signup-email" class="cv-label">Masukkan email student</label>
           <input id="lp-signup-email" type="email" required autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false"
-            placeholder="nama@student.umn.ac.id"
+            placeholder="Masukkan email student"
             class="cv-input cv-input-lg" aria-describedby="lp-signup-email-err" />
           <p id="lp-signup-email-err" class="d-none cv-field-err">Gunakan akun student anda (@student.umn.ac.id)</p>
         </div>
 
         <div>
-          <label for="lp-signup-phone" class="cv-label">No. HP / WhatsApp Aktif</label>
+          <label for="lp-signup-phone" class="cv-label">Masukkan nomor telepon</label>
           <input id="lp-signup-phone" type="tel" required inputmode="tel"
-            placeholder="08xxxxxxxxxx atau 628xxxxxxxxxx"
-            class="cv-input cv-input-lg tnum" aria-describedby="lp-signup-phone-hint lp-signup-phone-err" />
-          <p id="lp-signup-phone-hint" class="cv-field-hint">Otomatis diformat menjadi awalan 62 untuk WhatsApp.</p>
+            placeholder="Masukkan nomor telepon"
+            class="cv-input cv-input-lg tnum" aria-describedby="lp-signup-phone-err" />
           <p id="lp-signup-phone-err" class="d-none cv-field-err"></p>
         </div>
 
         <div>
-          <label for="lp-signup-pass" class="cv-label">Password Baru</label>
+          <label for="lp-signup-pass" class="cv-label">Password</label>
           <div class="relative flex items-center">
             <input id="lp-signup-pass" type="password" required minlength="6" autocomplete="new-password"
-              placeholder="Minimal 6 karakter"
+              placeholder="Password"
               class="cv-input cv-input-lg pr-12" aria-describedby="lp-signup-pass-err" />
             <button id="lp-toggle-signup-pass" type="button" class="cv-btn-icon absolute right-1" aria-label="Tampilkan atau sembunyikan password">
               ${eyeToggleIconsHtml('lps')}
@@ -538,10 +531,10 @@ function renderSignupPaneHtml(oprecOpen, genLabel, deadlineText) {
         </div>
 
         <div>
-          <label for="lp-signup-pass2" class="cv-label">Konfirmasi Password</label>
+          <label for="lp-signup-pass2" class="cv-label">Konfirmasi password</label>
           <div class="relative flex items-center">
             <input id="lp-signup-pass2" type="password" required minlength="6" autocomplete="new-password"
-              placeholder="Ulangi password"
+              placeholder="Konfirmasi password"
               class="cv-input cv-input-lg pr-12" aria-describedby="lp-signup-pass2-err" />
             <button id="lp-toggle-signup-pass2" type="button" class="cv-btn-icon absolute right-1" aria-label="Tampilkan atau sembunyikan konfirmasi password">
               ${eyeToggleIconsHtml('lps2')}
@@ -567,14 +560,7 @@ function setInlineFieldError(inputEl, errEl, msg) {
   inputEl.setAttribute('aria-invalid', hasErr ? 'true' : 'false');
 }
 
-function updatePhoneHint(rawVal) {
-  const hintEl = document.getElementById('lp-signup-phone-hint');
-  if (!hintEl) return;
-  const normalized = normalizePhone62(rawVal);
-  hintEl.textContent = normalized
-    ? `Format WhatsApp tersimpan: ${normalized}`
-    : 'Otomatis diformat menjadi awalan 62 untuk WhatsApp.';
-}
+function updatePhoneHint() {}
 
 function bindPasswordToggle(btnId, inputId, eyePrefix) {
   const btn = document.getElementById(btnId);
@@ -615,10 +601,9 @@ function bindLoginPageEvents() {
     setLoginPagePane('signup');
   };
 
-  document.getElementById('lp-tab-login')?.addEventListener('click', goLogin);
-  document.getElementById('lp-tab-signup')?.addEventListener('click', goSignup);
   document.getElementById('lp-btn-open-signup')?.addEventListener('click', goSignup);
   document.getElementById('lp-btn-back-login')?.addEventListener('click', goLogin);
+  document.getElementById('lp-btn-back-login-closed')?.addEventListener('click', goLogin);
 
   document.getElementById('lp-btn-forgot')?.addEventListener('click', () => {
     const prefill = document.getElementById('lp-login-email')?.value?.trim() || '';

@@ -383,6 +383,62 @@ function getSortedFields(sectionObj, includeArchived = false) {
     .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
 }
 
+const CORE_SYSTEM_KEYS = ['fullName', 'nim', 'major', 'phone', 'photo'];
+
+function clonePlain(obj) {
+  return JSON.parse(JSON.stringify(obj || {}));
+}
+
+function resolveEffectiveSections(sectionsObj) {
+  const defaults = getDefaultSections();
+  const raw = sectionsObj && typeof sectionsObj === 'object' ? sectionsObj : {};
+  const rawKeys = Object.keys(raw).filter((k) => raw[k] && typeof raw[k] === 'object');
+  if (rawKeys.length === 0) {
+    return clonePlain(defaults);
+  }
+
+  const merged = clonePlain(raw);
+  const existingSysKeys = new Set();
+  Object.values(merged).forEach((sec) => {
+    if (!sec || typeof sec !== 'object') return;
+    Object.values(sec.fields || {}).forEach((f) => {
+      if (f && typeof f === 'object' && f.systemKey) {
+        existingSysKeys.add(f.systemKey);
+      }
+    });
+  });
+
+  ['data_diri', 'cv_foto'].forEach((defSecId) => {
+    const defSec = defaults[defSecId];
+    if (!defSec) return;
+    const defSysEntries = Object.entries(defSec.fields || {}).filter(([, f]) => f && f.systemKey);
+    const missingSys = defSysEntries.filter(([, f]) => !existingSysKeys.has(f.systemKey));
+    if (missingSys.length === 0) return;
+    if (!merged[defSecId] || typeof merged[defSecId] !== 'object') {
+      merged[defSecId] = clonePlain(defSec);
+    } else {
+      if (!merged[defSecId].fields || typeof merged[defSecId].fields !== 'object') {
+        merged[defSecId].fields = {};
+      }
+      missingSys.forEach(([fid, fObj]) => {
+        if (!merged[defSecId].fields[fid]) {
+          merged[defSecId].fields[fid] = clonePlain(fObj);
+        }
+      });
+    }
+  });
+
+  return merged;
+}
+
+function notifyFormBuilderRerender() {
+  try {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('camvis:recruitment-rerender'));
+    }
+  } catch (_) {}
+}
+
 function isFieldAnswerValid(field, val, photoDataUrl = '') {
   if (!field) return true;
   if (field.type === 'photo') {
@@ -555,7 +611,8 @@ function renderFormBuilderTab({ periodId, config, sections, isArchived, hasAppli
   const waTpl = cfg.waTemplates?.reminder || getDefaultWaTemplates().reminder;
   const emailSubj = cfg.emailTemplates?.reminder?.subject || getDefaultEmailTemplates().reminder.subject;
   const emailBody = cfg.emailTemplates?.reminder?.body || getDefaultEmailTemplates().reminder.body;
-  const allSections = getSortedSections(sections, true);
+  const effectiveSections = resolveEffectiveSections(sections);
+  const allSections = getSortedSections(effectiveSections, true);
   const stages = getSelectionStages(cfg);
   const movableStages = stages.filter((s) => !s.system && !s.isFinal);
   const periodMeta = state.recruitmentPeriodList?.[periodId] || {};
@@ -736,8 +793,8 @@ function renderFormBuilderTab({ periodId, config, sections, isArchived, hasAppli
       <section class="cv-card p-5 space-y-5">
         <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
           <div class="min-w-0 flex-1 space-y-1">
-            <h2 class="text-base font-extrabold text-white">Sub-folder &amp; field</h2>
-            <p class="text-xs text-slate-400">Setiap perubahan struktur menaikkan versi form. Pendaftar yang mengisi versi lama ditandai <strong>Form lawas</strong>. 5 field sistem dilindungi.</p>
+            <h2 class="text-base font-extrabold" style="color:var(--cv-ink);">Sub-folder &amp; field</h2>
+            <p class="text-xs" style="color:var(--cv-ink-2);">Setiap perubahan struktur menaikkan versi form. Pendaftar yang mengisi versi lama ditandai <strong style="color:var(--cv-ink);">Form lawas</strong>. 5 field sistem inti (Nama Lengkap, NIM, Program Studi, No. HP, Pas Foto) dilindungi &amp; tampil di Data Diri / CV &amp; Foto.</p>
           </div>
           <div class="flex items-center gap-2.5 shrink-0">
             <span class="cv-badge cv-badge-navy tnum">Form v${Number(cfg.formVersion) || 1}</span>
@@ -754,20 +811,34 @@ function renderFormBuilderTab({ periodId, config, sections, isArchived, hasAppli
           ${allSections.map((sec, sIdx) => {
             const fields = getSortedFields(sec, true);
             const isSecActive = sec.active !== false;
+            const cvCount = fields.filter((f) => Boolean(f.showInCv || CORE_SYSTEM_KEYS.includes(f.systemKey))).length;
+            const toggleableFields = fields.filter((f) => !CORE_SYSTEM_KEYS.includes(f.systemKey));
+            const allToggleableInCv = toggleableFields.length > 0
+              ? toggleableFields.every((f) => Boolean(f.showInCv))
+              : Boolean(sec.defaultShowInCv);
+            const secInCvOn = fields.length > 0 ? (toggleableFields.length > 0 ? allToggleableInCv : true) : Boolean(sec.defaultShowInCv);
             return `
               <div class="rounded-xl border ${isSecActive ? 'border-line bg-canvas/70' : 'border-line/50 bg-canvas/30 opacity-70'} p-4 space-y-3">
                 <div class="flex flex-wrap items-start justify-between gap-2">
                   <div class="min-w-0">
                     <div class="flex items-center gap-2 flex-wrap">
                       <span class="cv-badge cv-badge-neutral tnum">#${sIdx + 1}</span>
-                      <h3 class="text-sm font-extrabold text-white">${escapeHtml(sec.title)}</h3>
-                      <span class="text-xs font-semibold text-slate-400 tnum">${fields.length} field</span>
+                      <h3 class="text-sm font-extrabold" style="color:var(--cv-ink);">${escapeHtml(sec.title)}</h3>
+                      <span class="text-xs font-semibold tnum" style="color:var(--cv-ink-2);">${fields.length} field</span>
+                      ${fields.length > 0 ? cvBadge(`CV: ${cvCount}/${fields.length}`, cvCount > 0 ? 'info' : 'neutral') : (sec.defaultShowInCv ? cvBadge('Default CV', 'info') : '')}
                       ${!isSecActive ? cvBadge('Arsip', 'neutral') : ''}
                     </div>
-                    ${sec.description ? `<p class="text-xs text-slate-400 mt-1">${escapeHtml(sec.description)}</p>` : ''}
+                    ${sec.description ? `<p class="text-xs mt-1" style="color:var(--cv-ink-2);">${escapeHtml(sec.description)}</p>` : ''}
                   </div>
                   ${editable ? `
                     <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
+                      <button type="button" data-action="fb-toggle-section-cv" data-sec-id="${escapeHtml(sec.id)}"
+                        aria-pressed="${secInCvOn ? 'true' : 'false'}"
+                        title="${secInCvOn ? 'Keluarkan field sub-folder ini dari CV' : 'Masukkan semua field sub-folder ini ke CV'}"
+                        class="cv-btn ${secInCvOn ? 'cv-btn-primary' : 'cv-btn-secondary'} cv-btn-xs">
+                        ${cvIcon(secInCvOn ? 'check' : 'fileText', 12)}
+                        <span>${secInCvOn ? 'Masuk CV' : 'Masukkan CV'}</span>
+                      </button>
                       ${sIdx > 0 ? `<button type="button" data-action="fb-move-section" data-sec-id="${escapeHtml(sec.id)}" data-dir="-1" class="cv-btn-icon" aria-label="Naikkan sub-folder" title="Naik">${cvIcon('arrowUp', 14)}</button>` : ''}
                       ${sIdx < allSections.length - 1 ? `<button type="button" data-action="fb-move-section" data-sec-id="${escapeHtml(sec.id)}" data-dir="1" class="cv-btn-icon" aria-label="Turunkan sub-folder" title="Turun">${cvIcon('arrowDown', 14)}</button>` : ''}
                       <button type="button" data-action="fb-edit-section" data-sec-id="${escapeHtml(sec.id)}" class="cv-btn cv-btn-secondary cv-btn-xs">Edit</button>
@@ -778,25 +849,35 @@ function renderFormBuilderTab({ periodId, config, sections, isArchived, hasAppli
                 </div>
 
                 <div class="divide-y divide-line/60 border-t border-line/60">
-                  ${fields.length === 0 ? `<div class="py-3 text-xs text-slate-500">Belum ada field di sub-folder ini.</div>` : fields.map((f, fIdx) => {
+                  ${fields.length === 0 ? `<div class="py-3 text-xs" style="color:var(--cv-ink-2);">Belum ada field di sub-folder ini.</div>` : fields.map((f, fIdx) => {
                     const isFActive = f.active !== false;
                     const isSys = Boolean(f.systemKey);
+                    const isCoreCv = CORE_SYSTEM_KEYS.includes(f.systemKey);
+                    const inCv = Boolean(f.showInCv || isCoreCv);
                     const typeMeta = FIELD_TYPES.find((t) => t.value === f.type);
                     return `
                       <div class="py-3 flex flex-wrap items-center justify-between gap-2 ${isFActive ? '' : 'opacity-60'}">
                         <div class="min-w-0">
                           <div class="flex items-center gap-1.5 flex-wrap">
-                            <span class="text-xs sm:text-sm font-bold text-white">${escapeHtml(f.label)}</span>
+                            <span class="text-xs sm:text-sm font-bold" style="color:var(--cv-ink);">${escapeHtml(f.label)}</span>
                             ${cvBadge(typeMeta ? typeMeta.label : f.type, 'neutral')}
                             ${f.required ? cvBadge('Wajib', 'danger') : cvBadge('Opsional', 'neutral')}
                             ${isSys ? cvBadge('Field sistem', 'gold', 'lock') : ''}
-                            ${f.showInCv ? cvBadge('CV', 'info') : ''}
+                            ${isCoreCv ? cvBadge('CV Inti', 'info', 'lock') : (inCv ? cvBadge('Masuk CV', 'info') : '')}
                             ${!isFActive ? cvBadge('Arsip', 'neutral') : ''}
                           </div>
-                          ${f.helpText ? `<div class="text-xs text-slate-400 mt-1">${escapeHtml(f.helpText)}</div>` : ''}
+                          ${f.helpText ? `<div class="text-xs mt-1" style="color:var(--cv-ink-2);">${escapeHtml(f.helpText)}</div>` : ''}
                         </div>
                         ${editable ? `
-                          <div class="flex items-center gap-1 shrink-0">
+                          <div class="flex items-center gap-1 shrink-0 flex-wrap">
+                            ${!isCoreCv ? `
+                              <button type="button" data-action="fb-toggle-field-cv" data-sec-id="${escapeHtml(sec.id)}" data-field-id="${escapeHtml(f.id)}"
+                                aria-pressed="${inCv ? 'true' : 'false'}"
+                                title="${inCv ? 'Klik untuk menyembunyikan dari CV' : 'Klik untuk menampilkan di CV'}"
+                                class="cv-btn ${inCv ? 'cv-btn-primary' : 'cv-btn-secondary'} cv-btn-xs">
+                                <span>${inCv ? 'CV: Ya' : 'CV: Tidak'}</span>
+                              </button>
+                            ` : ''}
                             ${fIdx > 0 ? `<button type="button" data-action="fb-move-field" data-sec-id="${escapeHtml(sec.id)}" data-field-id="${escapeHtml(f.id)}" data-dir="-1" class="cv-btn-icon" aria-label="Naikkan field" title="Naik">${cvIcon('arrowUp', 14)}</button>` : ''}
                             ${fIdx < fields.length - 1 ? `<button type="button" data-action="fb-move-field" data-sec-id="${escapeHtml(sec.id)}" data-field-id="${escapeHtml(f.id)}" data-dir="1" class="cv-btn-icon" aria-label="Turunkan field" title="Turun">${cvIcon('arrowDown', 14)}</button>` : ''}
                             <button type="button" data-action="fb-edit-field" data-sec-id="${escapeHtml(sec.id)}" data-field-id="${escapeHtml(f.id)}" class="cv-btn cv-btn-secondary cv-btn-xs">Edit</button>
@@ -893,31 +974,72 @@ function getPeriodContext() {
     isArchived,
     hasApplicants,
     config: state.recruitmentConfig || {},
-    sections: state.recruitmentSections || {}
+    sections: resolveEffectiveSections(state.recruitmentSections)
   };
 }
 
-async function commitFormMutation(periodId, patch, logDetail) {
+function buildMissingSystemSeedPatch(periodId) {
+  const raw = state.recruitmentSections && typeof state.recruitmentSections === 'object' ? state.recruitmentSections : {};
+  const effective = resolveEffectiveSections(raw);
+  const seedPatch = {};
+  if (Object.keys(raw).length === 0) {
+    Object.entries(effective).forEach(([secId, secVal]) => {
+      seedPatch[`recruitment/periods/${periodId}/sections/${secId}`] = secVal;
+    });
+    return { seedPatch, effective };
+  }
+  ['data_diri', 'cv_foto'].forEach((defSecId) => {
+    if (!raw[defSecId] && effective[defSecId]) {
+      seedPatch[`recruitment/periods/${periodId}/sections/${defSecId}`] = effective[defSecId];
+    } else if (raw[defSecId] && effective[defSecId]) {
+      Object.entries(effective[defSecId].fields || {}).forEach(([fid, fObj]) => {
+        if (!raw[defSecId].fields?.[fid]) {
+          seedPatch[`recruitment/periods/${periodId}/sections/${defSecId}/fields/${fid}`] = fObj;
+        }
+      });
+    }
+  });
+  return { seedPatch, effective };
+}
+
+async function commitFormMutation(periodId, patch, logDetail, applyLocalFn = null) {
   const curVer = Number(state.recruitmentConfig?.formVersion) || 1;
   const now = serverNow();
+  const { seedPatch, effective } = buildMissingSystemSeedPatch(periodId);
   const fullPatch = {
+    ...seedPatch,
     ...patch,
     [`recruitment/periods/${periodId}/config/formVersion`]: curVer + 1,
     [`recruitment/periods/${periodId}/config/updatedAt`]: now,
     [`recruitment/periods/${periodId}/config/updatedBy`]: getActorLabel()
   };
   await update(ref(db), fullPatch);
+  if (!state.recruitmentConfig) state.recruitmentConfig = {};
+  state.recruitmentConfig.formVersion = curVer + 1;
+  state.recruitmentConfig.updatedAt = now;
+  const nextSections = clonePlain(effective);
+  if (typeof applyLocalFn === 'function') {
+    applyLocalFn(nextSections);
+  }
+  state.recruitmentSections = nextSections;
   logAccountActivity({
     action: 'recruitment_form_update',
     category: 'recruitment',
     target: periodId,
     detail: `${logDetail} (v${curVer + 1})`
   });
+  notifyFormBuilderRerender();
 }
 
 function openSectionModal(secId = null) {
   const { periodId, sections } = getPeriodContext();
   const existing = secId ? sections[secId] : null;
+  const existingFields = existing ? getSortedFields(existing, true) : [];
+  const defaultCvChecked = existing
+    ? (existing.defaultShowInCv !== undefined
+        ? Boolean(existing.defaultShowInCv)
+        : existingFields.some((f) => Boolean(f.showInCv)))
+    : false;
   const root = document.getElementById('fb-editor-modal-root');
   if (!root) return;
   root.innerHTML = `
@@ -926,7 +1048,7 @@ function openSectionModal(secId = null) {
         <div class="cv-modal-head flex items-center justify-between gap-3">
           <div>
             <h3 id="fb-sec-modal-title" class="cv-modal-title">${existing ? 'Edit Sub-Folder' : 'Tambah Sub-Folder Baru'}</h3>
-            <p class="text-xs text-slate-400 mt-0.5">Kelompok pertanyaan untuk form pendaftar</p>
+            <p class="text-xs mt-0.5" style="color:var(--cv-ink-2);">Kelompok pertanyaan untuk form pendaftar</p>
           </div>
           <button type="button" data-action="fb-close-modal" aria-label="Tutup dialog" class="cv-btn-icon">${cvIcon('x', 18)}</button>
         </div>
@@ -939,6 +1061,13 @@ function openSectionModal(secId = null) {
             <label for="fb-sec-desc" class="cv-label">Deskripsi (opsional)</label>
             <textarea id="fb-sec-desc" rows="3" maxlength="240" placeholder="Penjelasan singkat untuk pendaftar" class="cv-textarea">${escapeHtml(existing?.description || '')}</textarea>
           </div>
+          <label class="cv-opt-row justify-between cursor-pointer">
+            <div>
+              <div class="text-xs font-bold" style="color:var(--cv-ink);">Masukkan ke CV Otomatis</div>
+              <div class="text-xs leading-relaxed" style="color:var(--cv-ink-2);">Field baru di sub-folder ini otomatis tampil di CV pendaftar</div>
+            </div>
+            <input id="fb-sec-cv" type="checkbox" ${defaultCvChecked ? 'checked' : ''} class="w-4 h-4 accent-[#012750]" />
+          </label>
         </div>
         <div class="cv-modal-foot flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
           <button type="button" data-action="fb-close-modal" class="cv-btn cv-btn-secondary">Batal</button>
@@ -955,9 +1084,11 @@ function openFieldModal(secId, fieldId = null) {
   if (!sec) return;
   const existing = fieldId ? sec.fields?.[fieldId] : null;
   const isSys = Boolean(existing?.systemKey);
+  const isCoreCv = CORE_SYSTEM_KEYS.includes(existing?.systemKey);
   const curType = existing?.type || 'short_text';
   const showLenWrap = curType === 'short_text' || curType === 'long_text';
   const showOptsWrap = curType === 'select' || curType === 'multi_select';
+  const checkedCv = existing ? Boolean(existing.showInCv || isCoreCv) : Boolean(sec.defaultShowInCv);
   const root = document.getElementById('fb-editor-modal-root');
   if (!root) return;
 
@@ -967,7 +1098,7 @@ function openFieldModal(secId, fieldId = null) {
         <div class="cv-modal-head flex items-center justify-between gap-3">
           <div>
             <h3 id="fb-field-modal-title" class="cv-modal-title">${existing ? 'Edit Field' : 'Tambah Field Baru'}</h3>
-            <p class="text-xs text-slate-400 mt-0.5">Sub-folder: ${escapeHtml(sec.title || '-')}</p>
+            <p class="text-xs mt-0.5" style="color:var(--cv-ink-2);">Sub-folder: ${escapeHtml(sec.title || '-')}</p>
           </div>
           <button type="button" data-action="fb-close-modal" aria-label="Tutup dialog" class="cv-btn-icon">${cvIcon('x', 18)}</button>
         </div>
@@ -988,12 +1119,12 @@ function openFieldModal(secId, fieldId = null) {
               </select>
             </div>
             <div class="flex items-end gap-4 pb-2">
-              <label class="flex items-center gap-2 text-xs font-semibold text-slate-200 cursor-pointer min-h-[36px]">
+              <label class="flex items-center gap-2 text-xs font-semibold cursor-pointer min-h-[36px]" style="color:var(--cv-ink);">
                 <input id="fb-f-req" type="checkbox" ${existing?.required ? 'checked' : ''} ${isSys ? 'disabled' : ''} class="w-4 h-4 accent-[#012750]" />
                 <span>Wajib diisi</span>
               </label>
-              <label class="flex items-center gap-2 text-xs font-semibold text-slate-200 cursor-pointer min-h-[36px]">
-                <input id="fb-f-cv" type="checkbox" ${existing?.showInCv ? 'checked' : ''} class="w-4 h-4 accent-[#012750]" />
+              <label class="flex items-center gap-2 text-xs font-semibold cursor-pointer min-h-[36px]" style="color:var(--cv-ink);">
+                <input id="fb-f-cv" type="checkbox" ${checkedCv ? 'checked' : ''} ${isCoreCv ? 'disabled' : ''} class="w-4 h-4 accent-[#012750]" />
                 <span>Tampil di CV</span>
               </label>
             </div>
@@ -1179,6 +1310,7 @@ async function handleFormBuilderAction(action, actionEl) {
     if (action === 'fb-submit-section') {
       const title = (document.getElementById('fb-sec-title')?.value || '').trim();
       const description = (document.getElementById('fb-sec-desc')?.value || '').trim();
+      const defaultShowInCv = Boolean(document.getElementById('fb-sec-cv')?.checked);
       if (!title) {
         showToast('Judul sub-folder wajib diisi.', 'warning');
         return;
@@ -1188,15 +1320,67 @@ async function handleFormBuilderAction(action, actionEl) {
       const order = existingId
         ? (Number(ctx.sections[existingId]?.order) || 1)
         : (getSortedSections(ctx.sections, true).length + 1);
+      const nextActive = existingId ? (ctx.sections[existingId]?.active !== false) : true;
       const patch = {
         [`recruitment/periods/${ctx.periodId}/sections/${secId}/title`]: title,
         [`recruitment/periods/${ctx.periodId}/sections/${secId}/description`]: description,
         [`recruitment/periods/${ctx.periodId}/sections/${secId}/order`]: order,
-        [`recruitment/periods/${ctx.periodId}/sections/${secId}/active`]: existingId ? (ctx.sections[existingId]?.active !== false) : true
+        [`recruitment/periods/${ctx.periodId}/sections/${secId}/active`]: nextActive,
+        [`recruitment/periods/${ctx.periodId}/sections/${secId}/defaultShowInCv`]: defaultShowInCv
       };
-      await commitFormMutation(ctx.periodId, patch, `${existingId ? 'Ubah' : 'Tambah'} sub-folder "${title}"`);
-      document.getElementById('fb-editor-modal-root').innerHTML = '';
+      const modalRoot = document.getElementById('fb-editor-modal-root');
+      if (modalRoot) modalRoot.innerHTML = '';
+      await commitFormMutation(
+        ctx.periodId,
+        patch,
+        `${existingId ? 'Ubah' : 'Tambah'} sub-folder "${title}"`,
+        (nextSections) => {
+          const prev = nextSections[secId] && typeof nextSections[secId] === 'object' ? nextSections[secId] : {};
+          nextSections[secId] = {
+            ...prev,
+            title,
+            description,
+            order,
+            active: nextActive,
+            defaultShowInCv
+          };
+        }
+      );
       showToast('Sub-folder disimpan.', 'success');
+      return;
+    }
+
+    if (action === 'fb-toggle-section-cv') {
+      const secId = actionEl.dataset.secId;
+      const sec = ctx.sections[secId];
+      if (!sec) return;
+      const fields = getSortedFields(sec, true);
+      const toggleable = fields.filter((f) => !CORE_SYSTEM_KEYS.includes(f.systemKey));
+      const allOn = toggleable.length > 0
+        ? toggleable.every((f) => Boolean(f.showInCv))
+        : Boolean(sec.defaultShowInCv);
+      const nextShowInCv = !allOn;
+      const patch = {
+        [`recruitment/periods/${ctx.periodId}/sections/${secId}/defaultShowInCv`]: nextShowInCv
+      };
+      toggleable.forEach((f) => {
+        patch[`recruitment/periods/${ctx.periodId}/sections/${secId}/fields/${f.id}/showInCv`] = nextShowInCv;
+      });
+      await commitFormMutation(
+        ctx.periodId,
+        patch,
+        `${nextShowInCv ? 'Masukkan' : 'Keluarkan'} sub-folder "${sec.title}" ke CV`,
+        (nextSections) => {
+          if (!nextSections[secId]) return;
+          nextSections[secId].defaultShowInCv = nextShowInCv;
+          toggleable.forEach((f) => {
+            if (nextSections[secId].fields?.[f.id]) {
+              nextSections[secId].fields[f.id].showInCv = nextShowInCv;
+            }
+          });
+        }
+      );
+      showToast(`Sub-folder "${sec.title}" ${nextShowInCv ? 'dimasukkan ke CV' : 'dikeluarkan dari CV'}.`, 'success');
       return;
     }
 
@@ -1212,7 +1396,11 @@ async function handleFormBuilderAction(action, actionEl) {
       list.forEach((s, i) => {
         patch[`recruitment/periods/${ctx.periodId}/sections/${s.id}/order`] = i + 1;
       });
-      await commitFormMutation(ctx.periodId, patch, 'Ubah urutan sub-folder');
+      await commitFormMutation(ctx.periodId, patch, 'Ubah urutan sub-folder', (nextSections) => {
+        list.forEach((s, i) => {
+          if (nextSections[s.id]) nextSections[s.id].order = i + 1;
+        });
+      });
       return;
     }
 
@@ -1230,7 +1418,10 @@ async function handleFormBuilderAction(action, actionEl) {
         await commitFormMutation(
           ctx.periodId,
           { [`recruitment/periods/${ctx.periodId}/sections/${secId}/active`]: nextActive },
-          `${nextActive ? 'Aktifkan' : 'Arsipkan'} sub-folder "${sec.title}"`
+          `${nextActive ? 'Aktifkan' : 'Arsipkan'} sub-folder "${sec.title}"`,
+          (nextSections) => {
+            if (nextSections[secId]) nextSections[secId].active = nextActive;
+          }
         );
         showToast(`Sub-folder ${nextActive ? 'diaktifkan' : 'diarsipkan'}.`, 'success');
       };
@@ -1255,6 +1446,29 @@ async function handleFormBuilderAction(action, actionEl) {
       openFieldModal(actionEl.dataset.secId, actionEl.dataset.fieldId);
       return;
     }
+    if (action === 'fb-toggle-field-cv') {
+      const secId = actionEl.dataset.secId;
+      const fieldId = actionEl.dataset.fieldId;
+      const f = ctx.sections[secId]?.fields?.[fieldId];
+      if (!f) return;
+      if (CORE_SYSTEM_KEYS.includes(f.systemKey)) {
+        showToast('Field inti ini selalu tampil di bagian header CV.', 'info');
+        return;
+      }
+      const nextShowInCv = !Boolean(f.showInCv);
+      await commitFormMutation(
+        ctx.periodId,
+        { [`recruitment/periods/${ctx.periodId}/sections/${secId}/fields/${fieldId}/showInCv`]: nextShowInCv },
+        `${nextShowInCv ? 'Tampilkan' : 'Sembunyikan'} field "${f.label}" di CV`,
+        (nextSections) => {
+          if (nextSections[secId]?.fields?.[fieldId]) {
+            nextSections[secId].fields[fieldId].showInCv = nextShowInCv;
+          }
+        }
+      );
+      showToast(`"${f.label}" ${nextShowInCv ? 'ditampilkan di CV' : 'disembunyikan dari CV'}.`, 'success');
+      return;
+    }
     if (action === 'fb-submit-field') {
       const secId = actionEl.dataset.secId;
       const existingId = actionEl.dataset.fieldId || '';
@@ -1268,9 +1482,10 @@ async function handleFormBuilderAction(action, actionEl) {
         return;
       }
       const isSys = Boolean(existing?.systemKey);
+      const isCoreCv = CORE_SYSTEM_KEYS.includes(existing?.systemKey);
       const type = isSys ? existing.type : (document.getElementById('fb-f-type')?.value || 'short_text');
       const required = isSys ? Boolean(existing.required) : Boolean(document.getElementById('fb-f-req')?.checked);
-      const showInCv = Boolean(document.getElementById('fb-f-cv')?.checked);
+      const showInCv = isCoreCv ? true : Boolean(document.getElementById('fb-f-cv')?.checked);
       const minChars = Number(document.getElementById('fb-f-min')?.value) || 0;
       const maxChars = Number(document.getElementById('fb-f-max')?.value) || 0;
       const rawOpts = (document.getElementById('fb-f-opts')?.value || '')
@@ -1298,12 +1513,18 @@ async function handleFormBuilderAction(action, actionEl) {
       }
 
       const saveFn = async () => {
+        const modalRoot = document.getElementById('fb-editor-modal-root');
+        if (modalRoot) modalRoot.innerHTML = '';
         await commitFormMutation(
           ctx.periodId,
           { [`recruitment/periods/${ctx.periodId}/sections/${secId}/fields/${fieldId}`]: payload },
-          `${existingId ? 'Ubah' : 'Tambah'} field "${label}"`
+          `${existingId ? 'Ubah' : 'Tambah'} field "${label}"`,
+          (nextSections) => {
+            if (!nextSections[secId]) return;
+            if (!nextSections[secId].fields) nextSections[secId].fields = {};
+            nextSections[secId].fields[fieldId] = payload;
+          }
         );
-        document.getElementById('fb-editor-modal-root').innerHTML = '';
         showToast('Field disimpan.', 'success');
       };
 
@@ -1335,7 +1556,13 @@ async function handleFormBuilderAction(action, actionEl) {
       list.forEach((f, i) => {
         patch[`recruitment/periods/${ctx.periodId}/sections/${secId}/fields/${f.id}/order`] = i + 1;
       });
-      await commitFormMutation(ctx.periodId, patch, `Ubah urutan field di "${sec.title}"`);
+      await commitFormMutation(ctx.periodId, patch, `Ubah urutan field di "${sec.title}"`, (nextSections) => {
+        list.forEach((f, i) => {
+          if (nextSections[secId]?.fields?.[f.id]) {
+            nextSections[secId].fields[f.id].order = i + 1;
+          }
+        });
+      });
       return;
     }
 
@@ -1364,7 +1591,12 @@ async function handleFormBuilderAction(action, actionEl) {
           await commitFormMutation(
             ctx.periodId,
             { [path]: shouldHardDelete ? null : nextActive },
-            `${shouldHardDelete ? 'Hapus' : (nextActive ? 'Aktifkan' : 'Arsipkan')} field "${f.label}"`
+            `${shouldHardDelete ? 'Hapus' : (nextActive ? 'Aktifkan' : 'Arsipkan')} field "${f.label}"`,
+            (nextSections) => {
+              if (!nextSections[secId]?.fields?.[fieldId]) return;
+              if (shouldHardDelete) delete nextSections[secId].fields[fieldId];
+              else nextSections[secId].fields[fieldId].active = nextActive;
+            }
           );
           showToast('Perubahan field disimpan.', 'success');
         }
@@ -1732,5 +1964,6 @@ export {
   isFieldAnswerValid,
   openStageModal,
   renderFormBuilderTab,
-  resetFormBuilderDirty
+  resetFormBuilderDirty,
+  resolveEffectiveSections
 };

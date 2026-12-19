@@ -3377,7 +3377,7 @@ function renderRegulerAdminView() {
                     </div>
                     <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
                       ${row.summary.noDates.length === 0
-                        ? '<span class="text-emerald-300/90 font-semibold">Bisa semua tanggal (Full Yes)</span>'
+                        ? '<span class="cv-reguler-full-yes font-semibold">Bisa semua tanggal (Full Yes)</span>'
                         : row.summary.noDates.map((d) => `<span class="px-2 py-0.5 rounded bg-red-500/15 border border-red-500/40 text-red-200 font-mono font-bold">${escapeHtml(formatDateReadable(d))}</span>`).join('')
                       }
                     </div>

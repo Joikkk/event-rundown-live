@@ -70,8 +70,17 @@ let kpiSpecialFilter = '';
 let selectionSearch = '';
 let selectionDecisionFilter = 'all';
 let scoreDirty = false;
+let userSelectedPeriodManually = false;
 const scheduleDirtyStages = new Set();
 const expandedScheduleSlots = new Set();
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('camvis:recruitment-rerender', () => {
+    if (canAccessRecruitment() && state.view === 'recruitment') {
+      renderRecruitmentView();
+    }
+  });
+}
 
 function hasScoreContribution(ev) {
   if (!ev || typeof ev !== 'object') return false;
@@ -172,6 +181,7 @@ function unsubscribeRecruitmentData() {
   }
   state.recruitmentUnsubs = [];
   state.recruitmentLoaded = false;
+  userSelectedPeriodManually = false;
   detailCache = null;
 }
 
@@ -226,10 +236,13 @@ function ensureRecruitmentSubscribed() {
   const pickInitialPeriod = () => {
     const list = state.recruitmentPeriodList || {};
     const ids = Object.keys(list);
-    if (state.recruitmentSelectedPeriodId && list[state.recruitmentSelectedPeriodId]) return;
+    if (ids.length === 0) return;
+    if (userSelectedPeriodManually && state.recruitmentSelectedPeriodId && list[state.recruitmentSelectedPeriodId]) return;
     const nextId = (state.recruitmentActivePeriodId && list[state.recruitmentActivePeriodId])
       ? state.recruitmentActivePeriodId
-      : (ids.sort((a, b) => (Number(list[b]?.genNumber) || 0) - (Number(list[a]?.genNumber) || 0))[0] || null);
+      : (state.recruitmentSelectedPeriodId && list[state.recruitmentSelectedPeriodId]
+          ? state.recruitmentSelectedPeriodId
+          : (ids.sort((a, b) => (Number(list[b]?.genNumber) || 0) - (Number(list[a]?.genNumber) || 0))[0] || null));
     if (nextId !== state.recruitmentSelectedPeriodId) {
       state.recruitmentSelectedPeriodId = nextId;
       subscribeSelectedPeriod(nextId);
@@ -1085,6 +1098,7 @@ function bindRecruitmentControls() {
     const prevPeriod = state.recruitmentSelectedPeriodId || '';
     const applySwitch = () => {
       resetFormBuilderDirty();
+      userSelectedPeriodManually = true;
       state.recruitmentSelectedPeriodId = nextPeriod;
       state.recruitmentPage = 1;
       state.recruitmentSelectedUids = [];
@@ -2651,7 +2665,9 @@ async function handleRecruitmentAction(action, actionEl) {
       const stage = actionEl.dataset.stage || scheduleStage;
       const app = state.recruitmentApplicants?.[uid];
       const slotId = recruitmentSchedules?.assignments?.[uid]?.[stage];
-      const slot = slotId ? recruitmentSchedules?.slots?.[slotId] : null;
+      const slot = (slotId ? recruitmentSchedules?.slots?.[slotId] : null)
+        || recruitmentResults?.[uid]?.publishedSchedules?.[stage]
+        || null;
       if (!app || !app.phone || !slot) return;
       const stLabel = getActiveScheduleStages().find((s) => s.key === stage)?.label || stage;
       const periodMeta = state.recruitmentPeriodList?.[state.recruitmentSelectedPeriodId] || {};
@@ -2682,7 +2698,9 @@ async function handleRecruitmentAction(action, actionEl) {
       const stage = actionEl.dataset.stage || scheduleStage;
       const app = state.recruitmentApplicants?.[uid];
       const slotId = recruitmentSchedules?.assignments?.[uid]?.[stage];
-      const slot = slotId ? recruitmentSchedules?.slots?.[slotId] : null;
+      const slot = (slotId ? recruitmentSchedules?.slots?.[slotId] : null)
+        || recruitmentResults?.[uid]?.publishedSchedules?.[stage]
+        || null;
       if (!app || !app.email || !slot) return;
       const stLabel = getActiveScheduleStages().find((s) => s.key === stage)?.label || stage;
       const periodMeta = state.recruitmentPeriodList?.[state.recruitmentSelectedPeriodId] || {};
@@ -2704,6 +2722,35 @@ function getStageAspects(stage) {
     .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
 }
 
+function hasPassedStageRecord(uid, stageKey) {
+  if (!uid || !stageKey) return false;
+  return recruitmentSelection?.[uid]?.[stageKey]?.decision === 'pass'
+    || recruitmentResults?.[uid]?.[stageKey] === 'pass';
+}
+
+function hasStageRecord(uid, stageKey) {
+  if (!uid || !stageKey) return false;
+  if (stageKey === 'final') {
+    return Boolean(recruitmentSelection?.[uid]?.final || recruitmentResults?.[uid]?.final);
+  }
+  return Boolean(
+    recruitmentSelection?.[uid]?.[stageKey]
+    || recruitmentResults?.[uid]?.[stageKey]
+    || recruitmentResults?.[uid]?.publishedSchedules?.[stageKey]
+    || recruitmentSchedules?.assignments?.[uid]?.[stageKey]
+  );
+}
+
+function resolveStageDecision(uid, stageKey) {
+  const stData = stageKey === 'final'
+    ? recruitmentSelection?.[uid]?.final
+    : recruitmentSelection?.[uid]?.[stageKey];
+  if (stData?.decision) return stData.decision;
+  const announced = recruitmentResults?.[uid]?.[stageKey];
+  if (announced === 'pass' || announced === 'fail') return announced;
+  return 'pending';
+}
+
 function getStageApplicants(stage) {
   const activeSections = getSortedSections(state.recruitmentSections, false);
   const stageMeta = getActiveSelectionStages().find((s) => s.key === stage);
@@ -2713,16 +2760,16 @@ function getStageApplicants(stage) {
     .map(([uid, a]) => ({ uid, ...a }));
   if (isFirstStage) {
     return nonDeleted.filter(
-      (a) => (a.status || 'draft') !== 'draft' || getApplicantProgressStats(a, activeSections).isComplete
+      (a) => (a.status || 'draft') !== 'draft'
+        || getApplicantProgressStats(a, activeSections).isComplete
+        || hasStageRecord(a.uid, stage)
     );
   }
-  return nonDeleted.filter((a) => {
-    const prevDec = recruitmentSelection?.[a.uid]?.[stageMeta.prev]?.decision;
-    const hasOwn = stage === 'final'
-      ? Boolean(recruitmentSelection?.[a.uid]?.final)
-      : Boolean(recruitmentSelection?.[a.uid]?.[stage]);
-    return prevDec === 'pass' || hasOwn || (stage === 'final' && (a.status === 'passed' || a.status === 'activated'));
-  });
+  return nonDeleted.filter((a) => (
+    hasPassedStageRecord(a.uid, stageMeta.prev)
+    || hasStageRecord(a.uid, stage)
+    || (stage === 'final' && (a.status === 'passed' || a.status === 'activated'))
+  ));
 }
 
 function renderSelectionListBodyHtml({ filteredList, list, stageMeta, aspects, editable }) {
@@ -2752,7 +2799,7 @@ function renderSelectionListBodyHtml({ filteredList, list, stageMeta, aspects, e
                 const stData = selectionStage === 'final'
                   ? recruitmentSelection?.[a.uid]?.final
                   : recruitmentSelection?.[a.uid]?.[selectionStage];
-                const decision = stData?.decision || 'pending';
+                const decision = resolveStageDecision(a.uid, selectionStage);
                 const announced = recruitmentResults?.[a.uid]?.[selectionStage];
                 const isSyncAnnounced = Boolean(announced && announced === decision);
                 const avg = selectionStage === 'final' ? null : computeStageAverages(stData, aspects);
@@ -2854,7 +2901,7 @@ function renderSelectionListBodyHtml({ filteredList, list, stageMeta, aspects, e
           const stData = selectionStage === 'final'
             ? recruitmentSelection?.[a.uid]?.final
             : recruitmentSelection?.[a.uid]?.[selectionStage];
-          const decision = stData?.decision || 'pending';
+          const decision = resolveStageDecision(a.uid, selectionStage);
           const announced = recruitmentResults?.[a.uid]?.[selectionStage];
           const isSyncAnnounced = Boolean(announced && announced === decision);
           const avg = selectionStage === 'final' ? null : computeStageAverages(stData, aspects);
@@ -2947,10 +2994,7 @@ function refreshSelectionListOnly() {
       const hay = `${a.fullName || ''} ${a.nim || ''} ${a.major || ''} ${a.email || ''}`.toLowerCase();
       if (!hay.includes(qSel)) return false;
     }
-    const stData = selectionStage === 'final'
-      ? recruitmentSelection?.[a.uid]?.final
-      : recruitmentSelection?.[a.uid]?.[selectionStage];
-    const dec = stData?.decision || 'pending';
+    const dec = resolveStageDecision(a.uid, selectionStage);
     const announced = recruitmentResults?.[a.uid]?.[selectionStage];
     const isSyncAnnounced = Boolean(announced && announced === dec);
     if (decFilter === 'pending' && dec !== 'pending') return false;
@@ -2983,7 +3027,7 @@ function renderSelectionTab(periodId, isArchived, canWrite) {
     (a) => a && (a.status || 'draft') === 'draft' && getApplicantProgressStats(a, activeSections).isComplete
   ).length;
   const readyActivateCount = selectionStage === 'final'
-    ? list.filter((a) => a.status === 'passed' && recruitmentSelection?.[a.uid]?.final?.decision === 'pass').length
+    ? list.filter((a) => a.status === 'passed' && resolveStageDecision(a.uid, 'final') === 'pass').length
     : 0;
   const nonFinalStages = stages.filter((s) => !s.isFinal);
 
@@ -2997,7 +3041,7 @@ function renderSelectionTab(periodId, isArchived, canWrite) {
     const stData = selectionStage === 'final'
       ? recruitmentSelection?.[a.uid]?.final
       : recruitmentSelection?.[a.uid]?.[selectionStage];
-    const dec = stData?.decision || 'pending';
+    const dec = resolveStageDecision(a.uid, selectionStage);
     const res = recruitmentResults?.[a.uid]?.[selectionStage];
     const hasScore = selectionStage === 'final'
       ? nonFinalStages.some((s) => getStageScoreEntries(recruitmentSelection?.[a.uid]?.[s.key]).length > 0)
@@ -3018,10 +3062,7 @@ function renderSelectionTab(periodId, isArchived, canWrite) {
       const hay = `${a.fullName || ''} ${a.nim || ''} ${a.major || ''} ${a.email || ''}`.toLowerCase();
       if (!hay.includes(qSel)) return false;
     }
-    const stData = selectionStage === 'final'
-      ? recruitmentSelection?.[a.uid]?.final
-      : recruitmentSelection?.[a.uid]?.[selectionStage];
-    const dec = stData?.decision || 'pending';
+    const dec = resolveStageDecision(a.uid, selectionStage);
     const announced = recruitmentResults?.[a.uid]?.[selectionStage];
     const isSyncAnnounced = Boolean(announced && announced === dec);
     if (decFilter === 'pending' && dec !== 'pending') return false;
@@ -3039,8 +3080,7 @@ function renderSelectionTab(periodId, isArchived, canWrite) {
         ${stages.map((st) => {
           const stList = getStageApplicants(st.key);
           const hasUnannounced = stList.some((a) => {
-            const sd = st.key === 'final' ? recruitmentSelection?.[a.uid]?.final : recruitmentSelection?.[a.uid]?.[st.key];
-            const dec = sd?.decision || 'pending';
+            const dec = resolveStageDecision(a.uid, st.key);
             const res = recruitmentResults?.[a.uid]?.[st.key];
             return (dec === 'pass' || dec === 'fail') && res !== dec;
           });
@@ -3543,11 +3583,71 @@ function getScheduleEligibleApplicants(stage) {
   if (!meta) return [];
   return Object.entries(state.recruitmentApplicants || {})
     .filter(([uid, a]) => {
-      if (!a || a.status === 'deleted' || a.status === 'draft') return false;
-      if (!meta.prev) return true;
-      return recruitmentSelection?.[uid]?.[meta.prev]?.decision === 'pass';
+      if (!a || a.status === 'deleted') return false;
+      const hasAssignedOrPublished = Boolean(
+        recruitmentSchedules?.assignments?.[uid]?.[stage]
+        || recruitmentResults?.[uid]?.publishedSchedules?.[stage]
+      );
+      if (!meta.prev) {
+        return a.status !== 'draft' || hasAssignedOrPublished || hasStageRecord(uid, stage);
+      }
+      return hasPassedStageRecord(uid, meta.prev) || hasAssignedOrPublished || hasStageRecord(uid, stage);
     })
     .map(([uid, a]) => ({ uid, ...a }));
+}
+
+function resolveEffectiveStageSchedule(stage, eligible) {
+  const assigns = recruitmentSchedules?.assignments || {};
+  const rawSlots = Object.entries(recruitmentSchedules?.slots || {})
+    .filter(([, s]) => s && s.stage === stage)
+    .map(([id, s]) => ({ id, ...s }));
+  const slotById = new Map(rawSlots.map((s) => [s.id, s]));
+  const slotBySig = new Map(
+    rawSlots.map((s) => [`${s.date || ''}|${s.start || ''}|${s.end || ''}|${String(s.location || '').trim().toLowerCase()}`, s.id])
+  );
+  const effectiveAssignByUid = {};
+  const syncedFallbackMap = new Map();
+
+  eligible.forEach((a) => {
+    const directSlotId = assigns?.[a.uid]?.[stage];
+    if (directSlotId && slotById.has(directSlotId)) {
+      effectiveAssignByUid[a.uid] = directSlotId;
+      return;
+    }
+    const pub = recruitmentResults?.[a.uid]?.publishedSchedules?.[stage];
+    if (pub && typeof pub === 'object' && pub.date) {
+      if (pub.slotId && slotById.has(pub.slotId)) {
+        effectiveAssignByUid[a.uid] = pub.slotId;
+        return;
+      }
+      const sig = `${pub.date || ''}|${pub.start || ''}|${pub.end || ''}|${String(pub.location || '').trim().toLowerCase()}`;
+      if (slotBySig.has(sig)) {
+        effectiveAssignByUid[a.uid] = slotBySig.get(sig);
+        return;
+      }
+      const fallbackKey = pub.slotId ? `pub_${pub.slotId}` : `pub_${sig}`;
+      if (!syncedFallbackMap.has(fallbackKey)) {
+        syncedFallbackMap.set(fallbackKey, {
+          id: fallbackKey,
+          stage,
+          date: pub.date || '',
+          start: pub.start || '',
+          end: pub.end || '',
+          location: pub.location || 'Lokasi menyusul',
+          capacity: 0,
+          evaluatorNames: '',
+          isSyncedFallback: true
+        });
+      }
+      const fbSlot = syncedFallbackMap.get(fallbackKey);
+      fbSlot.capacity += 1;
+      effectiveAssignByUid[a.uid] = fallbackKey;
+    }
+  });
+
+  const allSlots = [...rawSlots, ...syncedFallbackMap.values()]
+    .sort((a, b) => `${a.date} ${a.start}`.localeCompare(`${b.date} ${b.start}`));
+  return { slots: allSlots, realSlots: rawSlots, effectiveAssignByUid };
 }
 
 function parseScheduleDateChip(dateStr) {
@@ -3583,15 +3683,13 @@ function renderScheduleTab(periodId, isArchived, canWrite) {
     scheduleStage = scheduleStages[0].key;
   }
   const activeStageMeta = scheduleStages.find((s) => s.key === scheduleStage) || scheduleStages[0];
-  const slots = Object.entries(recruitmentSchedules?.slots || {})
-    .filter(([, s]) => s && s.stage === scheduleStage)
-    .map(([id, s]) => ({ id, ...s }))
-    .sort((a, b) => `${a.date} ${a.start}`.localeCompare(`${b.date} ${b.start}`));
-  const assigns = recruitmentSchedules?.assignments || {};
   const eligible = getScheduleEligibleApplicants(scheduleStage);
-  const unassigned = eligible.filter((a) => !assigns?.[a.uid]?.[scheduleStage]);
+  const { slots, realSlots, effectiveAssignByUid } = resolveEffectiveStageSchedule(scheduleStage, eligible);
+  const unassigned = eligible.filter((a) => !effectiveAssignByUid[a.uid]);
   const assignedCount = eligible.length - unassigned.length;
   const pubMeta = state.recruitmentConfig?.publishedSchedules?.[scheduleStage] || null;
+  const anyPublishedSchedule = eligible.some((a) => Boolean(recruitmentResults?.[a.uid]?.publishedSchedules?.[scheduleStage]));
+  const isPublishedEffective = Boolean(pubMeta?.published || anyPublishedSchedule);
   const isDirty = Boolean(pubMeta?.published && (scheduleDirtyStages.has(scheduleStage) || Number(pubMeta.count) !== assignedCount));
   const announceDisabled = assignedCount === 0 || (Boolean(pubMeta?.published) && !isDirty);
 
@@ -3614,7 +3712,7 @@ function renderScheduleTab(periodId, isArchived, canWrite) {
         </div>
         ${editable ? `
           <div class="flex flex-wrap items-center gap-2">
-            <button type="button" data-action="rec-auto-assign" ${unassigned.length === 0 || slots.length === 0 ? 'disabled' : ''}
+            <button type="button" data-action="rec-auto-assign" ${unassigned.length === 0 || realSlots.length === 0 ? 'disabled' : ''}
               class="cv-btn cv-btn-secondary cv-btn-sm">
               ${cvIcon('sliders', 14)}
               <span>Bagi Otomatis (${unassigned.length} belum terjadwal)</span>
@@ -3634,9 +3732,9 @@ function renderScheduleTab(periodId, isArchived, canWrite) {
 
       <!-- Schedule Visibility Status Bar -->
       <div class="cv-card px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs"
-        style="border-left:4px solid ${!pubMeta?.published ? 'var(--cv-warning-fg)' : (isDirty ? 'var(--cv-warning-fg)' : 'var(--cv-success-fg)')};">
+        style="border-left:4px solid ${!isPublishedEffective ? 'var(--cv-warning-fg)' : (isDirty ? 'var(--cv-warning-fg)' : 'var(--cv-success-fg)')};">
         <div class="flex items-center gap-2.5 flex-wrap">
-          ${!pubMeta?.published ? `
+          ${!isPublishedEffective ? `
             ${cvBadge('Belum Diumumkan', 'warning', 'lock')}
             <span style="color:var(--cv-ink-2);">Penempatan ruangan masih tersembunyi dari peserta sampai BPH klik <strong>Umumkan Jadwal</strong>.</span>
           ` : (isDirty ? `
@@ -3644,7 +3742,7 @@ function renderScheduleTab(periodId, isArchived, canWrite) {
             <span style="color:var(--cv-ink-2);">Ada perubahan slot atau penempatan peserta sejak pengumuman terakhir (${escapeHtml(formatShortDate(pubMeta.publishedAt))}). Klik <strong>Perbarui Pengumuman Jadwal</strong> agar Portal Pendaftar tersinkron.</span>
           ` : `
             ${cvBadge('Jadwal Diumumkan', 'success', 'check')}
-            <span style="color:var(--cv-ink-2);">Terakhir diumumkan ${escapeHtml(formatShortDate(pubMeta.publishedAt))} (${Number(pubMeta.count) || 0} peserta terjadwal).</span>
+            <span style="color:var(--cv-ink-2);">${pubMeta?.publishedAt ? `Terakhir diumumkan ${escapeHtml(formatShortDate(pubMeta.publishedAt))} (${Number(pubMeta.count) || assignedCount} peserta terjadwal).` : `${assignedCount} peserta terjadwal tampil di Portal Pendaftar.`}</span>
           `)}
         </div>
       </div>
@@ -3657,7 +3755,7 @@ function renderScheduleTab(periodId, isArchived, canWrite) {
               ${cvBadge(`${unassigned.length} Belum Terjadwal`, 'gold', 'alert')}
               <h3 class="text-sm font-extrabold" style="color:var(--cv-ink);">Peserta Menunggu Penempatan Slot</h3>
             </div>
-            ${editable && slots.length === 0 ? `<span class="text-[11px]" style="color:var(--cv-ink-2);">Buat slot terlebih dahulu untuk meng-assign peserta.</span>` : ''}
+            ${editable && realSlots.length === 0 ? `<span class="text-[11px]" style="color:var(--cv-ink-2);">Buat slot terlebih dahulu untuk meng-assign peserta.</span>` : ''}
           </div>
           <div class="divide-y text-xs" style="border-color:var(--cv-border-soft);">
             ${unassigned.map((a) => `
@@ -3666,12 +3764,12 @@ function renderScheduleTab(periodId, isArchived, canWrite) {
                   <span class="font-bold" style="color:var(--cv-ink);">${escapeHtml(a.fullName || a.email || '')}</span>
                   <span style="color:var(--cv-ink-2);"> &bull; ${escapeHtml(a.nim || '-')} &bull; ${escapeHtml(a.major || '-')}</span>
                 </div>
-                ${editable && slots.length > 0 ? `
+                ${editable && realSlots.length > 0 ? `
                   <select data-rec-assign-uid="${escapeHtml(a.uid)}" data-stage="${escapeHtml(scheduleStage)}"
                     aria-label="Assign slot untuk ${escapeHtml(a.fullName || 'Peserta')}" class="cv-select text-xs" style="width:auto;max-width:100%;">
                     <option value="">-- Assign ke Slot --</option>
-                    ${slots.map((s) => {
-                      const filled = eligible.filter((elA) => assigns?.[elA.uid]?.[scheduleStage] === s.id).length;
+                    ${realSlots.map((s) => {
+                      const filled = eligible.filter((elA) => effectiveAssignByUid[elA.uid] === s.id).length;
                       const cap = Number(s.capacity) || 1;
                       const isFull = filled >= cap;
                       return `<option value="${escapeHtml(s.id)}" ${isFull ? 'disabled' : ''}>${escapeHtml(formatScheduleDateId(s.date))} &bull; ${escapeHtml(formatScheduleTimeRange(s.start, s.end))} (${escapeHtml(s.location)}) [${filled}/${cap}${isFull ? ' Penuh' : ''}]</option>`;
@@ -3698,7 +3796,7 @@ function renderScheduleTab(periodId, isArchived, canWrite) {
       ` : `
         <div class="cv-slot-grid">
           ${slots.map((slot) => {
-            const assignedList = eligible.filter((a) => assigns?.[a.uid]?.[scheduleStage] === slot.id);
+            const assignedList = eligible.filter((a) => effectiveAssignByUid[a.uid] === slot.id);
             const stageAspects = getStageAspects(scheduleStage);
             const chip = parseScheduleDateChip(slot.date);
             const cap = Number(slot.capacity) || 1;
@@ -3723,11 +3821,12 @@ function renderScheduleTab(periodId, isArchived, canWrite) {
                       </div>
                       <div class="text-xs mt-1 truncate" style="color:var(--cv-ink-2);">Lokasi: <strong style="color:var(--cv-ink);">${escapeHtml(slot.location)}</strong></div>
                       ${slot.evaluatorNames ? `<div class="text-[11px] truncate mt-0.5" style="color:var(--cv-ink-2);">Penilai: ${escapeHtml(slot.evaluatorNames)}</div>` : ''}
+                      ${slot.isSyncedFallback ? `<div class="mt-1">${cvBadge('Sinkron Portal Pendaftar', 'info')}</div>` : ''}
                     </div>
                   </div>
                   <div class="flex flex-col items-end gap-1.5 shrink-0">
                     ${cvBadge(`${assignedList.length}/${cap}`, isFull ? 'warning' : 'success')}
-                    ${editable ? `
+                    ${editable && !slot.isSyncedFallback ? `
                       <div class="flex items-center gap-1">
                         <button type="button" data-action="rec-open-slot-modal" data-slot-id="${escapeHtml(slot.id)}" class="cv-btn cv-btn-secondary cv-btn-xs">Edit</button>
                         <button type="button" data-action="rec-delete-slot" data-slot-id="${escapeHtml(slot.id)}" class="cv-btn cv-btn-danger-outline cv-btn-xs">Hapus</button>

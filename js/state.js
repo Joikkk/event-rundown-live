@@ -11,6 +11,7 @@ const state = {
   accountStatus: 'guest', // 'guest' | 'active' | 'deactive'
   accountLabel: '', // non-sensitive public display label (used in /rooms createdBy/updatedBy)
   linkedPicId: null, // linked /pics/{picId} for Member (PIC) or Koor accounts
+  ownPhotoDataUrl: '', // cached photoDataUrl for signed-in user avatar
   permissions: {}, // dynamic permission booleans from /userPermissions/{uid}
   accountSelfUnsub: null,
   permissionsSelfUnsub: null,
