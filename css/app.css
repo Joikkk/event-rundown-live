@@ -2618,7 +2618,7 @@ html[data-theme="dark"] .cv-edu-sort-banner {
 @media (min-width: 1024px) {
   .cv-edu-card-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.3fr) minmax(280px, 1.15fr) minmax(240px, 0.95fr);
+    grid-template-columns: minmax(0, 1.3fr) minmax(270px, 1.05fr) auto;
     align-items: center;
     gap: 1rem;
   }
@@ -2676,8 +2676,26 @@ html[data-theme="dark"] .cv-edu-stat-val.is-deficit {
   gap: 0.5rem;
   flex-wrap: wrap;
 }
+.cv-edu-realisasi-stack {
+  display: contents;
+}
+.cv-edu-realisasi-stack > label {
+  display: none;
+}
+@media (min-width: 1024px) {
+  .cv-edu-realisasi-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.5rem;
+  }
+  .cv-edu-realisasi-stack > label {
+    display: inline-flex;
+  }
+}
 @media (max-width: 1023px) {
-  .cv-edu-actions-footer > button.cv-edu-sec-btn {
+  .cv-edu-actions-footer > button.cv-edu-sec-btn,
+  .cv-edu-realisasi-stack > button.cv-edu-sec-btn {
     flex: 1 1 0%;
     min-height: 40px;
     justify-content: center;

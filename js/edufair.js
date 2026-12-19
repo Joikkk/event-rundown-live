@@ -576,6 +576,18 @@ function renderListEdufairTabHtml(sortedItems, todayStr) {
               </label>
             ` : '';
 
+            const hasRealisasiBtn = Boolean(canEditRealisasiInList && !isReqPending && item.uangTransport);
+            const realisasiBtnHtml = hasRealisasiBtn ? `
+              <button type="button" data-action="edufair-toggle-bs-edit" data-id="${escapeHtml(item.id)}"
+                class="cv-edu-sec-btn px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors inline-flex items-center whitespace-nowrap ${
+                  isEditingReturn
+                    ? 'bg-brand/20 border-brand/50 text-brand-soft'
+                    : 'bg-sky-500/15 hover:bg-sky-500/25 border-sky-500/40 text-sky-300'
+                }">
+                ${isEditingReturn ? 'Tutup' : (isRealisasiApproved ? 'Edit Realisasi (Admin)' : 'Realisasi')}
+              </button>
+            ` : '';
+
             return `
               <div class="bg-surface border ${isCancelled || isReqDeclined ? 'border-red-500/35 opacity-75' : (isReqPending ? 'border-amber-400/55' : (hasDeficit && !item.bsDeficitPaid ? 'border-red-500/50' : (isToday ? 'border-brand/50' : 'border-line')))} rounded-2xl p-4 sm:p-5 space-y-3">
                 <div class="cv-edu-card-grid">
@@ -647,11 +659,11 @@ function renderListEdufairTabHtml(sortedItems, todayStr) {
                     `}
                   </div>
 
-                  <!-- Right Column: Toggle (desktop) + Action Row -->
+                  <!-- Right Column: Actions (with Uang Transport switch directly above Edit Realisasi on desktop) -->
                   <div class="flex flex-col lg:items-end gap-2 shrink-0">
-                    ${switchHtml ? `<div class="hidden lg:flex justify-end">${switchHtml}</div>` : ''}
+                    ${(switchHtml && !hasRealisasiBtn) ? `<div class="hidden lg:flex justify-end">${switchHtml}</div>` : ''}
 
-                    <div class="cv-edu-actions-footer lg:justify-end">
+                    <div class="cv-edu-actions-footer lg:items-end lg:justify-end">
                       ${canManage && isReqPending && !isCancelled ? `
                         <button type="button" data-action="edufair-approve-request" data-id="${escapeHtml(item.id)}"
                           class="cv-edu-sec-btn px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-extrabold transition-colors inline-flex items-center">
@@ -704,16 +716,11 @@ function renderListEdufairTabHtml(sortedItems, todayStr) {
                         </button>
                       ` : ''}
 
-                      ${canEditRealisasiInList && !isReqPending && item.uangTransport ? `
-                        <button type="button" data-action="edufair-toggle-bs-edit" data-id="${escapeHtml(item.id)}"
-                          class="cv-edu-sec-btn px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors inline-flex items-center whitespace-nowrap ${
-                            isEditingReturn
-                              ? 'bg-brand/20 border-brand/50 text-brand-soft'
-                              : 'bg-sky-500/15 hover:bg-sky-500/25 border-sky-500/40 text-sky-300'
-                          }">
-                          ${isEditingReturn ? 'Tutup' : (isRealisasiApproved ? 'Edit Realisasi (Admin)' : 'Realisasi')}
-                        </button>
-                      ` : ''}
+                      ${hasRealisasiBtn ? (
+                        switchHtml
+                          ? `<div class="cv-edu-realisasi-stack">${switchHtml}${realisasiBtnHtml}</div>`
+                          : realisasiBtnHtml
+                      ) : ''}
 
                       ${hasMenu ? `
                         <details class="camvis-row-menu relative inline-block text-left shrink-0">
